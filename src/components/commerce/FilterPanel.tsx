@@ -1,13 +1,15 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
 import { Collapsible } from "@/components/ui/Accordion";
 import { categories, seriesList } from "@/lib/catalog";
-import { DEMO_PRICING_ENABLED } from "@/lib/config";
+import { DEMO_PRICING_ENABLED, PRICES_ARE_LIVE } from "@/lib/config";
 import { activeFilterCount, FILTER_SIZE_OPTIONS, PRICE_BANDS } from "@/lib/filters";
 import { filtersToQuery } from "@/lib/listing-query";
 import { classNames } from "@/lib/format";
+import { useFocusTrap } from "@/lib/useFocusTrap";
 import type { PriceBand, ProductFilterState, SortKey } from "@/types";
 
 export interface FilterTarget {
@@ -186,8 +188,8 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
         />
       </Collapsible>
 
-      {DEMO_PRICING_ENABLED && (
-        <Collapsible title="Demo price band">
+      {(PRICES_ARE_LIVE || DEMO_PRICING_ENABLED) && (
+        <Collapsible title={PRICES_ARE_LIVE ? "Price range" : "Demo price band"}>
           <ul className="flex flex-col gap-2">
             {[...PRICE_BANDS, { value: "on_request", label: "Price on request" }].map((band) => (
               <li key={band.value}>
@@ -201,7 +203,9 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
             ))}
           </ul>
           <p className="pt-2 text-caption leading-snug text-muted">
-            Bands come from the prototype rate card. Plusmark quotes per series, size and quantity.
+            {PRICES_ARE_LIVE
+              ? "Filter by unit price excluding GST."
+              : "Offline preview rate card. Plusmark quotes per series, size and quantity."}
           </p>
         </Collapsible>
       )}
@@ -210,11 +214,13 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
 }
 
 export function FilterDrawer({ open, onClose, ...panelProps }: FilterPanelProps & { open: boolean; onClose: () => void }) {
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(open, drawerRef, onClose);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Filters">
       <button type="button" className="absolute inset-0 bg-scrim/40" onClick={onClose} aria-label="Close filters" />
-      <div className="absolute inset-y-0 left-0 flex w-[min(22rem,92vw)] flex-col bg-surface shadow-drawer">
+      <div ref={drawerRef} tabIndex={-1} className="absolute inset-y-0 left-0 flex w-[min(22rem,92vw)] flex-col bg-surface shadow-drawer pm-slide-in-left">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <span className="font-sans text-body font-semibold text-ink">Refine</span>
           <button

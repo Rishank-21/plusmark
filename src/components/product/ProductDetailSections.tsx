@@ -343,7 +343,7 @@ export function ProductDetailSections({
       : !descExpanded && descOverflow
         ? { maxHeight: descLimit }
         : undefined;
-  const revealClass = (id: string) => (revealed[id] ? "animate-fade-up" : "opacity-0");
+  const revealClass = (id: string) => (revealed[id] ? "animate-fade-up" : "opacity-100");
 
   return (
     <div ref={rootRef} className="pm-shell !max-w-[90rem] pb-2 pt-6">

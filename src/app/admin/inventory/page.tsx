@@ -7,6 +7,7 @@ import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Check, ErrorLine, Input, Loading, Pick, Pill, SimpleTable } from "@/components/admin/kit";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { db, downloadText, rpc, toCsv, when, type Json } from "@/lib/backend/admin";
 import { useToast } from "@/state/toast";
 
@@ -94,14 +95,26 @@ function Inventory() {
           />
         </div>
       )}
-      {history && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Stock history">
-          <div className="max-h-[80vh] w-full max-w-2xl overflow-auto rounded-md bg-surface p-4 shadow-card">
-            <div className="flex items-center justify-between pb-3"><h2 className="font-display text-h4 font-bold">Stock history · {history.sku}</h2><Button size="sm" variant="secondary" onClick={() => setHistory(null)}>Close</Button></div>
-            <SimpleTable head={["When", "Change", "Stock after", "Reason", "Note"]} rows={history.rows.map((m) => [when(m.created_at), m.delta > 0 ? `+${m.delta}` : m.delta, m.stock_after, m.reason.replace(/_/g, " "), m.note ?? ""])} empty="No movements yet." />
-          </div>
-        </div>
-      )}
+      <Modal
+        open={Boolean(history)}
+        onClose={() => setHistory(null)}
+        title={`Stock history · ${history?.sku ?? ""}`}
+        size="lg"
+      >
+        {history && (
+          <SimpleTable
+            head={["When", "Change", "Stock after", "Reason", "Note"]}
+            rows={history.rows.map((m) => [
+              when(m.created_at),
+              m.delta > 0 ? `+${m.delta}` : m.delta,
+              m.stock_after,
+              m.reason.replace(/_/g, " "),
+              m.note ?? ""
+            ])}
+            empty="No movements yet."
+          />
+        )}
+      </Modal>
     </>
   );
 }

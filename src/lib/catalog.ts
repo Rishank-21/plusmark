@@ -5,7 +5,7 @@ import { DEMO_PRICING_ENABLED } from "@/lib/config";
 import { CATALOG_COPY, type CatalogCopy } from "@/lib/catalog-copy";
 import { buildSize, demoPackPriceInr, demoUnitPriceInr } from "@/lib/demo-pricing";
 import { imageUrl } from "@/lib/media";
-import { localCategoryImage, localProductImages } from "@/lib/local-assets";
+import { isDeadSeedMediaId, localCategoryImage, localProductImages } from "@/lib/local-assets";
 import type {
   BoardType,
   Category,
@@ -546,6 +546,7 @@ function productFromRow(row: LiveRow): Product {
     specs: row.specs ?? [],
     customisation: row.customisation,
     media: [...row.product_media]
+      .filter((m) => !isDeadSeedMediaId(m.public_id))
       .sort((a, b) => a.sort_order - b.sort_order)
       .map((m) => ({
         publicId: m.public_id,

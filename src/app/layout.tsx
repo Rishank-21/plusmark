@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Manrope } from "next/font/google";
+import { Cormorant_Garamond, Inter, Manrope } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import { DevThemeSwitcher } from "@/components/dev/DevThemeSwitcher";
 import { META_TITLE_SUFFIX, SITE_URL } from "@/lib/config";
@@ -18,6 +18,14 @@ const sans = Inter({
   weight: ["300", "400", "500", "600", "700"],
   display: "swap",
   variable: "--font-sans"
+});
+
+const serif = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  display: "swap",
+  variable: "--font-serif"
 });
 
 export const metadata: Metadata = {
@@ -52,7 +60,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en-IN"
       data-theme="aurora-indigo"
-      className={`${display.variable} ${sans.variable}`}
+      className={`${display.variable} ${sans.variable} ${serif.variable}`}
       suppressHydrationWarning
     >
       <body className="min-h-dvh bg-page text-ink">

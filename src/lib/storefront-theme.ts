@@ -129,10 +129,10 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "plusmark-editorial",
     name: "Plusmark Editorial",
-    tagline: "Warm off-white canvas & ink black · Charcoal category bar",
+    tagline: "Pure white canvas & ink black · Charcoal category bar",
     light: {
       colorScheme: "light",
-      bg: "#FAF9F6",
+      bg: "#FFFFFF",
       surface: "#FFFFFF",
       surfaceMuted: "#F4F2EE",
       sunken: "#EBE8E2",
@@ -170,10 +170,10 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "gajjar-luxury",
     name: "Gajjar Warm Cream & Gold",
-    tagline: "Gajjar Furnitures palette — warm ivory, soft black & brushed gold",
+    tagline: "Gajjar Furnitures palette — crisp white canvas, soft black & brushed gold",
     light: {
       colorScheme: "light",
-      bg: "#FDFBF7",
+      bg: "#FFFFFF",
       surface: "#FFFFFF",
       surfaceMuted: "#F4F0E8",
       sunken: "#EAE3D5",
@@ -211,10 +211,10 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "aurora-indigo",
     name: "Aurora Indigo",
-    tagline: "Cool slate neutral with deep indigo primary CTAs",
+    tagline: "Crisp white canvas with deep indigo primary CTAs",
     light: {
       colorScheme: "light",
-      bg: "#F8FAFC",
+      bg: "#FFFFFF",
       surface: "#FFFFFF",
       surfaceMuted: "#F1F5F9",
       sunken: "#E2E8F0",
@@ -252,10 +252,10 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "mint-signal",
     name: "Mint Signal",
-    tagline: "Crisp botanical light & deep pine dark",
+    tagline: "Crisp white canvas & deep pine botanical accents",
     light: {
       colorScheme: "light",
-      bg: "#F7FCF9",
+      bg: "#FFFFFF",
       surface: "#FFFFFF",
       surfaceMuted: "#ECFDF5",
       sunken: "#D1FAE5",
@@ -293,10 +293,10 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "solar-ember",
     name: "Solar Ember",
-    tagline: "Warm paper & terracotta orange accent",
+    tagline: "White canvas & terracotta orange accent",
     light: {
       colorScheme: "light",
-      bg: "#FFFBF7",
+      bg: "#FFFFFF",
       surface: "#FFFFFF",
       surfaceMuted: "#FFEDD5",
       sunken: "#FED7AA",
@@ -334,10 +334,10 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "ocean-teal",
     name: "Ocean Teal",
-    tagline: "Calm architectural slate teal",
+    tagline: "White canvas & architectural slate teal accents",
     light: {
       colorScheme: "light",
-      bg: "#F5FBFB",
+      bg: "#FFFFFF",
       surface: "#FFFFFF",
       surfaceMuted: "#E7F6F5",
       sunken: "#CCFBF1",
@@ -375,10 +375,10 @@ export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "obsidian-aurora",
     name: "Midnight Violet",
-    tagline: "High-contrast dark violet & cool daylight",
+    tagline: "High-contrast dark violet & clean white daylight",
     light: {
       colorScheme: "light",
-      bg: "#F8FAFC",
+      bg: "#FFFFFF",
       surface: "#FFFFFF",
       surfaceMuted: "#F1F5F9",
       sunken: "#E2E8F0",
@@ -432,10 +432,13 @@ export function buildDefaultStorefrontTheme(): StorefrontThemeConfig {
   };
 }
 
+const LEGACY_TINTED_LIGHT_BGS = new Set(["#FAF9F6", "#FDFBF7", "#F8FAFC", "#F7FCF9", "#FFFBF7", "#F5FBFB"]);
+
 function normalizePalette(raw: unknown, fallback: ThemePalette, forcedScheme: ThemeMode): ThemePalette {
   if (!raw || typeof raw !== "object") return { ...fallback, colorScheme: forcedScheme };
   const r = raw as Record<string, unknown>;
-  const bg = normalizeHex(r.bg, fallback.bg);
+  const rawBg = normalizeHex(r.bg, fallback.bg);
+  const bg = forcedScheme === "light" && LEGACY_TINTED_LIGHT_BGS.has(rawBg) ? "#FFFFFF" : rawBg;
   const surface = normalizeHex(r.surface, fallback.surface);
   const surfaceMuted = normalizeHex(r.surfaceMuted, fallback.surfaceMuted);
   const border = normalizeHex(r.border, fallback.border);

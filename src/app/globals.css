@@ -14,7 +14,7 @@
   :root,
   [data-theme="aurora-indigo"] {
     color-scheme: light;
-    --c-bg: 248 250 252;
+    --c-bg: 255 255 255;
     --c-surface: 255 255 255;
     --c-surface-muted: 241 245 249;
     --c-sunken: 226 232 240;
@@ -43,7 +43,7 @@
 
   [data-theme="mint-signal"] {
     color-scheme: light;
-    --c-bg: 247 252 249;
+    --c-bg: 255 255 255;
     --c-surface: 255 255 255;
     --c-surface-muted: 236 253 245;
     --c-sunken: 209 250 229;
@@ -72,7 +72,7 @@
 
   [data-theme="solar-ember"] {
     color-scheme: light;
-    --c-bg: 255 251 247;
+    --c-bg: 255 255 255;
     --c-surface: 255 255 255;
     --c-surface-muted: 255 237 213;
     --c-sunken: 254 215 170;
@@ -101,7 +101,7 @@
 
   [data-theme="ocean-teal"] {
     color-scheme: light;
-    --c-bg: 245 251 251;
+    --c-bg: 255 255 255;
     --c-surface: 255 255 255;
     --c-surface-muted: 231 246 245;
     --c-sunken: 204 251 241;
@@ -194,7 +194,7 @@
    */
   :root:has([data-surface="storefront"]) {
     color-scheme: light;
-    --c-bg: 250 249 246;
+    --c-bg: 255 255 255;
     --c-surface: 255 255 255;
     --c-surface-muted: 244 242 238;
     --c-sunken: 235 232 226;

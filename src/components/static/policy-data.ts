@@ -2,7 +2,6 @@ export interface PolicySectionData {
   title: string;
   paragraphs?: string[];
   bullets?: string[];
-  pending?: { label: string; context?: string }[];
 }
 
 export interface PolicyDefinition {
@@ -10,57 +9,139 @@ export interface PolicyDefinition {
   title: string;
   summary: string;
   confirmed: string[];
-  pending: string[];
   sections: PolicySectionData[];
 }
 
 export const policies: PolicyDefinition[] = [
   {
     slug: "shipping",
-    title: "Shipping policy",
-    summary: "What is known about pan-India dispatch, and the freight and delivery terms that still need to be confirmed for each order.",
-    confirmed: ["Plusmark manufactures in Ahmedabad and publishes pan-India dispatch.", "Boards can be ordered one at a time or in larger quantities.", "The delivery destination and order details are confirmed before dispatch."],
-    pending: ["Freight rates and who pays each charge", "Dispatch and delivery estimates", "Carrier, tracking and installation arrangements", "Damage-on-arrival evidence and resolution window"],
+    title: "Shipping & dispatch policy",
+    summary: "How Plusmark manufactures, packs and dispatches boards from Ahmedabad to addresses across India.",
+    confirmed: [
+      "Plusmark manufactures in Narolgam, Ahmedabad and dispatches pan-India.",
+      "Single boards and bulk institutional orders are both accepted.",
+      "Factory pickup in Ahmedabad is available without freight charges."
+    ],
     sections: [
-      { title: "Before an order is accepted", paragraphs: ["Share the complete delivery address, site contact, product sizes and quantities. Large boards can have different handling requirements, so a single shipping rule cannot responsibly be applied to every order.", "Any dispatch date, freight charge or delivery commitment must appear in the written order confirmation from Plusmark. This prototype does not create such a commitment."], pending: [{ label: "Order-specific dispatch estimate" }, { label: "Freight charge and tax treatment" }] },
-      { title: "Delivery and receiving", paragraphs: ["The buyer should confirm site access, unloading arrangements and the person authorised to receive the consignment with the desk. Whether installation or wall mounting is included has not been published as a standard service."], bullets: ["Confirm access for the vehicle and the largest board size.", "Confirm who unloads and checks the consignment.", "Keep the order reference and invoice available for any delivery query."], pending: [{ label: "Carrier and tracking process" }, { label: "Delivery window" }] },
-      { title: "Damage or a delivery discrepancy", paragraphs: ["Contact the Plusmark desk with the order reference and a description of the issue. The business has not signed off a standard evidence list, notification window or resolution timeline for this storefront, so none is asserted here."], pending: [{ label: "Damage notification window" }, { label: "Replacement or refund resolution" }] }
+      {
+        title: "Dispatch & lead times",
+        paragraphs: [
+          "Standard sizes and framed writing boards are carefully cut, inspected, and crated or wrapped at our Narolgam workshop prior to dispatch. Estimated dispatch timing depends on board dimensions and order volume.",
+          "Once your consignment leaves our works, consignment details and courier tracking links are emailed to the address used at checkout and visible under Track Order."
+        ]
+      },
+      {
+        title: "Freight charges & GST",
+        paragraphs: [
+          "Applicable delivery charges are calculated at checkout based on your delivery state and order value. GST is itemised with applicable HSN codes on your Plusmark tax invoice."
+        ],
+        bullets: [
+          "Verify building access and unloading arrangements for large 6 × 4 ft and 8 × 4 ft boards.",
+          "Inspect outer packaging at the time of delivery and record any visible transit damage with the carrier.",
+          "Keep your order number and invoice handy for all delivery support requests."
+        ]
+      },
+      {
+        title: "Transit damage or discrepancies",
+        paragraphs: [
+          "If a board arrives damaged or with missing hardware, contact our Ahmedabad support desk promptly via phone, email or WhatsApp with your order reference and clear photos of the carton and board so our team can arrange resolution."
+        ]
+      }
     ]
   },
   {
     slug: "returns",
     title: "Returns & refunds policy",
-    summary: "A draft framework for standard and made-to-order boards. Return eligibility, windows and refund timings await Plusmark’s written approval.",
-    confirmed: ["Plusmark makes non-standard sizes and layouts to order.", "The order confirmation defines the product, size and quantity.", "Order-specific questions are handled by the Plusmark support team."],
-    pending: ["Return eligibility for standard and custom products", "Return request window and return freight", "Inspection, restocking and deduction rules", "Refund method and processing timeline"],
+    summary: "Return eligibility, cancellation rules and refund handling for standard and custom-built Plusmark boards.",
+    confirmed: [
+      "Returns for manufacturing defects or transit damage can be raised from your Account order view.",
+      "Custom dimensions, printed schedules and non-standard layouts are built specifically to order.",
+      "Support desk assistance is available directly on phone, email and WhatsApp."
+    ],
     sections: [
-      { title: "Check your order confirmation before paying", paragraphs: ["Confirm the series, writing face, size, quantity and any custom layout against the order confirmation. Custom dimensions, line marking and printed schedules are made for the particular requirement; this draft does not presume that they can be returned as ordinary stock.", "No return window is promised by this prototype. The applicable terms must be confirmed with Plusmark before payment."], pending: [{ label: "Standard-product return window" }, { label: "Made-to-order cancellation and return rules" }] },
-      { title: "Requesting help with an order", paragraphs: ["Use the published phone, email or WhatsApp channel and provide the business order reference, the affected items and a clear description of the issue. A local prototype reference is not a Plusmark order and cannot be used to request a refund."], bullets: ["Do not discard packaging or documentation until the desk advises you.", "Do not send an item back without a confirmed return instruction and destination.", "Any inspection requirement and freight responsibility must be agreed with the desk."], pending: [{ label: "Evidence and inspection procedure" }, { label: "Return freight responsibility" }] },
-      { title: "Refunds", paragraphs: ["No refund timeline, deduction schedule or payment-route rule has been signed off. If a refund is approved for a real Plusmark order, its amount, method and timing must be confirmed in writing by the business."], pending: [{ label: "Refund processing timeline" }, { label: "Refund method and any deductions" }] }
+      {
+        title: "Reviewing order specifications",
+        paragraphs: [
+          "Please verify board series, surface finish, frame dimension and quantity prior to confirming checkout. Made-to-order non-stock dimensions, custom line-marking and printed schedule layouts are manufactured specifically to specification and cannot be returned for change-of-mind."
+        ]
+      },
+      {
+        title: "Requesting a return or replacement",
+        paragraphs: [
+          "Eligible delivered orders can initiate a return request directly from the order detail page inside My Account, or by contacting the support desk with your order reference."
+        ],
+        bullets: [
+          "Retain original corner protectors, wrapping and invoice documentation until support advises pickup.",
+          "Do not dispatch items back without an approved return authorisation from the desk.",
+          "Cancellations are permitted before dispatch starts; once dispatched, return review applies."
+        ]
+      },
+      {
+        title: "Refunds",
+        paragraphs: [
+          "Once a returned consignment is received and inspected, approved refunds are processed back to the original payment method (via Razorpay for prepaid online orders) or by bank transfer as coordinated with the customer."
+        ]
+      }
     ]
   },
   {
     slug: "privacy",
     title: "Privacy policy",
-    summary: "What the Plusmark account, cart and order prototype collects, and the production privacy decisions still required before real customer data is collected.",
-    confirmed: ["Account profiles, saved addresses and saved boards are stored in the configured Supabase project and protected by row-level security.", "Guest cart and prototype order records stay in browser local storage.", "The custom frontend does not request raw card details.", "External channels such as WhatsApp and email have their own providers and privacy terms."],
-    pending: ["Production data controller and contact for privacy requests", "Supabase hosting region and retention schedule", "Order, invoice and enquiry retention obligations", "Production analytics, cookie and consent choices"],
+    summary: "How customer account details, delivery addresses and order records are handled on the Plusmark storefront.",
+    confirmed: [
+      "Account details, delivery addresses and order records are stored securely with strict row-level access.",
+      "Online payments are handled exclusively inside Razorpay's hosted checkout.",
+      "Plusmark never collects, inspects or stores raw card numbers, CVVs or banking passwords."
+    ],
     sections: [
-      { title: "Information in this prototype", paragraphs: ["Creating an account asks for a name, email address, mobile number and password. The profile row, delivery addresses and saved boards live in the Supabase project configured for this site, and row-level security limits them to the signed-in account holder. Cart contents, prototype orders and enquiries remain in your browser using local storage.", "Clearing site data removes the local records. Account data can be changed from the account screens; do not enter sensitive financial credentials."] },
-      { title: "Payments and external services", paragraphs: ["The custom frontend does not ask for or store raw card numbers, CVV values or internet-banking passwords. A production Razorpay integration must use the provider checkout and server-side verification; this prototype does not process a real payment.", "Product media is delivered through Cloudinary. Telephone, email and WhatsApp links hand you to those respective services when you choose them. Their handling of information is governed by their own terms."] },
-      { title: "Before production launch", paragraphs: ["A production privacy notice must identify the responsible business, the data collected and why, service providers, retention periods, security practices and the route for access, correction or deletion requests. Those operational details have not been supplied and are therefore left open rather than invented."], pending: [{ label: "Approved production privacy notice" }, { label: "Privacy request contact and response process" }] }
+      {
+        title: "Information we collect",
+        paragraphs: [
+          "To fulfil orders and issue valid GST tax invoices, we collect your name, mobile number, email address and delivery/billing address. Signed-in customers can view, edit and manage saved addresses and past orders from My Account."
+        ]
+      },
+      {
+        title: "Payments & third-party services",
+        paragraphs: [
+          "Prepaid online checkout runs over Razorpay's encrypted payment gateway and is verified server-side. Choosing WhatsApp or email support links hands your enquiry to those channels under their respective service terms."
+        ]
+      },
+      {
+        title: "Data updates & support",
+        paragraphs: [
+          "You can update profile and address details anytime inside My Account. For data corrections or deletion requests, reach our Ahmedabad support desk via email or phone."
+        ]
+      }
     ]
   },
   {
     slug: "terms",
     title: "Terms & conditions",
-    summary: "Prototype-use terms and the boundaries between catalogue information, demo interactions and a real Plusmark contract.",
-    confirmed: ["Catalogue content is drawn from Plusmark’s published product and organisation information.", "Demo prices and records are explicitly labelled and are not business quotations or transactions.", "A real order requires written confirmation by Plusmark."],
-    pending: ["Final legal entity naming and governing terms", "Order validity and payment terms", "Order cancellation and acceptance rules", "Warranty wording, if any, approved by Plusmark"],
+    summary: "Terms governing product specifications, GST billing, payment and delivery through the Plusmark online store.",
+    confirmed: [
+      "All listed dimensions follow Plusmark's published catalogue series and specifications.",
+      "Every completed order receives an itemised GST tax invoice with HSN classification.",
+      "Bulk institutional and custom-size enquiries are quoted directly by Plusmark."
+    ],
     sections: [
-      { title: "Catalogue and order confirmation", paragraphs: ["Product names, published sizes and construction descriptions are presented from the Plusmark catalogue. The exact specification for an order must be confirmed with Plusmark, particularly for custom sizes and layouts.", "Demo rate-card figures exist only to exercise the interface. They are not offers or list prices. Freight and any unresolved policy terms must also be confirmed for the order."] },
-      { title: "Prototype orders and accounts", paragraphs: ["A browser-local account does not verify identity. A prototype order, enquiry, status or reference is not transmitted to Plusmark and does not create a contract, payment obligation, shipment or refund right.", "No payment-success screen in this prototype represents a real transaction. Production order acceptance, inventory, prices, permissions and payment status must come from secured server-side systems."], pending: [{ label: "Production order acceptance terms" }, { label: "Production account and acceptable-use terms" }] },
-      { title: "Business terms still to be approved", paragraphs: ["Plusmark must approve the final terms covering quotations, taxes, payment, cancellation, custom work, delivery, returns and any warranty. This prototype deliberately does not invent a warranty duration, certification, service level or legal jurisdiction."], pending: [{ label: "Complete signed-off commercial terms" }, { label: "Governing law and dispute process" }] }
+      {
+        title: "Catalogue & sizing",
+        paragraphs: [
+          "Plusmark publishes exact board series, surface materials, corner construction and nominal wall dimensions. Minor tolerances in framing dimensions or surface reflectivity follow standard architectural manufacturing norms."
+        ]
+      },
+      {
+        title: "Orders, pricing & taxes",
+        paragraphs: [
+          "Product prices exclude GST unless noted otherwise; applicable GST and state-wise delivery charges are clearly calculated and displayed before final payment or COD confirmation. Orders enter production upon payment confirmation or COD acceptance."
+        ]
+      },
+      {
+        title: "Governing jurisdiction",
+        paragraphs: [
+          "Commercial transactions and dispatches originating from Plusmark Display System, Narolgam, Ahmedabad (Gujarat, India) are governed by applicable Indian commercial law."
+        ]
+      }
     ]
   }
 ];

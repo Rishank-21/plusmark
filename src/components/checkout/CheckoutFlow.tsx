@@ -430,7 +430,7 @@ export function CheckoutFlow() {
         shipment: null,
         couponCode: cart.couponCode,
         shippingMethodId: cart.shippingMethod.id,
-        isDemo: true
+        isDemo: !isSupabaseConfigured
       };
 
       /* The server prices and records the order for guests and signed-in customers alike. */
@@ -451,7 +451,7 @@ export function CheckoutFlow() {
 
       if (payment === "razorpay") {
         setOpeningPayment({ reference: placed.reference, id: placed.id });
-        toast.push(`Order ${placed.reference} saved. Opening Razorpay test checkout.`, "success");
+        toast.push(`Order ${placed.reference} saved. Opening secure Razorpay checkout.`, "success");
         try {
           const outcome = await startRazorpayCheckout({
             orderId: placed.id,
@@ -559,9 +559,8 @@ export function CheckoutFlow() {
         <h1 className="mt-md font-display text-h1 font-extrabold text-ink">Checkout</h1>
         <div className="mt-2xl flex flex-col gap-lg">
           <Notice tone="danger" title="Checkout is blocked: a line has no price" icon={<ShieldAlert className="size-4" aria-hidden />}>
-            Plusmark publishes no list prices, so a line without a figure in the demo rate card cannot be totalled, and an
-            unpriced cart cannot become an order. Change that size on the product page, or ask Plusmark to confirm the
-            price.
+            Plusmark requires a confirmed online price for every item before checkout. Update that size on the product page,
+            or ask Plusmark to quote the exact size.
             <div className="mt-3 flex flex-wrap gap-2">
               <ButtonLink href="/cart" size="sm" variant="secondary">
                 Back to the cart
@@ -634,6 +633,7 @@ export function CheckoutFlow() {
 
       <div className="mt-lg grid items-start gap-xl lg:mt-2xl lg:grid-cols-[minmax(0,1fr)_21rem]">
         <form
+          id="checkout-form"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -729,7 +729,7 @@ export function CheckoutFlow() {
                     />
                   )}
 
-                  <div className="grid gap-md sm:grid-cols-2">
+                  <div className="grid gap-md sm:grid-cols-3">
                     <TextField
                       id={FIELD_IDS.pincode}
                       label="PIN code"
@@ -757,9 +757,6 @@ export function CheckoutFlow() {
                       error={errors.city}
                       inputClassName="h-12"
                     />
-                  </div>
-
-                  <div className="grid gap-md sm:grid-cols-2">
                     <TextField
                       id={FIELD_IDS.state}
                       label="State"
@@ -953,7 +950,7 @@ export function CheckoutFlow() {
             taxNote={quote?.taxNote}
             heading="Your order"
           >
-            <Button size="lg" fullWidth loading={placing} disabled={placing} onClick={() => void place()}>
+            <Button type="submit" form="checkout-form" size="lg" fullWidth loading={placing} disabled={placing}>
               {placing ? (payment === "razorpay" ? "Opening Razorpay…" : "Placing the order…") : placeLabel}
             </Button>
             <TermsNote />
@@ -964,13 +961,13 @@ export function CheckoutFlow() {
         </aside>
       </div>
 
-      <div className="sticky bottom-[calc(var(--pm-nav-h)+env(safe-area-inset-bottom))] z-20 -mx-md mt-xl border-t border-line bg-page px-md py-3 sm:-mx-lg sm:px-lg lg:hidden">
+      <div className="sticky bottom-0 z-20 -mx-md mt-xl border-t border-line bg-page px-md pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:-mx-lg sm:px-lg lg:hidden">
         <div className="flex items-center justify-between gap-3">
           <div className="flex flex-col">
             <span className="text-caption text-muted">Total</span>
             <span className="tabular text-h4 font-medium text-ink">{totalLabel}</span>
           </div>
-          <Button size="lg" loading={placing} disabled={placing} onClick={() => void place()} className="min-w-40">
+          <Button type="submit" form="checkout-form" size="lg" loading={placing} disabled={placing} className="min-w-40">
             {placing ? "Placing…" : placeLabel}
           </Button>
         </div>
@@ -1032,7 +1029,9 @@ function PlacedPanel({ reference, signedIn }: { reference: string; signedIn: boo
         <p className="text-body-sm text-muted">
           {signedIn
             ? "The order is saved to your account. Taking you to the confirmation now."
-            : "The order is recorded on this browser. Taking you to the confirmation now."}
+            : isSupabaseConfigured
+              ? "Your order is confirmed with Plusmark. Taking you to your confirmation now."
+              : "The order is recorded on this browser. Taking you to the confirmation now."}
         </p>
         {!signedIn && (
           <p className="text-caption leading-relaxed text-muted">

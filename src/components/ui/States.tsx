@@ -67,11 +67,11 @@ export function EmptyState({
       <p className="max-w-reading text-body-sm text-muted">{body}</p>
       {action &&
         (action.href ? (
-          <ButtonLink href={action.href} size="sm" variant="secondary" className="mt-1">
+          <ButtonLink href={action.href} size="md" variant="primary" className="mt-1">
             {action.label}
           </ButtonLink>
         ) : (
-          <Button size="sm" variant="secondary" className="mt-1" onClick={action.onClick}>
+          <Button size="md" variant="primary" className="mt-1" onClick={action.onClick}>
             {action.label}
           </Button>
         ))}

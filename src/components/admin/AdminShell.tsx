@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { LogOut, Menu, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { useSession } from "@/state/session";
 import { classNames } from "@/lib/format";
+import { useFocusTrap } from "@/lib/useFocusTrap";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/States";
 import { ADMIN_AREA_LABELS, ADMIN_NAV, isAdminArea } from "@/components/admin/adminNav";
@@ -35,19 +36,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeDrawer();
-    };
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    drawerPanel.current?.focus();
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [drawerOpen, closeDrawer]);
+  useFocusTrap(drawerOpen, drawerPanel, closeDrawer);
 
   const shellStyle = { [HEAD_VAR]: "5.75rem" } as React.CSSProperties;
 
@@ -176,7 +165,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             aria-modal="true"
             aria-label="Admin navigation"
             tabIndex={-1}
-            className="absolute inset-y-0 left-0 flex w-[17rem] max-w-[85vw] flex-col overflow-y-auto bg-surface shadow-drawer animate-slide-in-right"
+            className="absolute inset-y-0 left-0 flex w-[17rem] max-w-[85vw] flex-col overflow-y-auto bg-surface shadow-drawer pm-slide-in-left"
           >
             <div className="flex items-center justify-between gap-3 border-b border-hair px-4 py-3">
               <span className="font-display text-h4">Admin sections</span>

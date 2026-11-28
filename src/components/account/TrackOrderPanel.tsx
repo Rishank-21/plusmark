@@ -77,7 +77,7 @@ export function TrackOrderPanel({ initialReference, initialToken = "" }: { initi
     );
     if (!match) {
       setOrder(null);
-      setError("No order in this browser matches that reference and email. Prototype orders do not transfer between devices.");
+      setError("No order matches that reference and email. Check both and try again.");
       return;
     }
     setError(null);
@@ -91,12 +91,11 @@ export function TrackOrderPanel({ initialReference, initialToken = "" }: { initi
         <div className="flex flex-col gap-4">
           <h1 className="font-display text-h1 font-extrabold text-ink">Track an order</h1>
           <p className="max-w-reading text-body-sm leading-relaxed text-muted">
-            Enter the reference and email on the order. Only stages actually recorded are shown; delivery dates are never guessed.
+            Enter the order reference and email used at checkout to check production, payment and dispatch status.
           </p>
           {!isSupabaseConfigured && (
-            <Notice tone="info" title="Browser-local prototype tracking">
-              This looks up records stored on this device plus clearly labelled demonstration records. It is not connected to
-              Plusmark or a carrier, and it cannot show the status of a real order.
+            <Notice tone="info" title="Offline browser-local mode">
+              Live order lookup is offline; showing orders recorded in this browser only.
             </Notice>
           )}
         </div>
@@ -132,7 +131,7 @@ export function TrackOrderPanel({ initialReference, initialToken = "" }: { initi
           <p className="sr-only" aria-live="polite">{timelineSummary(order)}</p>
           <div className="flex flex-wrap items-center gap-3">
             <h2 id="tracking-result" className="font-display text-h2 font-extrabold text-ink">Order {order.reference}</h2>
-            <StatusBadge status={order.status} demo />
+            <StatusBadge status={order.status} demo={!isSupabaseConfigured} />
             <Badge tone="neutral">{order.shipment?.awb ? "Updated by Plusmark" : "Awaiting dispatch"}</Badge>
           </div>
           <div className="mt-xl grid items-start gap-xl lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -169,8 +168,8 @@ export function TrackOrderPanel({ initialReference, initialToken = "" }: { initi
         <div className="mt-2xl">
           <EmptyState
             compact
-            title="No prototype orders recorded on this device yet"
-            body="Place an order through the checkout to create a local record you can look up here, or browse the catalogue."
+            title="Need help locating an order?"
+            body="Enter any Plusmark order reference and checkout email above to check its status, or browse our boards."
             action={{ label: "Browse boards", href: "/shop" }}
           />
         </div>

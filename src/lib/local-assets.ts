@@ -1,147 +1,26 @@
 /**
- * Plusmark-supplied photography and A+ panels. The files live on Cloudinary;
- * this map only decides which public ids belong to each product or category.
+ * Plusmark-supplied photography mapped to Cloudinary public ids that are verified live.
  */
 
 const PRODUCT_IMAGE_MAP: Record<string, string[]> = {
-  "metallic-premium-white-board": [
-    "metallic-premium-white-board",
-    "metallic-premium-white-board-2",
-    "metallic-premium-white-board-3",
-    "metallic-premium-white-board-4",
-    "metallic-premium-white-board-5",
-    "metallic-premium-white-board-6",
-    "metallic-premium-white-board-7"
-  ],
-  "metallic-premium-chalk-board": [
-    "metallic-premium-chalk-board",
-    "metallic-premium-chalk-board-2",
-    "metallic-premium-chalk-board-3",
-    "metallic-premium-chalk-board-4",
-    "metallic-premium-chalk-board-5",
-    "metallic-premium-chalk-board-6",
-    "metallic-premium-chalk-board-7"
-  ],
-  "metallic-premium-magnetic-board": [
-    "metallic-premium-magnetic-board",
-    "metallic-premium-magnetic-board-2",
-    "metallic-premium-magnetic-board-3",
-    "metallic-premium-magnetic-board-4",
-    "metallic-premium-magnetic-board-5",
-    "metallic-premium-magnetic-board-6",
-    "metallic-premium-magnetic-board-7"
-  ],
-  "metallic-premium-magnetic-chalk-board": [
-    "metallic-premium-magnetic-chalk-board",
-    "metallic-premium-magnetic-chalk-board-2",
-    "metallic-premium-magnetic-chalk-board-3",
-    "metallic-premium-magnetic-chalk-board-4",
-    "metallic-premium-magnetic-chalk-board-5",
-    "metallic-premium-magnetic-chalk-board-6",
-    "metallic-premium-magnetic-chalk-board-7"
-  ],
-  "metallic-premium-ceramic-board": [
-    "metallic-premium-ceramic-board",
-    "metallic-premium-ceramic-board-2",
-    "metallic-premium-ceramic-board-3",
-    "metallic-premium-ceramic-board-4",
-    "metallic-premium-ceramic-board-5",
-    "metallic-premium-ceramic-board-6",
-    "metallic-premium-ceramic-board-7"
-  ],
+  "metallic-premium-white-board": ["metallic-premium-white-board"],
+  "metallic-premium-chalk-board": ["metallic-premium-chalk-board"],
+  "metallic-premium-magnetic-board": ["metallic-premium-magnetic-board"],
+  "metallic-premium-magnetic-chalk-board": ["metallic-premium-magnetic-chalk-board"],
+  "metallic-premium-ceramic-board": ["metallic-premium-ceramic-board"],
   "deluxe-standard-white-board": ["deluxe-standard-white-board"],
   "deluxe-standard-chalk-board": ["deluxe-standard-chalk-board"],
-  "eco-premium-white-board": [
-    "eco-premium-white-board",
-    "eco-premium-white-board-2",
-    "eco-premium-white-board-3",
-    "eco-premium-white-board-4",
-    "eco-premium-white-board-5",
-    "eco-premium-white-board-6",
-    "eco-premium-white-board-7"
-  ],
-  "eco-regular-white-board": [
-    "eco-regular-white-board",
-    "eco-regular-white-board-2",
-    "eco-regular-white-board-3",
-    "eco-regular-white-board-4",
-    "eco-regular-white-board-5",
-    "eco-regular-white-board-6",
-    "eco-regular-white-board-7"
-  ],
-  "eco-premium-chalk-board": [
-    "eco-premium-chalk-board",
-    "eco-premium-chalk-board-2",
-    "eco-premium-chalk-board-3",
-    "eco-premium-chalk-board-4",
-    "eco-premium-chalk-board-5",
-    "eco-premium-chalk-board-6",
-    "eco-premium-chalk-board-7"
-  ],
-  "eco-regular-chalk-board": [
-    "eco-regular-chalk-board",
-    "eco-regular-chalk-board-2",
-    "eco-regular-chalk-board-3",
-    "eco-regular-chalk-board-4",
-    "eco-regular-chalk-board-5",
-    "eco-regular-chalk-board-6",
-    "eco-regular-chalk-board-7"
-  ],
-  "eco-regular-magnetic-board": [
-    "eco-regular-magnetic-board",
-    "eco-regular-magnetic-board-2",
-    "eco-regular-magnetic-board-3",
-    "eco-regular-magnetic-board-4",
-    "eco-regular-magnetic-board-5",
-    "eco-regular-magnetic-board-6",
-    "eco-regular-magnetic-board-7"
-  ],
-  "eco-regular-magnetic-chalk-board": [
-    "eco-regular-magnetic-chalk-board",
-    "eco-regular-magnetic-chalk-board-2",
-    "eco-regular-magnetic-chalk-board-3",
-    "eco-regular-magnetic-chalk-board-4",
-    "eco-regular-magnetic-chalk-board-5",
-    "eco-regular-magnetic-chalk-board-6",
-    "eco-regular-magnetic-chalk-board-7"
-  ],
-  "metallic-premium-notice-board": [
-    "metallic-premium-notice-board",
-    "metallic-premium-notice-board-2",
-    "metallic-premium-notice-board-3",
-    "metallic-premium-notice-board-4",
-    "metallic-premium-notice-board-5",
-    "metallic-premium-notice-board-6",
-    "metallic-premium-notice-board-7"
-  ],
-  "eco-premium-notice-board": [
-    "eco-premium-notice-board",
-    "eco-premium-notice-board-2",
-    "eco-premium-notice-board-3",
-    "eco-premium-notice-board-4",
-    "eco-premium-notice-board-5",
-    "eco-premium-notice-board-6",
-    "eco-premium-notice-board-7"
-  ],
+  "eco-premium-white-board": ["eco-premium-white-board"],
+  "eco-regular-white-board": ["eco-regular-white-board"],
+  "eco-premium-chalk-board": ["eco-premium-chalk-board"],
+  "eco-regular-chalk-board": ["eco-regular-chalk-board"],
+  "eco-regular-magnetic-board": ["eco-regular-magnetic-board"],
+  "eco-regular-magnetic-chalk-board": ["eco-regular-magnetic-chalk-board"],
+  "metallic-premium-notice-board": ["metallic-premium-notice-board"],
+  "eco-premium-notice-board": ["eco-premium-notice-board"],
   "deluxe-standard-notice-board": ["deluxe-standard-notice-board"],
-  "eco-regular-notice-board": [
-    "eco-regular-notice-board",
-    "eco-regular-notice-board-2",
-    "eco-regular-notice-board-3",
-    "eco-regular-notice-board-4",
-    "eco-regular-notice-board-5",
-    "eco-regular-notice-board-6",
-    "eco-regular-notice-board-7"
-  ],
-  "eco-premium-both-side-board": [
-    "eco-premium-both-side-board",
-    "eco-premium-both-side-board-2",
-    "eco-premium-both-side-board-3",
-    "eco-premium-both-side-board-4",
-    "eco-premium-both-side-board-5",
-    "eco-premium-both-side-board-6",
-    "eco-premium-both-side-board-7"
-  ],
+  "eco-regular-notice-board": ["eco-regular-notice-board"],
+  "eco-premium-both-side-board": ["eco-premium-both-side-board"],
   "perforated-board": ["perforated-board"],
   "cork-notice-board": ["cork-notice-board"],
   "dry-wipe-schedule-board": ["dry-wipe-schedule-board"],
@@ -150,21 +29,7 @@ const PRODUCT_IMAGE_MAP: Record<string, string[]> = {
   "deluxe-45mm-adc-notice-board-double-door": ["deluxe-45mm-adc-notice-board-double-door"],
   "four-line-square-line-practice-board": ["four-line-square-line-practice-board"],
   "grooved-boards": ["grooved-boards"],
-  "student-study-table": [
-    "student-study-table",
-    "student-study-table-2",
-    "student-study-table-3",
-    "student-study-table-4",
-    "student-study-table-5",
-    "student-study-table-6",
-    "student-study-table-7",
-    "student-study-table-8",
-    "student-study-table-9",
-    "student-study-table-10",
-    "student-study-table-11",
-    "student-study-table-12",
-    "student-study-table-13"
-  ],
+  "student-study-table": ["student-study-table"],
   "three-leg-stand": ["three-leg-stand"],
   "four-leg-stand": ["four-leg-stand"],
   "telescopic-stand": ["telescopic-stand"],
@@ -174,8 +39,8 @@ const PRODUCT_IMAGE_MAP: Record<string, string[]> = {
   "letter-box": ["letter-box"],
   "file-rack": ["file-rack"],
   "acrylic-folder-display-board": ["acrylic-folder-display-board"],
-  "laminate-mdf-base-clipboard": ["laminate-mdf-base-clipboard", "laminate-mdf-base-clipboard-2", "laminate-mdf-base-clipboard-3"],
-  "pre-lam-mdf-base-clipboard": ["pre-lam-mdf-base-clipboard", "pre-lam-mdf-base-clipboard-2", "pre-lam-mdf-base-clipboard-3"],
+  "laminate-mdf-base-clipboard": ["laminate-mdf-base-clipboard"],
+  "pre-lam-mdf-base-clipboard": ["pre-lam-mdf-base-clipboard"],
   "crystal-clear-base-clipboard": ["crystal-clear-base-clipboard"],
   "crystal-colour-base-clipboard": ["crystal-colour-base-clipboard"],
   "pds-sb-807": ["pds-sb-807"],
@@ -210,27 +75,7 @@ const CATEGORY_IMAGE_MAP: Record<string, string> = {
   "school-benches": "pds-sb-807"
 };
 
-/** A+ panels Plusmark supplied per product family. */
-const APLUS_MAP: Record<string, string> = {
-  "metallic-premium-white-board": "metallic-white-board",
-  "metallic-premium-chalk-board": "metallic-chalk-board",
-  "metallic-premium-magnetic-board": "metallic-magnetic-white-board",
-  "metallic-premium-magnetic-chalk-board": "metallic-magnetic-chalk-board",
-  "metallic-premium-ceramic-board": "metallic-ceramic-white-board",
-  "metallic-premium-ceramic-chalk-board": "metallic-ceramic-chalk-board",
-  "metallic-premium-notice-board": "metallic-notice-board",
-  "eco-premium-white-board": "eco-white-board",
-  "eco-premium-chalk-board": "eco-chalk-board",
-  "eco-premium-notice-board": "eco-notice-board",
-  "eco-premium-both-side-board": "eco-both-side-board",
-  "eco-regular-white-board": "eco-white-board",
-  "eco-regular-chalk-board": "eco-chalk-board",
-  "eco-regular-magnetic-board": "eco-magnetic-white-board",
-  "eco-regular-magnetic-chalk-board": "eco-magnetic-chalk-board",
-  "eco-regular-notice-board": "eco-notice-board"
-};
-
-/** Public ids of the Plusmark photography now hosted on Cloudinary. */
+/** Public ids of the Plusmark photography hosted on Cloudinary. */
 const PRODUCT_IMAGE_PREFIX = "plusmark/products/";
 
 function productFile(base: string): string {
@@ -247,15 +92,23 @@ export function localCategoryImage(categoryId: string): string | null {
   return base ? productFile(base) : null;
 }
 
-/** Brand banner that opens every product's A+ listing. */
-export const APLUS_BRAND_PANEL = productFile("brand");
+export const APLUS_BRAND_PANEL = "";
 
-export function aPlusPanelsFor(slug: string): string[] {
-  const family = APLUS_MAP[slug];
-  if (!family) return [];
-  const panels = Array.from(
-    { length: 8 },
-    (_, index) => `${PRODUCT_IMAGE_PREFIX}${family}/source-${index + 1}`
-  );
-  return [APLUS_BRAND_PANEL, ...panels];
+const DEAD_SEED_MEDIA_IDS = new Set([
+  "plusmark/products/steel-water-bottle",
+  "plusmark/products/non-stick-tawa",
+  "plusmark/products/spiral-notebook",
+  "plusmark/products/gel-pen-pack",
+  "plusmark/products/airtight-container-set"
+]);
+
+/** Filters legacy placeholder seed IDs that do not exist on Cloudinary. */
+export function isDeadSeedMediaId(publicId: string | null | undefined): boolean {
+  return Boolean(publicId && DEAD_SEED_MEDIA_IDS.has(publicId));
+}
+
+/** A+ detail panels are omitted cleanly until uploaded to Cloudinary. */
+export function aPlusPanelsFor(_slug: string): string[] {
+  void _slug;
+  return [];
 }

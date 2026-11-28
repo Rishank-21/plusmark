@@ -1,6 +1,7 @@
 import { classNames } from "@/lib/format";
 import { formatInr } from "@/lib/format";
 import { DEMO_PRICING_ENABLED } from "@/lib/config";
+import { computeDiscountPercent } from "@/lib/discount";
 import { DemoBadge } from "@/components/ui/Badge";
 import type { Product, Variant } from "@/types";
 
@@ -44,6 +45,24 @@ export function Price({
   );
 }
 
+function resolvePriceAndCompareAt(product: Product, variant?: Variant | null) {
+  const singleFixed = product.variants.filter((v) => (v.packQty ?? 1) === 1 && v.priceInr !== null);
+  const availableFixed = singleFixed.filter((v) => v.available);
+  const pool = availableFixed.length > 0 ? availableFixed : singleFixed;
+  const lowestVariant = pool.reduce<Variant | null>((best, cur) => {
+    if (!best || (cur.priceInr ?? Infinity) < (best.priceInr ?? Infinity)) return cur;
+    return best;
+  }, null);
+
+  const target = variant ?? lowestVariant;
+  const amount = target?.priceInr ?? null;
+  const compareAt = target?.compareAtInr ?? null;
+  const discountPct = computeDiscountPercent(amount, compareAt);
+  const multipleSizes = !variant && new Set(singleFixed.map((v) => v.priceInr)).size > 1;
+
+  return { amount, compareAt, discountPct, multipleSizes };
+}
+
 export function PriceRange({
   product,
   variant,
@@ -55,28 +74,44 @@ export function PriceRange({
   size?: "md" | "lg";
   className?: string;
 }) {
-  const values = product.variants
-    .filter((v) => (v.packQty ?? 1) === 1)
-    .map((v) => v.priceInr)
-    .filter((v): v is number => v !== null);
-  const amount = variant?.priceInr ?? (values.length ? Math.min(...values) : null);
-  if (amount === null || !DEMO_PRICING_ENABLED) {
+  const { amount, compareAt, discountPct, multipleSizes } = resolvePriceAndCompareAt(product, variant);
+  if (amount === null || !DEMO_PRICING_ENABLED || product.enquiryOnly) {
     return (
       <span className={classNames(size === "lg" ? "text-body" : "text-caption", "font-medium text-muted", className)}>
         Price on request
       </span>
     );
   }
-  const multipleSizes = !variant && new Set(values).size > 1;
   return (
-    <span className={classNames("inline-flex flex-wrap items-baseline gap-1.5", className)}>
-      {multipleSizes && <span className={classNames(size === "lg" ? "text-[0.75rem] sm:text-caption" : "text-caption", "text-muted")}>From</span>}
+    <span className={classNames("inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", className)}>
+      {multipleSizes && (
+        <span className={classNames(size === "lg" ? "text-[0.6875rem] sm:text-caption" : "text-caption", "text-muted")}>
+          From
+        </span>
+      )}
       <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-        <span className={classNames(size === "lg" ? "text-[1.125rem] sm:text-[1.25rem]" : "text-body-sm", "tabular font-bold tracking-[-0.01em] text-ink")}>
+        <span
+          className={classNames(
+            size === "lg" ? "text-[0.9375rem] sm:text-[1.0625rem]" : "text-body-sm",
+            "tabular font-semibold tracking-[-0.01em] text-ink"
+          )}
+        >
           {formatInr(amount)}
         </span>
-        <span className={classNames(size === "lg" ? "text-[0.75rem]" : "text-caption", "text-muted")}>+ GST</span>
+        <span className={classNames(size === "lg" ? "text-[0.6875rem] sm:text-[0.75rem]" : "text-caption", "text-muted")}>
+          + GST
+        </span>
       </span>
+      {compareAt !== null && discountPct >= 1 && (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <span className="text-[0.6875rem] sm:text-caption tabular-nums text-muted line-through">
+            {formatInr(compareAt)}
+          </span>
+          <span className="inline-flex items-center rounded-full bg-danger/10 px-1.5 py-0.5 text-[0.625rem] sm:text-[0.6875rem] font-semibold leading-none tabular-nums text-danger">
+            -{discountPct}%
+          </span>
+        </span>
+      )}
     </span>
   );
 }

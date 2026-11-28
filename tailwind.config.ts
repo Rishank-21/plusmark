@@ -90,6 +90,7 @@ const config: Config = {
       fontFamily: {
         display: ["var(--font-display)", "Manrope", "ui-sans-serif", "system-ui", "sans-serif"],
         sans: ["var(--font-sans)", "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: ["var(--font-serif)", "Georgia", "serif"],
         mono: ["var(--font-mono)", "JetBrains Mono", "ui-monospace", "monospace"]
       },
       fontSize: {

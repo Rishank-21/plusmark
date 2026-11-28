@@ -21,8 +21,7 @@ export const SORT_OPTIONS: { value: SortKey; label: string; available: boolean }
   { value: "price_asc", label: "Price: low to high", available: true },
   { value: "price_desc", label: "Price: high to low", available: true },
   { value: "newest", label: "Newest additions", available: true },
-  { value: "name_asc", label: "Name: A to Z", available: true },
-  { value: "popular", label: "Popularity", available: false }
+  { value: "name_asc", label: "Name: A to Z", available: true }
 ];
 
 const BANDS: Record<string, [number, number] | null> = {

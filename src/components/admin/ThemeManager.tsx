@@ -76,7 +76,7 @@ function ColorField({
   }, [value]);
 
   return (
-    <div className="flex items-center gap-3 rounded-md border border-line bg-page p-2.5">
+    <div className="flex min-w-0 items-center gap-2.5 rounded-md border border-line bg-page p-2.5 sm:gap-3">
       <label className="relative block size-10 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-line-strong">
         <input
           type="color"
@@ -107,7 +107,7 @@ function ColorField({
         }}
         onBlur={() => setText(value)}
         maxLength={7}
-        className="h-9 w-24 rounded-sm border border-line-strong bg-surface px-2 font-mono text-caption uppercase text-ink focus:border-primary focus:outline-none"
+        className="h-9 w-20 shrink-0 rounded-sm border border-line-strong bg-surface px-2 font-mono text-caption uppercase text-ink focus:border-primary focus:outline-none sm:w-24"
       />
     </div>
   );
@@ -320,7 +320,7 @@ export function ThemeManager() {
         </Section>
 
         {/* Custom Color Pickers + Live Mini-Preview */}
-        <div className="grid gap-5 xl:grid-cols-[1fr_26rem]">
+        <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_26rem]">
           <Section
             title="Custom color palette editor"
             aside={
@@ -330,7 +330,7 @@ export function ThemeManager() {
                     type="button"
                     onClick={() => setEditingMode("light")}
                     className={classNames(
-                      "inline-flex items-center gap-1.5 rounded-xs px-2.5 py-1 text-caption font-medium transition-colors",
+                      "inline-flex min-h-9 items-center gap-1.5 rounded-xs px-2.5 py-1 text-caption font-medium transition-colors sm:min-h-7",
                       editingMode === "light" ? "bg-primary text-onprimary" : "text-muted hover:text-ink"
                     )}
                   >
@@ -341,7 +341,7 @@ export function ThemeManager() {
                     type="button"
                     onClick={() => setEditingMode("dark")}
                     className={classNames(
-                      "inline-flex items-center gap-1.5 rounded-xs px-2.5 py-1 text-caption font-medium transition-colors",
+                      "inline-flex min-h-9 items-center gap-1.5 rounded-xs px-2.5 py-1 text-caption font-medium transition-colors sm:min-h-7",
                       editingMode === "dark" ? "bg-primary text-onprimary" : "text-muted hover:text-ink"
                     )}
                   >
@@ -356,13 +356,13 @@ export function ThemeManager() {
               </div>
             }
           >
-            <div className="flex flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-5">
               {COLOR_GROUPS.map((group) => (
-                <div key={group.title}>
+                <div key={group.title} className="min-w-0">
                   <h3 className="mb-2.5 text-caption font-semibold uppercase tracking-[0.08em] text-muted">
                     {group.title}
                   </h3>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
                     {group.fields.map((field) => (
                       <ColorField
                         key={`${editingMode}-${field.key}`}
@@ -378,7 +378,7 @@ export function ThemeManager() {
             </div>
           </Section>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <Section title={`Live preview (${editingMode} mode)`}>
               {/* Live Storefront Mini Preview using exact inline palette values */}
               <div

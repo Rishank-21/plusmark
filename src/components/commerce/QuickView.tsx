@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ShoppingCart } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { ProductImage } from "@/components/ui/ProductImage";
@@ -19,6 +21,7 @@ import type { Product, Variant } from "@/types";
 
 export function QuickView({ product, open, onClose }: { product: Product | null; open: boolean; onClose: () => void }) {
   const [choice, setChoice] = useState<{ slug: string; variantId: string | null; colour: string | null; quantity: number } | null>(null);
+  const router = useRouter();
   const cart = useCart();
   const toast = useToast();
   const wishlist = useWishlist();
@@ -74,7 +77,24 @@ export function QuickView({ product, open, onClose }: { product: Product | null;
 
           <div className="sticky bottom-0 flex flex-col gap-2 border-t border-line bg-surface pb-1 pt-3 sm:static sm:flex-row sm:border-0 sm:bg-transparent sm:p-0">
             <Button
-              className="w-full sm:flex-1"
+              className="w-full rounded-full sm:flex-1"
+              disabled={!selected}
+              onClick={() => {
+                if (!selected) return;
+                const result = cart.add({ productId: product.slug, variantId: selected.id, colour: current.colour, quantity: current.quantity });
+                if (!result.ok) {
+                  toast.push(result.message, "error");
+                  return;
+                }
+                onClose();
+                router.push("/checkout");
+              }}
+            >
+              {selected ? "Buy Now" : "Made to order"}
+            </Button>
+            <Button
+              variant="secondary"
+              className="rounded-full"
               disabled={!selected}
               onClick={() => {
                 if (!selected) return;
@@ -86,10 +106,12 @@ export function QuickView({ product, open, onClose }: { product: Product | null;
                 }
               }}
             >
-              {selected ? "Add to cart" : "Made to order"}
+              <ShoppingCart className="size-4" aria-hidden />
+              Add to cart
             </Button>
             <Button
               variant="secondary"
+              className="rounded-full"
               onClick={() => {
                 const result = wishlist.toggle(product.slug);
                 toast.push(result.message, result.saved ? "success" : "info");

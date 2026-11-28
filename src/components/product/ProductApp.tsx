@@ -25,7 +25,8 @@ import { Breadcrumbs } from "@/components/ui/Nav";
 import { SizeSelector } from "@/components/commerce/SizeSelector";
 import { brand, categories, getSeries } from "@/lib/catalog";
 import { aPlusPanelsFor } from "@/lib/local-assets";
-import { GOOGLE_REVIEW_SUMMARY } from "@/lib/reviews";
+import { GOOGLE_REVIEW_SUMMARY, GOOGLE_REVIEW_URL } from "@/lib/reviews";
+import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
 import { useCart } from "@/state/cart";
 import { useToast } from "@/state/toast";
@@ -62,6 +63,15 @@ const PRODUCT_BADGES: Record<string, { label: string; context?: string }> = {};
 /** A factual purchase line, e.g. a verified dispatch volume. Empty until supplied. */
 const PRODUCT_SOCIAL_PROOF: Record<string, string> = {};
 
+function defaultVariantIdFor(product: Product): string | null {
+  const single = product.variants.filter((item) => (item.packQty ?? 1) === 1);
+  return (
+    single.find((item) => item.available && item.priceInr !== null)?.id ??
+    single.find((item) => item.available)?.id ??
+    (single.length === 1 ? single[0].id : null)
+  );
+}
+
 export function ProductApp({
   product,
   related,
@@ -71,14 +81,11 @@ export function ProductApp({
   related: Product[];
   comparison?: ReactNode;
 }) {
-  const [variantId, setVariantId] = useState<string | null>(
-    product.variants.filter((item) => (item.packQty ?? 1) === 1).length === 1
-      ? product.variants.find((item) => (item.packQty ?? 1) === 1)?.id ?? null
-      : null
-  );
+  const [variantId, setVariantId] = useState<string | null>(() => defaultVariantIdFor(product));
   const [sizeError, setSizeError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [offersOpen, setOffersOpen] = useState(false);
+  const [reviewSummary, setReviewSummary] = useState<{ count: number; average: number } | null>(null);
   const sizeRef = useRef<HTMLDivElement>(null);
   const cart = useCart();
   const toast = useToast();
@@ -94,7 +101,8 @@ export function ProductApp({
   const prices = selectable.map((item) => item.priceInr).filter((value): value is number => value !== null);
   const price = product.enquiryOnly ? null : variant?.priceInr ?? (prices.length ? Math.min(...prices) : null);
   const mrp = variant?.compareAtInr ?? null;
-  const discount = mrp !== null && price !== null && mrp > price ? Math.round((1 - price / mrp) * 100) : null;
+  const discount = computeDiscountPercent(price, mrp);
+  const visibleDiscount = discount > 0 ? discount : null;
 
   const selectVariant = (next: Variant) => {
     setVariantId(next.id);
@@ -130,11 +138,10 @@ export function ProductApp({
   };
 
   useEffect(() => {
-    const listed = product.variants.filter((item) => (item.packQty ?? 1) === 1);
-    setVariantId(listed.length === 1 ? listed[0].id : null);
+    setVariantId(defaultVariantIdFor(product));
     setSizeError(false);
     setQuantity(1);
-  }, [product.slug, product.variants]);
+  }, [product]);
 
   return (
     <>
@@ -163,16 +170,39 @@ export function ProductApp({
                 </Link>
               </div>
 
-              <a
-                href="#customer-reviews"
-                aria-label={`${GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)} (${GOOGLE_REVIEW_SUMMARY.count}) ratings — rated ${GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)} out of 5`}
-                className="-my-2 flex min-h-10 w-fit items-center gap-1.5 rounded-sm text-body-sm text-primary-strong"
-              >
-                <span className="font-medium text-ink">{GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)}</span>
-                <RatingStars rating={GOOGLE_REVIEW_SUMMARY.rating} />
-                <ChevronDown className="size-3.5" aria-hidden />
-                <span className="underline-offset-4 hover:underline">({GOOGLE_REVIEW_SUMMARY.count}) ratings</span>
-              </a>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <a
+                  href="#customer-reviews"
+                  className="-my-1.5 flex min-h-10 w-fit items-center gap-1.5 rounded-sm text-body-sm text-primary-strong"
+                >
+                  {reviewSummary && reviewSummary.count > 0 ? (
+                    <>
+                      <span className="font-medium text-ink">{reviewSummary.average.toFixed(1)}</span>
+                      <RatingStars rating={reviewSummary.average} />
+                      <ChevronDown className="size-3.5" aria-hidden />
+                      <span className="underline-offset-4 hover:underline">
+                        {reviewSummary.count} {reviewSummary.count === 1 ? "review" : "reviews"}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <RatingStars rating={0} />
+                      <span className="text-muted underline-offset-4 hover:text-ink hover:underline">
+                        No reviews yet · Be the first
+                      </span>
+                    </>
+                  )}
+                </a>
+                <a
+                  href={GOOGLE_REVIEW_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-caption text-muted underline-offset-4 hover:text-ink hover:underline"
+                >
+                  <span className="font-semibold text-ink">{GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)} ★</span>
+                  <span>Plusmark on Google ({GOOGLE_REVIEW_SUMMARY.count})</span>
+                </a>
+              </div>
 
               {badge && (
                 <p className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
@@ -187,14 +217,14 @@ export function ProductApp({
 
               <div className="border-t border-line pt-4">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  {discount !== null && (
-                    <span className="text-[1.5rem] leading-none text-danger">-{discount}%</span>
+                  {visibleDiscount !== null && (
+                    <span className="text-[1.5rem] leading-none font-bold text-danger">-{visibleDiscount}%</span>
                   )}
                   {!variant && price !== null && <span className="text-[0.75rem] text-muted sm:text-body-sm">From</span>}
                   {price !== null ? <Amount value={price} size="lg" /> : <span className="text-h3 font-medium text-muted">Price on request</span>}
                   {price !== null && <span className="text-[0.75rem] text-muted sm:text-body-sm">+ GST extra</span>}
                 </div>
-                {mrp !== null && price !== null && (
+                {mrp !== null && price !== null && visibleDiscount !== null && (
                   <p className="pt-1 text-[0.75rem] leading-relaxed text-muted sm:text-caption">
                     M.R.P.: <span className="line-through">{formatInr(mrp)}</span>
                   </p>
@@ -207,10 +237,6 @@ export function ProductApp({
                       : "Select a size to see its exact price. Prices exclude GST."}
                 </p>
               </div>
-
-              <OffersRow onOpen={() => setOffersOpen(true)} />
-
-              <ServiceStickersRow variant="pdp" />
 
               <div ref={sizeRef} className="scroll-mt-56 border-t border-line pt-4">
                 <p className="pb-2.5 text-body-sm">
@@ -234,11 +260,15 @@ export function ProductApp({
                     ? "Quoted individually by the order desk."
                     : PRICES_ARE_LIVE
                       ? "Prices exclude GST."
-                      : "Demo price — not a Plusmark quotation."}{" "}
+                      : "Indicative preview price."}{" "}
                   Sizes outside the published range are made to order.
                   {series ? ` ${series.name} series.` : ""}
                 </p>
               </div>
+
+              <OffersRow onOpen={() => setOffersOpen(true)} />
+
+              <ServiceStickersRow variant="pdp" />
             </div>
 
             <PurchasePanel
@@ -259,7 +289,7 @@ export function ProductApp({
           hasStory={aPlusPanelsFor(product.slug).length > 0}
         >
           <ProductStory slug={product.slug} name={product.name} />
-          <ProductReviews productName={product.name} productSlug={product.slug} />
+          <ProductReviews productName={product.name} productSlug={product.slug} onSummaryChange={setReviewSummary} />
         </ProductDetailSections>
         {comparison}
         <RelatedProducts products={related} title="You May Also Like" />
@@ -424,7 +454,7 @@ function StickyBuyBar({
     <div
       className={classNames(
         "fixed inset-x-0 bottom-[calc(var(--pm-nav-h)+env(safe-area-inset-bottom))] z-[210] border-t border-line bg-surface px-4 pt-2.5 transition-transform duration-200 lg:hidden",
-        visible ? "translate-y-0" : "translate-y-full invisible"
+        visible ? "translate-y-0" : "translate-y-full invisible pointer-events-none"
       )}
       aria-hidden={!visible}
       inert={!visible}

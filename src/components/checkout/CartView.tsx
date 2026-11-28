@@ -131,9 +131,9 @@ export function CartView() {
                   <p className="text-body-sm font-medium text-ink">Checkout is blocked while a price is missing</p>
                   <p className="text-caption leading-relaxed text-muted">
                     {blockedLine.product.name} —{" "}
-                    {blockedLine.variant ? variantLabel(blockedLine.variant) : "size unavailable"} has no price in
-                    this prototype, so a total cannot be built. Ask Plusmark for a firm figure, or remove the
-                    line.
+                    {blockedLine.variant ? variantLabel(blockedLine.variant) : "size unavailable"} currently has no
+                    online unit price configured, so a total cannot be built. Ask Plusmark for a firm figure, or remove
+                    the line.
                   </p>
                   <div className="mt-1 flex flex-wrap gap-2">
                     <ButtonLink href={`/product/${blockedLine.product.slug}`} size="sm" variant="secondary">

@@ -149,11 +149,11 @@ function Orders() {
             head={["Order", "Placed", "Customer", "Items", "Total", "Status", "Payment", "Shipment"]}
             empty="No orders match these filters."
             rows={(data?.rows ?? []).map((o) => [
-              <div key="n">
+              <div key="n" className="whitespace-nowrap">
                 <Link href={`/admin/orders/${o.id}`} className="font-medium text-primary underline-offset-4 hover:underline">{o.order_number}</Link>
-                {o.needs_attention && <div className="text-caption text-red-700">⚠ {o.needs_attention}</div>}
+                {o.needs_attention && <div className="whitespace-normal text-caption text-red-700">⚠ {o.needs_attention}</div>}
               </div>,
-              when(o.placed_at),
+              <span key="pl" className="whitespace-nowrap text-caption text-ink">{when(o.placed_at)}</span>,
               <div key="c">
                 {o.customer_name || "—"}
                 <div className="text-caption text-muted">{o.email} · {o.phone}</div>

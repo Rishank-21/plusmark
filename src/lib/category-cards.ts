@@ -1,3 +1,4 @@
+import { isDeadSeedMediaId } from "@/lib/local-assets";
 import type { Category, Product } from "@/types";
 
 export interface ShopCategorySummary {
@@ -27,7 +28,7 @@ export function buildShopCategoryItems(
     const catId = product.categoryId;
     counts.set(catId, (counts.get(catId) ?? 0) + 1);
 
-    if (!fallbackImages.has(catId) && product.media[0]?.publicId) {
+    if (!fallbackImages.has(catId) && product.media[0]?.publicId && !isDeadSeedMediaId(product.media[0].publicId)) {
       fallbackImages.set(catId, product.media[0].publicId);
     }
 

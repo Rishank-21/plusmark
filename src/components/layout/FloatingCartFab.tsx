@@ -24,10 +24,10 @@ export function FloatingCartFab() {
       onClick={cart.openDrawer}
       aria-label={`Open cart (${cart.count} ${cart.count === 1 ? "item" : "items"})`}
       className={classNames(
-        "fixed right-4 z-[220] inline-flex items-center gap-2.5 rounded-full bg-primary px-4 py-3 text-onprimary shadow-lift transition-colors hover:bg-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page sm:px-5 sm:py-3.5 lg:bottom-6 lg:right-6",
+        "fixed right-4 z-[220] items-center gap-2.5 rounded-full bg-primary px-4 py-3 text-onprimary shadow-lift transition-colors hover:bg-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page sm:px-5 sm:py-3.5 lg:bottom-6 lg:right-6",
         isProductPage
-          ? "bottom-[calc(var(--pm-nav-h)+4.75rem+env(safe-area-inset-bottom))]"
-          : "bottom-[calc(var(--pm-nav-h)+0.75rem+env(safe-area-inset-bottom))]"
+          ? "hidden lg:inline-flex"
+          : "inline-flex bottom-[calc(var(--pm-nav-h)+0.75rem+env(safe-area-inset-bottom))]"
       )}
     >
       <ShoppingCart className="size-4 shrink-0 sm:size-[18px]" aria-hidden />

@@ -267,7 +267,7 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
         <div className="mt-4 grid items-start gap-4 lg:mt-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
           <nav
             aria-label="Account sections"
-            className="hidden lg:sticky lg:top-[13.75rem] lg:flex lg:flex-col lg:gap-1 lg:self-start lg:rounded-[12px] lg:border lg:border-line lg:bg-surface lg:p-2 lg:shadow-card"
+            className="hidden lg:sticky lg:top-[calc(var(--pm-header-h)+1.5rem)] lg:flex lg:flex-col lg:gap-1 lg:self-start lg:rounded-[12px] lg:border lg:border-line lg:bg-surface lg:p-2 lg:shadow-card"
           >
             {NAV.map((item) => {
               const active = activeId === item.id;
@@ -777,7 +777,7 @@ function OrderHistory({
                     {order.lines.reduce((sum, line) => sum + line.quantity, 0)} units
                   </p>
                 </div>
-                <StatusBadge status={order.status} demo />
+                <StatusBadge status={order.status} demo={!isSupabaseConfigured && order.isDemo} />
               </div>
 
               {order.lines.length > 0 && (
@@ -885,7 +885,7 @@ function OrderDetail({
             <h2 className="mt-1 break-all text-[1.25rem] font-semibold leading-tight text-ink">{order.reference}</h2>
             <p className="mt-1 text-caption text-muted">Placed {formatDate(order.placedAt)}</p>
           </div>
-          <StatusBadge status={order.status} demo />
+          <StatusBadge status={order.status} demo={!isSupabaseConfigured && order.isDemo} />
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <ButtonLink href={`/track-order?ref=${encodeURIComponent(order.reference)}`} variant="secondary" size="sm" className="h-10 rounded-lg">

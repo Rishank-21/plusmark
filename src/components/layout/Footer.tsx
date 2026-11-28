@@ -172,7 +172,7 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-shell-on/15">
+      <div className="border-t border-shell-on/15 pb-16 md:pb-0">
         <div className="pm-shell flex flex-col gap-2 py-5 text-caption text-shell-on/55 max-md:text-[0.75rem] lg:flex-row lg:items-center lg:justify-between">
           <p>© {new Date().getFullYear()} {brand.legalName}. All rights reserved.</p>
           <p className="max-w-2xl lg:text-right">

@@ -59,7 +59,15 @@ function summaryOf(reviews: ProductReview[]) {
   return { count, average, distribution };
 }
 
-export function ProductReviews({ productName, productSlug }: { productName: string; productSlug: string }) {
+export function ProductReviews({
+  productName,
+  productSlug,
+  onSummaryChange
+}: {
+  productName: string;
+  productSlug: string;
+  onSummaryChange?: (summary: { count: number; average: number }) => void;
+}) {
   const session = useSession();
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,6 +102,10 @@ export function ProductReviews({ productName, productSlug }: { productName: stri
   }, [load]);
 
   const summary = useMemo(() => summaryOf(reviews), [reviews]);
+
+  useEffect(() => {
+    if (!loading) onSummaryChange?.({ count: summary.count, average: summary.average });
+  }, [loading, summary.count, summary.average, onSummaryChange]);
   const myReview = session.user ? reviews.find((review) => review.userId === session.user?.id) : undefined;
 
   const sorted = useMemo(() => {

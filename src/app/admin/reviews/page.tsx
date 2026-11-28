@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Star } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
@@ -28,9 +28,11 @@ export default function AdminReviewsPage() {
   const toast = useToast();
   const [status, setStatus] = useState<"pending" | "published" | "rejected" | "">("pending");
   const q = useAdminQuery(() => listAllReviews(200, status === "" ? null : status));
-  // reload when the filter changes
-  const [last, setLast] = useState(status);
-  if (last !== status) { setLast(status); q.reload(); }
+
+  useEffect(() => {
+    q.reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
 
   const decide = async (r: ProductReview, next: "published" | "rejected") => {
     try { await moderateReview(r.id, next); toast.push(next === "published" ? "Review published." : "Review rejected.", "success"); q.reload(); }

@@ -28,7 +28,7 @@ export function Selection({
 
   return (
     <section
-      className={classNames("py-10 sm:py-12 lg:py-16", tone === "surface" ? "bg-surface" : "bg-page")}
+      className={classNames("border-t border-line py-10 sm:py-12 lg:py-16", tone === "surface" ? "bg-surface" : "bg-page")}
       aria-labelledby={headingId}
     >
       <div className="pm-shell">
@@ -43,7 +43,7 @@ export function Selection({
           </Link>
         </header>
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3 lg:grid-cols-4">
           {products.map((product, index) => (
             <ProductCard key={product.slug} product={product} priority={index < 4} onQuickView={setQuick} />
           ))}

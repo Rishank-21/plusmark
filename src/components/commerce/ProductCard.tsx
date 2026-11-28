@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Heart, ShoppingCart, Star } from "lucide-react";
+import { Eye, Heart, ShoppingCart, Star } from "lucide-react";
+import { QuickView } from "@/components/commerce/QuickView";
+import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
 import { PriceRange } from "@/components/ui/Price";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { getSeries } from "@/lib/catalog";
@@ -46,18 +48,21 @@ function cardSeriesEyebrow(product: Product): string {
 
 export function ProductCard({
   product,
-  priority = false
+  priority = false,
+  onQuickView
 }: {
   product: Product;
   priority?: boolean;
   onQuickView?: (product: Product) => void;
 }) {
   const router = useRouter();
+  const { mode } = useStorefrontTheme();
   const wishlist = useWishlist();
   const cart = useCart();
   const toast = useToast();
 
   const primary = product.media[0] ?? null;
+  const secondary = product.media[1] ?? null;
   const saved = wishlist.hydrated && wishlist.has(product.slug);
   const madeToOrder = !product.variants.some((v) => v.available);
 
@@ -73,10 +78,19 @@ export function ProductCard({
     null;
 
   const [chosenVariantId, setChosenVariantId] = useState<string | null>(defaultVariant?.id ?? null);
+  const [localQuickOpen, setLocalQuickOpen] = useState(false);
   const activeVariant =
     product.variants.find((v) => v.id === chosenVariantId && v.available) ?? defaultVariant;
 
   const eyebrow = cardSeriesEyebrow(product);
+
+  const handleQuickView = () => {
+    if (onQuickView) {
+      onQuickView(product);
+      return;
+    }
+    setLocalQuickOpen(true);
+  };
 
   const handleAction = (mode: "drawer" | "checkout") => {
     if (!activeVariant) return;
@@ -93,11 +107,15 @@ export function ProductCard({
   };
 
   return (
-    <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-ink/40">
+    <article className="group relative flex h-full min-w-0 flex-col bg-transparent">
       <div
         className={classNames(
-          "relative aspect-[4/3] overflow-hidden border-b border-line",
-          primary ? "bg-white p-3 sm:p-4" : "bg-subtle"
+          "relative aspect-[5/4] overflow-hidden sm:aspect-[4/5]",
+          primary
+            ? mode === "dark"
+              ? "rounded-xl bg-white p-3 sm:p-5"
+              : "bg-transparent p-2 sm:p-4"
+            : "bg-transparent"
         )}
       >
         <Link
@@ -112,8 +130,23 @@ export function ProductCard({
           categoryId={product.categoryId}
           sizes={CARD_SIZES}
           priority={priority}
-          className="h-full w-full object-contain"
+          className={classNames(
+            "h-full w-full object-contain transition-all duration-500 ease-out group-hover:scale-[1.03]",
+            mode !== "dark" && "mix-blend-multiply",
+            secondary && "group-hover:opacity-0"
+          )}
         />
+        {secondary && (
+          <div className="pointer-events-none absolute inset-2 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:inset-4">
+            <ProductImage
+              asset={secondary}
+              name={`${product.name} alternate view`}
+              categoryId={product.categoryId}
+              sizes={CARD_SIZES}
+              className={classNames("h-full w-full object-contain", mode !== "dark" && "mix-blend-multiply")}
+            />
+          </div>
+        )}
 
         <button
           type="button"
@@ -124,20 +157,24 @@ export function ProductCard({
           aria-pressed={saved}
           aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
           className={classNames(
-            "absolute right-2 top-2 z-20 flex size-8 items-center justify-center rounded-full border-0 bg-transparent transition-colors hover:bg-subtle sm:right-2.5 sm:top-2.5",
-            saved ? "text-danger" : "text-muted hover:text-ink"
+            "absolute right-1.5 top-1.5 z-20 flex size-9 items-center justify-center rounded-full border-0 bg-transparent transition-transform hover:scale-110 sm:right-2.5 sm:top-2.5 sm:size-8",
+            saved
+              ? "text-danger"
+              : mode === "dark"
+                ? "text-[#141413]/70 hover:text-[#141413]"
+                : "text-ink/70 hover:text-ink"
           )}
         >
-          <Heart className={classNames("size-4", saved && "fill-current")} aria-hidden />
+          <Heart className={classNames("size-4", saved && "fill-current")} strokeWidth={1.65} aria-hidden />
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-3.5 pt-2.5 sm:px-3.5 sm:pb-4 sm:pt-3">
+      <div className="flex flex-1 flex-col pt-2.5 sm:pt-3">
         <div className="min-w-0">
-          <p className="truncate text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
+          <p className="truncate text-[0.625rem] font-semibold uppercase tracking-[0.07em] text-ink sm:text-[0.6875rem]">
             {eyebrow}
           </p>
-          <h3 className="mt-0.5 font-display text-[0.875rem] font-bold leading-snug text-ink sm:text-[0.9375rem]">
+          <h3 className="mt-0.5 text-[0.8125rem] font-normal leading-[1.3] text-ink/90 sm:text-[0.875rem] sm:leading-snug">
             <Link
               href={`/product/${product.slug}`}
               className="rounded-xs underline-offset-4 hover:underline"
@@ -149,20 +186,22 @@ export function ProductCard({
         </div>
 
         <div
-          className="flex items-center gap-1.5 text-[0.75rem] leading-none"
-          aria-label={`Rated ${GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)} out of 5 across ${GOOGLE_REVIEW_SUMMARY.count} Google reviews`}
+          className="mt-1 flex items-center leading-none"
+          aria-label={`Plusmark rated ${GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)} out of 5 across ${GOOGLE_REVIEW_SUMMARY.count} Google reviews`}
         >
           <span className="inline-flex items-center gap-0.5 text-rating" aria-hidden>
             {Array.from({ length: 5 }, (_, index) => (
               <Star key={index} className="size-3 fill-current" strokeWidth={0} />
             ))}
           </span>
-          <span className="font-semibold tabular-nums text-ink">{GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)}</span>
-          <span className="tabular-nums text-muted">({GOOGLE_REVIEW_SUMMARY.count})</span>
         </div>
 
         {quickSizes.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`Sizes for ${product.name}`}>
+          <div
+            className="no-scrollbar mt-2 flex flex-nowrap items-center gap-1 overflow-x-auto sm:flex-wrap sm:gap-1.5 sm:overflow-visible"
+            role="group"
+            aria-label={`Sizes for ${product.name}`}
+          >
             {quickSizes.map((variant) => {
               const selected = activeVariant?.id === variant.id;
               return (
@@ -173,10 +212,10 @@ export function ProductCard({
                   aria-pressed={selected}
                   onClick={() => setChosenVariantId(variant.id)}
                   className={classNames(
-                    "rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium leading-4 tabular-nums transition-colors",
+                    "inline-flex min-h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[0.625rem] font-medium leading-tight tabular-nums transition-colors sm:px-2 sm:text-[0.6875rem]",
                     selected
                       ? "border-primary bg-primary text-onprimary"
-                      : "border-line-strong bg-page text-ink hover:border-ink/45",
+                      : "border-line bg-transparent text-ink/80 hover:border-ink/45 hover:text-ink",
                     !variant.available && "cursor-not-allowed opacity-45"
                   )}
                 >
@@ -187,7 +226,7 @@ export function ProductCard({
             {overflowSizeCount > 0 && (
               <Link
                 href={`/product/${product.slug}`}
-                className="rounded-full border border-line bg-subtle px-2 py-0.5 text-[0.6875rem] font-medium leading-4 tabular-nums text-muted transition-colors hover:border-ink/35 hover:text-ink"
+                className="inline-flex min-h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line bg-transparent px-1.5 py-0.5 text-[0.625rem] font-medium leading-tight tabular-nums text-muted transition-colors hover:border-ink/45 hover:text-ink sm:px-2 sm:text-[0.6875rem]"
                 aria-label={`${overflowSizeCount} more sizes for ${product.name}`}
               >
                 +{overflowSizeCount}
@@ -195,32 +234,43 @@ export function ProductCard({
             )}
           </div>
         ) : (
-          <p className="text-caption leading-snug text-muted">
+          <p className="mt-2 truncate text-[0.6875rem] leading-snug text-muted sm:text-caption">
             {product.enquiryOnly ? "Built to dimension on request" : "Standard factory dimension"}
           </p>
         )}
 
-        <div className="mt-auto space-y-2.5 pt-1.5">
+        <div className="mt-auto space-y-2.5 pt-2.5 sm:pt-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
             <PriceRange size="lg" product={product} variant={activeVariant} />
-            {madeToOrder && <span className="text-caption text-muted">Made to order</span>}
+            {madeToOrder && <span className="text-[0.6875rem] text-muted sm:text-caption">Made to order</span>}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {product.enquiryOnly || !activeVariant ? (
-              <Link
-                href={`/product/${product.slug}`}
-                className="z-20 flex h-9 flex-1 min-w-0 items-center justify-center rounded-full border border-line-strong bg-surface px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/45 hover:bg-subtle sm:h-10"
-              >
-                {product.enquiryOnly ? "Request quote" : "Select size"}
-              </Link>
+              <>
+                <Link
+                  href={`/product/${product.slug}`}
+                  className="z-20 flex h-9 flex-1 min-w-0 items-center justify-center rounded-full border border-line-strong bg-transparent px-3 text-caption font-semibold text-ink transition-colors hover:border-ink hover:bg-subtle"
+                >
+                  {product.enquiryOnly ? "Request quote" : "Select size"}
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleQuickView}
+                  aria-label={`Quick view: ${product.name}`}
+                  title="Quick view"
+                  className="z-20 hidden size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-transparent text-ink transition-colors hover:border-ink hover:bg-subtle sm:flex"
+                >
+                  <Eye className="size-4" aria-hidden />
+                </button>
+              </>
             ) : (
               <>
                 <button
                   type="button"
                   onClick={() => handleAction("checkout")}
                   aria-label={`Buy now: ${product.name}, ${variantLabel(activeVariant)}`}
-                  className="z-20 flex h-9 flex-1 min-w-0 items-center justify-center rounded-full bg-primary px-3 text-caption font-semibold text-onprimary transition-colors hover:bg-primary-strong sm:h-10"
+                  className="z-20 flex h-9 flex-1 min-w-0 items-center justify-center rounded-full bg-primary px-3 text-caption font-semibold text-onprimary transition-colors hover:bg-primary-strong"
                 >
                   <span className="truncate">Buy Now</span>
                 </button>
@@ -229,15 +279,28 @@ export function ProductCard({
                   onClick={() => handleAction("drawer")}
                   aria-label={`Add to cart: ${product.name}, ${variantLabel(activeVariant)}`}
                   title="Add to cart"
-                  className="z-20 flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-page text-ink transition-colors hover:border-ink/45 hover:bg-subtle sm:size-10"
+                  className="z-20 flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-transparent text-ink transition-colors hover:border-ink hover:bg-subtle"
                 >
                   <ShoppingCart className="size-4" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleQuickView}
+                  aria-label={`Quick view: ${product.name}`}
+                  title="Quick view"
+                  className="z-20 hidden size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-transparent text-ink transition-colors hover:border-ink hover:bg-subtle sm:flex"
+                >
+                  <Eye className="size-4" aria-hidden />
                 </button>
               </>
             )}
           </div>
         </div>
       </div>
+
+      {!onQuickView && localQuickOpen && (
+        <QuickView product={product} open={localQuickOpen} onClose={() => setLocalQuickOpen(false)} />
+      )}
     </article>
   );
 }

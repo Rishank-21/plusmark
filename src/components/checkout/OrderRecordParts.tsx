@@ -169,12 +169,11 @@ export function PaymentStateNote({ order, settled }: { order: Order; settled: bo
       <div className="flex flex-col gap-1">
         <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
           <span>Payment — {order.paymentStatus.replace(/_/g, " ")}</span>
-          <StatusBadge status={order.paymentStatus} demo />
+          <StatusBadge status={order.paymentStatus} demo={!PRICES_ARE_LIVE} />
         </p>
         <p className="text-caption leading-relaxed text-muted">{paymentWording(order.paymentStatus)}</p>
         <p className="text-caption text-muted">
-          Method on record: {paymentMethodLabel(order.paymentMethod)}. Nothing on this page is evidence of a settled
-          transaction — payment state becomes authoritative only when the server confirms it.
+          Method: {paymentMethodLabel(order.paymentMethod)}.
         </p>
       </div>
     </div>
@@ -212,7 +211,7 @@ export function DispatchBlock({ order }: { order: Order }) {
       )}
       {shipment?.etaTo && (
         <p className="text-caption text-muted">
-          Window logged on the demo record: {new Date(shipment.etaFrom ?? shipment.etaTo).toLocaleDateString("en-IN")} –{" "}
+          Estimated delivery window: {new Date(shipment.etaFrom ?? shipment.etaTo).toLocaleDateString("en-IN")} –{" "}
           {new Date(shipment.etaTo).toLocaleDateString("en-IN")}
         </p>
       )}

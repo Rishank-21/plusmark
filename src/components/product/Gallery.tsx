@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Play, Share2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
@@ -10,10 +10,9 @@ import { classNames } from "@/lib/format";
 import type { Product } from "@/types";
 
 /**
- * Amazon-style gallery: a vertical rail of thumbnails beside a large frame,
+ * Product gallery: a vertical rail of thumbnails beside a large frame,
  * with a share action above it and a full-view lightbox below. Hovering a
- * thumbnail previews it; clicking or tapping pins it. The frame keeps the
- * existing cursor magnifier on wide screens.
+ * thumbnail previews it; clicking or tapping pins it.
  */
 const ZOOM = 2.5;
 const LENS = 240;
@@ -34,13 +33,28 @@ export function Gallery({ product }: { product: Product }) {
   const [playing, setPlaying] = useState(false);
   const [shareNote, setShareNote] = useState("");
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
-  const markFailed = (id: string) => setFailedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  const thumbRefs = useRef<Record<string, HTMLImageElement | null>>({});
 
-  const media = product.media;
-  const current = media[active] ?? media[0] ?? null;
+  const markFailed = useCallback((id: string) => {
+    setFailedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  }, []);
+
+  // Catch any SSR-rendered image that finished failing before client hydration attached onError.
+  useEffect(() => {
+    for (const [id, img] of Object.entries(thumbRefs.current)) {
+      if (img && img.complete && img.naturalWidth === 0) {
+        markFailed(id);
+      }
+    }
+  }, [product.media, markFailed]);
+
+  const rawMedia = product.media;
+  const media = rawMedia.filter((asset, idx) => idx === 0 || !failedIds[asset.publicId]);
+  const safeActive = active < media.length ? active : 0;
+  const current = media[safeActive] ?? media[0] ?? null;
   const visible = showAll ? media : media.slice(0, THUMB_LIMIT);
-  const hiddenCount = media.length - visible.length;
-  const lightboxAsset = lightboxIndex !== null ? media[lightboxIndex] ?? null : null;
+  const hiddenCount = Math.max(0, media.length - visible.length);
+  const lightboxAsset = lightboxIndex !== null ? media[lightboxIndex] ?? media[0] ?? null : null;
 
   if (!current) {
     return (
@@ -113,7 +127,6 @@ export function Gallery({ product }: { product: Product }) {
         aria-label={`${product.name} media`}
       >
         {visible.map((asset, index) => {
-          if (index > 0 && failedIds[asset.publicId]) return null;
           return (
             <button
               key={asset.publicId + index}
@@ -121,14 +134,17 @@ export function Gallery({ product }: { product: Product }) {
               onMouseEnter={() => preview(index)}
               onFocus={() => preview(index)}
               onClick={() => preview(index)}
-              aria-current={!playing && index === active}
+              aria-current={!playing && index === safeActive}
               aria-label={`Show image ${index + 1} of ${media.length} for ${product.name}`}
               className={classNames(
                 "relative aspect-square w-16 shrink-0 overflow-hidden rounded-sm border-2 bg-surface transition-colors",
-                !playing && index === active ? "border-primary" : "border-line hover:border-graphite-light"
+                !playing && index === safeActive ? "border-primary" : "border-line hover:border-graphite-light"
               )}
             >
               <Image
+                ref={(node) => {
+                  thumbRefs.current[asset.publicId] = node;
+                }}
                 src={imageUrl(asset.publicId, { fit: "scale", width: 160 })}
                 alt=""
                 width={160}
@@ -283,7 +299,7 @@ export function Gallery({ product }: { product: Product }) {
         <div className="pt-3 text-center">
           <button
             type="button"
-            onClick={() => setLightboxIndex(playing ? 0 : active)}
+            onClick={() => setLightboxIndex(playing ? 0 : safeActive)}
             className="-my-2 inline-flex min-h-11 items-center px-3 text-body-sm text-primary-strong underline-offset-4 hover:underline"
           >
             Click to see full view

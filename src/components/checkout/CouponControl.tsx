@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { BadgeCheck, Ticket, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
 import { formatInr } from "@/lib/format";
 import type { CartTotals } from "@/types";
 
@@ -105,27 +104,41 @@ export function CouponControl({
 
   return (
     // A div, not a form: this control also sits inside the checkout form and forms cannot nest.
-    <div className="flex flex-col gap-2">
-      <div className="flex items-end gap-2">
-        <TextField
-          label="Coupon code"
-          hint="Codes are checked for your cart when you apply them."
-          value={code}
-          onChange={(event) => {
-            setCode(event.target.value.toUpperCase());
-            setError(null);
-          }}
-          placeholder="Enter your Plusmark code"
-          autoComplete="off"
-          maxLength={24}
-          style={{ textTransform: "uppercase" }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void submit(event);
-          }}
-          className="min-w-0 flex-1"
-          error={error}
-        />
-        <Button type="button" onClick={() => void submit()} variant="secondary" className="shrink-0" disabled={checking}>
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="coupon-code-input" className="text-caption font-medium text-ink">
+        Coupon code
+      </label>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <input
+            id="coupon-code-input"
+            type="text"
+            value={code}
+            onChange={(event) => {
+              setCode(event.target.value.toUpperCase());
+              setError(null);
+            }}
+            placeholder="Enter your Plusmark code"
+            autoComplete="off"
+            maxLength={24}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "coupon-code-error" : "coupon-code-hint"}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void submit(event);
+            }}
+            className="h-11 w-full rounded-md border border-line-strong bg-surface px-3.5 text-body-sm text-ink placeholder:text-muted transition-colors hover:border-muted focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+          />
+          {!error ? (
+            <p id="coupon-code-hint" className="mt-1.5 text-caption text-muted">
+              Codes are checked for your cart when you apply them.
+            </p>
+          ) : (
+            <p id="coupon-code-error" role="alert" className="mt-1.5 text-caption font-medium text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+        <Button type="button" onClick={() => void submit()} variant="secondary" className="h-11 shrink-0" disabled={checking}>
           <Ticket className="size-4" aria-hidden />
           {checking ? "Checking" : "Apply"}
         </Button>

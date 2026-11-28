@@ -5,9 +5,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Heart, MapPin, MessageCircle, Truck } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { brand } from "@/lib/catalog";
 import { STORAGE_KEYS } from "@/lib/config";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
+import { computeDiscountPercent } from "@/lib/discount";
 import { readJson, writeJson } from "@/lib/storage";
 import { useToast } from "@/state/toast";
 import { useWishlist } from "@/state/wishlist";
@@ -67,6 +69,7 @@ export function PurchasePanel({
 
   const priced = product.enquiryOnly ? null : variant?.priceInr ?? firstListedPrice(product);
   const compareAt = variant?.compareAtInr ?? null;
+  const discountPct = computeDiscountPercent(priced, compareAt);
   const total = priced === null ? null : priced * quantity;
   const madeToOrder = variant ? !variant.available || variant.trackInventory === false : true;
   const enquiryMessage = `Hi Plusmark, I would like a quotation for ${product.name}${
@@ -80,7 +83,7 @@ export function PurchasePanel({
   return (
     <aside
       id="buy-box"
-      className="flex min-w-0 flex-col gap-4 rounded-md border border-line bg-surface p-4 sm:gap-5 sm:p-6 md:col-start-2 md:row-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-52 xl:self-start"
+      className="flex min-w-0 flex-col gap-3.5 rounded-md border border-line bg-surface p-4 sm:gap-4 sm:p-5 md:col-start-2 md:row-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-[calc(var(--pm-header-h)+1rem)] xl:self-start"
       aria-label="Buy this board"
     >
       <div>
@@ -93,20 +96,23 @@ export function PurchasePanel({
             <span className="text-body-sm text-muted">+ GST</span>
           </p>
         )}
-        {compareAt !== null && priced !== null && compareAt > priced && (
-          <p className="pt-1.5 text-caption text-muted">
-            M.R.P. <span className="line-through">{formatInr(compareAt)}</span> ·{" "}
-            <span className="font-semibold text-danger">-{Math.round((1 - priced / compareAt) * 100)}%</span>
+        {compareAt !== null && discountPct >= 1 && (
+          <p className="pt-1.5 flex items-center gap-1.5 text-caption text-muted">
+            <span>
+              M.R.P. <span className="line-through">{formatInr(compareAt)}</span>
+            </span>
+            <span className="inline-flex items-center rounded-full bg-danger/10 px-1.5 py-0.5 text-[0.6875rem] font-semibold leading-none tabular-nums text-danger">
+              -{discountPct}%
+            </span>
           </p>
         )}
       </div>
 
-      <div className="rounded-md border border-line bg-subtle/60 p-3 text-[0.8125rem] leading-relaxed sm:p-4 sm:text-body-sm">
+      <div className="rounded-md border border-line bg-subtle/60 p-3 text-[0.8125rem] leading-relaxed sm:p-3.5 sm:text-body-sm">
         <p className="flex items-start gap-2.5">
           <Truck className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden />
           <span>
-            <span className="font-semibold text-ink">Pan-India dispatch</span> from the Ahmedabad works. Freight and the
-            delivery date are confirmed by the order desk for your PIN code.{" "}
+            <span className="font-semibold text-ink">Pan-India dispatch</span> from Ahmedabad.{" "}
             <Link
               href="/policies/shipping"
               className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink"
@@ -115,14 +121,18 @@ export function PurchasePanel({
             </Link>
           </span>
         </p>
-        <p className="mt-2 pl-[1.625rem] text-muted">Free pickup from the Ahmedabad works.</p>
+        <p className="mt-1 pl-[1.625rem] text-caption text-muted">Free pickup at our Narolgam works.</p>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-[1.625rem] text-caption text-muted">
+        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-[1.625rem] text-caption text-muted">
           <MapPin className="size-3.5 text-ink" aria-hidden />
           <span>
             Delivering to <strong className="font-semibold text-ink">{pincode ? pincode : "your PIN code"}</strong>
           </span>
-          <button type="button" onClick={openPincode} className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+          <button
+            type="button"
+            onClick={openPincode}
+            className="inline-flex min-h-9 items-center font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink sm:min-h-0"
+          >
             · Update location
           </button>
         </div>
@@ -133,30 +143,22 @@ export function PurchasePanel({
           <CheckCircle2 className="size-4 text-success" aria-hidden />
           {variant ? (madeToOrder ? "Made to order" : "Available to order") : "Select a size"}
         </p>
-        <p className="mt-1 pl-6 text-caption leading-relaxed text-muted">
+        <p className="mt-0.5 pl-6 text-caption leading-relaxed text-muted">
           {variant
-            ? "Plusmark confirms the specification, price and dispatch date before manufacturing."
+            ? `Selected: ${variantLabel(variant)}. Ready for online checkout.`
             : "Pick a size to see its price and availability."}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label htmlFor="pdp-quantity" className="text-body-sm font-semibold text-ink">
-          Quantity
-        </label>
-        <select
-          id="pdp-quantity"
+        <span className="text-body-sm font-semibold text-ink">Quantity</span>
+        <QuantityStepper
           value={quantity}
-          onChange={(event) => onQuantityChange(Number(event.target.value))}
-          className="h-11 min-w-[4.5rem] rounded-md border border-line-strong bg-surface px-2.5 text-body-sm text-ink transition-colors hover:border-muted focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
-          aria-label="Quantity"
-        >
-          {Array.from({ length: 10 }, (_, index) => index + 1).map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+          onChange={onQuantityChange}
+          min={product.minimumOrderQuantity}
+          max={999}
+          label="Quantity"
+        />
       </div>
 
       <div className="flex flex-col gap-2.5">
@@ -251,7 +253,7 @@ export function PurchasePanel({
         {variant ? `Selected: ${variantLabel(variant)}.` : ""}
       </p>
 
-      <Modal open={pincodeOpen} onClose={() => setPincodeOpen(false)} title="Check delivery" description="Save a PIN code for this browser. Nothing is sent to Plusmark." size="sm">
+      <Modal open={pincodeOpen} onClose={() => setPincodeOpen(false)} title="Check delivery" description="Set your delivery PIN code for checkout." size="sm">
         <form onSubmit={savePincode} className="flex flex-col gap-3">
           <label htmlFor="pdp-pincode" className="text-body-sm font-medium text-ink">
             Delivery PIN code
@@ -288,7 +290,7 @@ export function PurchasePanel({
             </button>
           </div>
           <p className="text-caption leading-relaxed text-muted">
-            Freight and delivery timing are quoted for this PIN code by the order desk; they are not calculated here.
+            State-wise shipping charges are calculated at checkout once your delivery state is confirmed.
           </p>
         </form>
       </Modal>

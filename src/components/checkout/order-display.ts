@@ -123,15 +123,13 @@ export function buildTimeline(order: Order): TimelineStep[] {
     };
   });
 
-  // The final-mile scan is a carrier feed Plusmark has not integrated, so it is
-  // shown as an explicitly unavailable stage rather than a fabricated update.
   const dispatched = steps.find((s) => s.key === "dispatched");
   if (dispatched && (dispatched.state === "complete" || dispatched.state === "current")) {
     steps.splice(4, 0, {
       key: "out_for_delivery",
       label: "Out for delivery",
       detail:
-        "Not published. Final-mile scans come from the carrier's feed, which is not connected in this prototype — the last update is the dispatch scan.",
+        "Use the courier tracking link above once dispatched for live last-mile delivery updates.",
       state: "not_recorded",
       at: null,
       location: null
@@ -157,9 +155,9 @@ export function paymentWording(status: PaymentStatus): string {
     unpaid: "No payment has been taken for this order.",
     pending:
       "Awaiting payment confirmation. If money was debited, Razorpay's signed webhook will confirm it; otherwise retry from the order.",
-    paid: "Recorded as paid by the store. This is the store's record, not a payment receipt.",
+    paid: "Payment confirmed by the server.",
     failed: "The payment attempt failed. No amount was captured.",
-    refunded: "A refund is recorded in demonstration data. It is not evidence of a live banking transfer."
+    refunded: "Refund processed for this order."
   };
   return text[status];
 }

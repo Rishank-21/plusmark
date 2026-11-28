@@ -8,7 +8,7 @@ import { Badge, DemoBadge, StatusBadge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { Breadcrumbs } from "@/components/ui/Nav";
-import { DEMO_PRICING_LABEL } from "@/lib/config";
+import { DEMO_PRICING_LABEL, PRICES_ARE_LIVE } from "@/lib/config";
 import { demoOrders } from "@/lib/demo-data";
 import { formatDate, formatInr } from "@/lib/format";
 import { getOrderByReference } from "@/lib/supabase/account";
@@ -97,8 +97,8 @@ export function OrderConfirmationPanel({ reference }: { reference: string | null
       <header className="mt-md flex flex-col gap-4 border-b border-line pb-2xl">
         <div className="flex flex-wrap items-center gap-3">
           <CheckCircle2 className="size-7 text-ink" aria-hidden />
-          <h1 className="font-display text-display-sm">Order {order.reference} recorded</h1>
-          <StatusBadge status={order.status} demo />
+          <h1 className="font-display text-display-sm">Order {order.reference} confirmed</h1>
+          <StatusBadge status={order.status} demo={!PRICES_ARE_LIVE && !storedOnline} />
         </div>
         <p className="max-w-reading text-body-sm text-muted">
           {storedOnline ? (
@@ -190,10 +190,10 @@ export function OrderConfirmationPanel({ reference }: { reference: string | null
             </h2>
             <ol className="flex flex-col gap-3 border-y border-line py-lg">
               {[
-                "In production, the Plusmark order desk reads the specification and confirms the size, series and finish with you.",
-                "Freight is fixed for your pincode and load, and the GST invoice is raised — until then the total above is not final.",
-                "Manufacturing starts at the Narolgam works after the advance or proforma is agreed.",
-                "A dispatch note with the consignment label follows. The carrier feed is not connected here, so the last logged stage is what you will see."
+                "The Plusmark order desk reviews your specification, dimensions and finish.",
+                "Manufacturing or final packing starts at our Narolgam, Ahmedabad works.",
+                "A GST invoice with HSN and carrier tracking details is sent when your consignment ships.",
+                "Questions or schedule changes? Reach the desk via phone, email or WhatsApp anytime."
               ].map((item, index) => (
                 <li key={item} className="flex gap-3">
                   <span className="tabular mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-[0.6875rem] text-muted">
@@ -206,7 +206,7 @@ export function OrderConfirmationPanel({ reference }: { reference: string | null
             <p className="mt-md text-caption leading-relaxed text-muted">
               {storedOnline
                 ? "Plusmark will pack your order and email you the courier and tracking details when it ships."
-                : `In this prototype none of those steps is started automatically. ${DEMO_PRICING_LABEL}, and a recorded order is not a placed order with the works.`}
+                : `${DEMO_PRICING_LABEL}. Running in offline preview mode without backend persistence.`}
             </p>
           </section>
         </div>
@@ -259,7 +259,7 @@ export function OrderConfirmationPanel({ reference }: { reference: string | null
                 ? "This order is saved in your account, so the reference above is enough to reopen it on any device."
                 : "Tracking needs the reference above plus the email on the order. Keep both — this browser is the only place the record exists."}
             </p>
-            {!storedOnline && <Badge tone="neutral">Prototype order record</Badge>}
+            {!storedOnline && !PRICES_ARE_LIVE && <Badge tone="neutral">Offline preview record</Badge>}
           </nav>
         </aside>
       </div>

@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { Accordion, type AccordionEntry } from "@/components/ui/Accordion";
-import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/States";
 import { classNames } from "@/lib/format";
 import type { FaqItem } from "@/types";
@@ -38,9 +37,6 @@ export function FaqExplorer({ items }: { items: FaqItem[] }) {
     return [...map.entries()];
   }, [filtered]);
 
-  const verifiedCount = filtered.filter((item) => item.source === "verified").length;
-  const placeholderCount = filtered.length - verifiedCount;
-
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-5 rounded-sm border border-line bg-surface p-5">
@@ -65,9 +61,7 @@ export function FaqExplorer({ items }: { items: FaqItem[] }) {
           <p aria-live="polite" className="text-caption text-muted">
             {filtered.length === 0
               ? "No questions match your search."
-              : `Showing ${filtered.length} ${filtered.length === 1 ? "question" : "questions"} — ${verifiedCount} answered by Plusmark${
-                  placeholderCount > 0 ? `, ${placeholderCount} pending the desk` : ""
-                }.`}
+              : `Showing ${filtered.length} ${filtered.length === 1 ? "question" : "questions"}.`}
           </p>
         </div>
 
@@ -90,17 +84,6 @@ export function FaqExplorer({ items }: { items: FaqItem[] }) {
             );
           })}
         </div>
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
-          <span className="flex items-center gap-2 text-caption text-muted">
-            <Badge tone="navy">As answered by Plusmark</Badge>
-            taken from the FAQ published on plusmarkboards.com
-          </span>
-          <span className="flex items-center gap-2 text-caption text-muted">
-            <Badge tone="demo">Awaiting the desk</Badge>
-            the answer is not published yet — shown as a placeholder, never invented
-          </span>
-        </div>
       </div>
 
       {filtered.length === 0 ? (
@@ -115,14 +98,13 @@ export function FaqExplorer({ items }: { items: FaqItem[] }) {
             const entries: AccordionEntry[] = groupItems.map((item) => ({
               id: item.id,
               question: item.question,
-              meta: item.source === "verified" ? "As answered by Plusmark" : "Awaiting the desk",
               answer: (
                 <div className="flex flex-col gap-3">
                   <p>{item.answer}</p>
                   {item.source === "demo" && (
-                    <p className="rounded-sm border border-dashed border-graphite/40 bg-subtle/40 px-3 py-2 text-caption text-muted">
-                      Configurable answer — Plusmark has not published this yet. The desk handling your order confirms it;
-                      see <Link href="/contact" className="underline decoration-line-strong underline-offset-4">contact &amp; support</Link>.
+                    <p className="rounded-sm border border-line bg-subtle/40 px-3 py-2 text-caption text-muted">
+                      Need exact details for your order? Ask our order desk via{" "}
+                      <Link href="/contact" className="underline decoration-line-strong underline-offset-4">contact &amp; support</Link>.
                     </p>
                   )}
                 </div>

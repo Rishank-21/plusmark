@@ -24,14 +24,14 @@ export default async function ContactPage({
   const quantity = typeof params.quantity === "string" && /^\d+$/.test(params.quantity) ? params.quantity : "";
   const prefill = product
     ? {
-        topic: "custom",
-        message: [
-          `I would like a quotation for ${product.name}.`,
-          size ? `Size: ${size}.` : "",
-          quantity ? `Quantity: ${quantity}.` : "",
-          "Delivery city:"
-        ].filter(Boolean).join("\n")
-      }
+      topic: "custom",
+      message: [
+        `I would like a quotation for ${product.name}.`,
+        size ? `Size: ${size}.` : "",
+        quantity ? `Quantity: ${quantity}.` : "",
+        "Delivery city:"
+      ].filter(Boolean).join("\n")
+    }
     : undefined;
   return (
     <>
@@ -103,7 +103,7 @@ export default async function ContactPage({
                   detail: (
                     <>
                       <span className="sm:hidden">Order reference and the contact details used to buy.</span>
-                      <span className="hidden sm:inline">Share the Plusmark order reference and the contact details used for the purchase. Prototype references are not live business records.</span>
+                      <span className="hidden sm:inline">Share your Plusmark order reference (e.g. PM-2611-…) and the email used at checkout so the team can assist quickly.</span>
                     </>
                   )
                 }
@@ -120,9 +120,9 @@ export default async function ContactPage({
         <div className="max-w-3xl [&_ul]:border-y-0">
           <LinkRail links={[
             { label: "Browse the catalogue", shortLabel: "Browse the catalogue", href: "/shop", note: "Every board and size" },
-            { label: "Track a local prototype order", shortLabel: "Track an order", href: "/track-order", note: "Reference & email" },
+            { label: "Track an existing order", shortLabel: "Track an order", href: "/track-order", note: "Reference & email" },
             { label: "Read the published Plusmark FAQ", shortLabel: "Plusmark FAQ", href: "/faq", note: "Products & ordering" },
-            { label: "Review draft shipping and return terms", shortLabel: "Shipping & returns", href: "/policies", note: "Pending sign-off" }
+            { label: "Shipping, returns and storefront policies", shortLabel: "Store policies", href: "/policies", note: "Dispatch & terms" }
           ]} />
         </div>
       </Section>

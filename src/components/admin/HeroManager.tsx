@@ -13,22 +13,42 @@ import { classNames } from "@/lib/format";
 import { makeNavId } from "@/lib/header-nav";
 import {
   buildDefaultHeroConfig,
+  buildDefaultMidBannerConfig,
   HERO_PROMPT_TEMPLATES,
   HERO_RESOLUTION_PRESETS,
+  MID_BANNER_PRESETS,
   normalizeHeroConfig,
+  normalizeMidBannerConfig,
   type HeroOverlayMode,
   type HeroRatioKey,
   type HeroSectionConfig,
-  type HeroSlideConfig
+  type HeroSlideConfig,
+  type MidBannerConfig,
+  type MidBannerDesktopAspect,
+  type MidBannerMobileAspect
 } from "@/lib/hero-content";
 import { imageUrl } from "@/lib/media";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useToast } from "@/state/toast";
 
-const RATIO_SLOTS: { key: HeroRatioKey; label: string; ratioHint: string; boxAspect: string }[] = [
-  { key: "desktop", label: "Desktop image (required)", ratioHint: "16:7 or 16:9 · e.g. 1600×700 or 1920×1080", boxAspect: "aspect-[16/7]" },
+interface RatioSlotMeta {
+  key: HeroRatioKey;
+  label: string;
+  ratioHint: string;
+  boxAspect: string;
+  required?: boolean;
+}
+
+const RATIO_SLOTS: RatioSlotMeta[] = [
+  { key: "desktop", label: "Desktop image (required)", ratioHint: "16:7 or 16:9 · best at 1920×840 or 1600×700", boxAspect: "aspect-[16/7]", required: true },
   { key: "tablet", label: "Tablet override (optional)", ratioHint: "4:3 · e.g. 1200×900", boxAspect: "aspect-[4/3]" },
-  { key: "mobile", label: "Mobile override (optional)", ratioHint: "4:5 or 1:1 · e.g. 1080×1350", boxAspect: "aspect-[4/5]" }
+  { key: "mobile", label: "Mobile override (optional)", ratioHint: "4:5 or 1:1 · best at 1080×1350", boxAspect: "aspect-[4/5]" }
+];
+
+const MID_RATIO_SLOTS: RatioSlotMeta[] = [
+  { key: "desktop", label: "Desktop full-bleed (required)", ratioHint: "21:9 wide artistic · best at 1920×820", boxAspect: "aspect-[21/9]", required: true },
+  { key: "tablet", label: "Tablet override (optional)", ratioHint: "16:9 · e.g. 1200×640", boxAspect: "aspect-video" },
+  { key: "mobile", label: "Mobile portrait (optional)", ratioHint: "3:4 or 4:5 · best at 1080×1440", boxAspect: "aspect-[3/4]" }
 ];
 
 async function renderExactResolutionBlob(
@@ -86,15 +106,23 @@ export function HeroManager() {
   const q = useAdminQuery(async () => {
     const { data, error } = await db()
       .from("site_content")
-      .select("value")
-      .eq("key", "hero_config")
-      .maybeSingle();
+      .select("key, value")
+      .in("key", ["hero_config", "mid_banner_config"]);
     if (error) throw new Error(error.message);
-    return data?.value ? normalizeHeroConfig(data.value) : null;
+    const rows = (data ?? []) as { key: string; value: unknown }[];
+    const heroVal = rows.find((r) => r.key === "hero_config")?.value;
+    const midVal = rows.find((r) => r.key === "mid_banner_config")?.value;
+    return {
+      hero: heroVal ? normalizeHeroConfig(heroVal) : null,
+      mid: midVal ? normalizeMidBannerConfig(midVal) : null
+    };
   });
 
+  const [sectionTab, setSectionTab] = useState<"hero" | "mid">("hero");
   const [draft, setDraft] = useState<HeroSectionConfig>(() => buildDefaultHeroConfig());
+  const [midDraft, setMidDraft] = useState<MidBannerConfig>(() => buildDefaultMidBannerConfig());
   const [selectedId, setSelectedId] = useState<string>(() => buildDefaultHeroConfig().slides[0]?.id ?? "");
+  const [selectedMidId, setSelectedMidId] = useState<string>(() => buildDefaultMidBannerConfig().slides[0]?.id ?? "");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<HeroRatioKey | null>(null);
@@ -112,87 +140,135 @@ export function HeroManager() {
 
   useEffect(() => {
     if (q.data === undefined) return;
-    const loaded = q.data ?? buildDefaultHeroConfig();
-    setDraft(loaded);
-    setSelectedId((cur) => (loaded.slides.some((s) => s.id === cur) ? cur : loaded.slides[0]?.id ?? ""));
+    const loadedHero = q.data?.hero ?? buildDefaultHeroConfig();
+    const loadedMid = q.data?.mid ?? buildDefaultMidBannerConfig();
+    setDraft(loadedHero);
+    setMidDraft(loadedMid);
+    setSelectedId((cur) => (loadedHero.slides.some((s) => s.id === cur) ? cur : loadedHero.slides[0]?.id ?? ""));
+    setSelectedMidId((cur) => (loadedMid.slides.some((s) => s.id === cur) ? cur : loadedMid.slides[0]?.id ?? ""));
     setDirty(false);
   }, [q.data]);
 
-  const selectedSlide = draft.slides.find((s) => s.id === selectedId) ?? draft.slides[0] ?? null;
+  const isMid = sectionTab === "mid";
+  const activeSlides = isMid ? midDraft.slides : draft.slides;
+  const activeSelectedId = isMid ? selectedMidId : selectedId;
+  const setActiveSelectedId = isMid ? setSelectedMidId : setSelectedId;
+  const activeBanner = activeSlides.find((s) => s.id === activeSelectedId) ?? activeSlides[0] ?? null;
+  const activePresets = isMid ? MID_BANNER_PRESETS : HERO_RESOLUTION_PRESETS;
+  const activeSlots = isMid ? MID_RATIO_SLOTS : RATIO_SLOTS;
+
+  const switchSectionTab = (nextTab: "hero" | "mid") => {
+    setSectionTab(nextTab);
+    const nextPresets = nextTab === "mid" ? MID_BANNER_PRESETS : HERO_RESOLUTION_PRESETS;
+    const first = nextPresets.find((p) => p.ratioSlot === "desktop") ?? nextPresets[0];
+    if (first) {
+      setAiSlot(first.ratioSlot);
+      setResPresetId(first.id);
+      setCustomWidth(String(first.width));
+      setCustomHeight(String(first.height));
+    }
+  };
 
   const mutate = (updater: (cur: HeroSectionConfig) => HeroSectionConfig) => {
     setDraft((cur) => updater(cur));
     setDirty(true);
   };
 
-  const patchSlide = (patch: Partial<HeroSlideConfig>) => {
-    if (!selectedSlide) return;
-    mutate((cur) => ({
-      ...cur,
-      slides: cur.slides.map((s) => (s.id === selectedSlide.id ? { ...s, ...patch } : s))
-    }));
+  const mutateMid = (updater: (cur: MidBannerConfig) => MidBannerConfig) => {
+    setMidDraft((cur) => updater(cur));
+    setDirty(true);
   };
 
-  const patchSlideImage = (slot: HeroRatioKey, url: string | null) => {
-    if (!selectedSlide) return;
-    patchSlide({
+  const updateActiveSlides = (updater: (slides: HeroSlideConfig[]) => HeroSlideConfig[]) => {
+    if (isMid) {
+      mutateMid((cur) => ({ ...cur, slides: updater(cur.slides) }));
+    } else {
+      mutate((cur) => ({ ...cur, slides: updater(cur.slides) }));
+    }
+  };
+
+  const patchActive = (patch: Partial<HeroSlideConfig>) => {
+    if (!activeBanner) return;
+    updateActiveSlides((list) => list.map((s) => (s.id === activeBanner.id ? { ...s, ...patch } : s)));
+  };
+
+  const patchActiveImage = (slot: HeroRatioKey, url: string | null) => {
+    if (!activeBanner) return;
+    patchActive({
       images: {
-        ...selectedSlide.images,
-        desktop: slot === "desktop" ? url || "" : selectedSlide.images.desktop,
-        tablet: slot === "tablet" ? url : selectedSlide.images.tablet,
-        mobile: slot === "mobile" ? url : selectedSlide.images.mobile
+        ...activeBanner.images,
+        desktop: slot === "desktop" ? url || "" : activeBanner.images.desktop,
+        tablet: slot === "tablet" ? url : activeBanner.images.tablet,
+        mobile: slot === "mobile" ? url : activeBanner.images.mobile
       }
     });
   };
 
   const addSlide = () => {
-    const id = `slide-${Date.now().toString(36).slice(-4)}`;
-    const newSlide: HeroSlideConfig = {
-      id,
-      active: true,
-      href: "/shop",
-      alt: "New Plusmark hero banner",
-      overlayMode: "editorial-bottom",
-      eyebrow: "Plusmark Boards",
-      headline: "New Banner Slide",
-      subtitle: "Built to size across all board ranges",
-      ctaLabel: "Shop now",
-      images: {
-        desktop: "/images/plusmark/hero/hero-whiteboard-desktop.jpg",
-        tablet: null,
-        mobile: "/images/plusmark/hero/hero-whiteboard-mobile.jpg"
-      }
-    };
-    mutate((cur) => ({ ...cur, slides: [...cur.slides, newSlide] }));
-    setSelectedId(id);
+    const id = `${isMid ? "editorial" : "slide"}-${Date.now().toString(36).slice(-4)}`;
+    const newSlide: HeroSlideConfig = isMid
+      ? {
+          id,
+          active: true,
+          href: "",
+          alt: "New Plusmark artistic campaign banner",
+          overlayMode: "editorial-bottom",
+          eyebrow: "",
+          headline: "Architectural Clarity.",
+          subtitle: "Minimal writing boards for studio and space",
+          ctaLabel: "Shop the edit",
+          images: {
+            desktop: "/images/plusmark/hero/mid-artistic-desktop.jpg",
+            tablet: null,
+            mobile: "/images/plusmark/hero/mid-artistic-mobile.jpg"
+          }
+        }
+      : {
+          id,
+          active: true,
+          href: "",
+          alt: "New Plusmark hero banner",
+          overlayMode: "editorial-bottom",
+          eyebrow: "Plusmark Boards",
+          headline: "New Banner Slide",
+          subtitle: "Built to size across all board ranges",
+          ctaLabel: "Shop now",
+          images: {
+            desktop: "/images/plusmark/hero/hero-whiteboards-price-desktop.jpg",
+            tablet: null,
+            mobile: "/images/plusmark/hero/hero-whiteboards-price-mobile.jpg"
+          }
+        };
+    updateActiveSlides((list) => [...list, newSlide]);
+    setActiveSelectedId(id);
   };
 
   const moveSlide = (index: number, delta: -1 | 1) => {
     const target = index + delta;
-    if (target < 0 || target >= draft.slides.length) return;
-    mutate((cur) => {
-      const next = [...cur.slides];
+    if (target < 0 || target >= activeSlides.length) return;
+    updateActiveSlides((list) => {
+      const next = [...list];
       const [item] = next.splice(index, 1);
       next.splice(target, 0, item);
-      return { ...cur, slides: next };
+      return next;
     });
   };
 
   const removeSlide = (id: string) => {
-    if (draft.slides.length <= 1) {
-      toast.push("Keep at least one active hero slide.", "error");
+    if (activeSlides.length <= 1) {
+      toast.push("Keep at least one active banner.", "error");
       return;
     }
-    mutate((cur) => {
-      const next = cur.slides.filter((s) => s.id !== id);
-      if (selectedId === id) setSelectedId(next[0]?.id ?? "");
-      return { ...cur, slides: next };
+    updateActiveSlides((list) => {
+      const next = list.filter((s) => s.id !== id);
+      if (activeSelectedId === id) setActiveSelectedId(next[0]?.id ?? "");
+      return next;
     });
   };
 
   const handleUploadForSlot = async (slot: HeroRatioKey, files: FileList | null) => {
     const file = files?.[0];
-    if (!file || !selectedSlide) return;
+    if (!file || !activeBanner) return;
     setUploadingSlot(slot);
     try {
       let uploadBlob: Blob = file;
@@ -205,8 +281,9 @@ export function HeroManager() {
         uploadExt = "webp";
       }
 
-      const publicUrl = await uploadHeroBlob(uploadBlob, selectedSlide.id, slot, uploadExt);
-      patchSlideImage(slot, publicUrl);
+      const uploadKey = `${isMid ? "mid" : "hero"}-${activeBanner.id}`;
+      const publicUrl = await uploadHeroBlob(uploadBlob, uploadKey, slot, uploadExt);
+      patchActiveImage(slot, publicUrl);
       toast.push(`Uploaded ${slot} banner image.`, "success");
     } catch (err) {
       toast.push((err as Error).message, "error");
@@ -218,7 +295,7 @@ export function HeroManager() {
   const handleResPresetChange = (id: string) => {
     setResPresetId(id);
     if (id === "custom") return;
-    const preset = HERO_RESOLUTION_PRESETS.find((p) => p.id === id);
+    const preset = activePresets.find((p) => p.id === id);
     if (preset) {
       setAiSlot(preset.ratioSlot);
       setCustomWidth(String(preset.width));
@@ -228,12 +305,12 @@ export function HeroManager() {
 
   const handleGenerateAiImage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSlide) return;
+    if (!activeBanner) return;
     setAiError(null);
 
-    const width = Math.max(320, Math.min(2400, Number(customWidth) || 1600));
-    const height = Math.max(320, Math.min(2400, Number(customHeight) || 700));
-    const preset = HERO_RESOLUTION_PRESETS.find((p) => p.id === resPresetId);
+    const width = Math.max(320, Math.min(2400, Number(customWidth) || (isMid ? 1920 : 1600)));
+    const height = Math.max(320, Math.min(2400, Number(customHeight) || (isMid ? 820 : 700)));
+    const preset = activePresets.find((p) => p.id === resPresetId);
 
     setGenerating(true);
     try {
@@ -272,9 +349,10 @@ export function HeroManager() {
 
       const dataUrl = `data:${payload.mimeType || "image/png"};base64,${payload.base64}`;
       const exactBlob = await renderExactResolutionBlob(dataUrl, width, height, "image/webp");
-      const uploadedUrl = await uploadHeroBlob(exactBlob, selectedSlide.id, aiSlot, "webp");
+      const uploadKey = `${isMid ? "mid" : "hero"}-${activeBanner.id}`;
+      const uploadedUrl = await uploadHeroBlob(exactBlob, uploadKey, aiSlot, "webp");
 
-      patchSlideImage(aiSlot, uploadedUrl);
+      patchActiveImage(aiSlot, uploadedUrl);
       toast.push(`Generated ${width}×${height} image & applied to ${aiSlot} slot.`, "success");
     } catch (err) {
       const message = (err as Error).message;
@@ -288,14 +366,19 @@ export function HeroManager() {
   const saveAll = async () => {
     setSaving(true);
     try {
-      const normalized = normalizeHeroConfig(draft);
+      const normalizedHero = normalizeHeroConfig(draft);
+      const normalizedMid = normalizeMidBannerConfig(midDraft);
       const { error } = await db()
         .from("site_content")
-        .upsert({ key: "hero_config", value: normalized as unknown as Json });
+        .upsert([
+          { key: "hero_config", value: normalizedHero as unknown as Json },
+          { key: "mid_banner_config", value: normalizedMid as unknown as Json }
+        ]);
       if (error) throw new Error(error.message);
-      setDraft(normalized);
+      setDraft(normalizedHero);
+      setMidDraft(normalizedMid);
       setDirty(false);
-      toast.push("Hero banners saved & published.", "success");
+      toast.push("Hero & mid-page offer banners saved & published.", "success");
       q.reload();
     } catch (err) {
       toast.push((err as Error).message, "error");
@@ -305,7 +388,15 @@ export function HeroManager() {
   };
 
   const resetToDefault = () => {
-    if (!window.confirm("Reset all hero banners back to default architectural board photographs?")) return;
+    if (isMid) {
+      if (!window.confirm("Reset all artistic mid-page banners back to default settings?")) return;
+      const defMid = buildDefaultMidBannerConfig();
+      setMidDraft(defMid);
+      setSelectedMidId(defMid.slides[0]?.id ?? "");
+      setDirty(true);
+      return;
+    }
+    if (!window.confirm("Reset all hero banners back to default Plusmark banners?")) return;
     const def = buildDefaultHeroConfig();
     setDraft(def);
     setSelectedId(def.slides[0]?.id ?? "");
@@ -318,9 +409,9 @@ export function HeroManager() {
   return (
     <>
       <AdminPageHeader
-        title="Hero banners"
-        crumbs={[{ label: "Admin", href: "/admin" }, { label: "Hero banners" }]}
-        lede="Manage homepage banner slides, destination links, multi-ratio images (desktop, tablet, mobile), and AI-prompted banner generation."
+        title="Hero & artistic banners"
+        crumbs={[{ label: "Admin", href: "/admin" }, { label: "Hero & artistic banners" }]}
+        lede="Manage top hero slides and full-bleed mid-page artistic banners with separate web/mobile images, editorial captions, destination links, and AI image generation."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {dirty && <Pill tone="amber">Unsaved changes</Pill>}
@@ -339,55 +430,128 @@ export function HeroManager() {
         }
       />
 
-      {/* Global Hero Banner Controls */}
-      <Section title="Hero layout & carousel behavior">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Pick
-            label="Desktop banner ratio"
-            value={draft.aspectDesktop}
-            onChange={(v) => mutate((cur) => ({ ...cur, aspectDesktop: v as HeroSectionConfig["aspectDesktop"] }))}
-            options={[
-              ["16/7", "Wide e-commerce banner (16:7 · balanced height)"],
-              ["21/8", "Ultra-wide panoramic (21:8 · compact)"],
-              ["16/9", "Tall showcase (16:9 · full cinema)"]
-            ]}
-          />
-          <Input
-            label="Auto-rotate interval (seconds, 0 = manual only)"
-            type="number"
-            min={0}
-            max={30}
-            value={String(draft.autoPlaySeconds)}
-            onChange={(e) =>
-              mutate((cur) => ({ ...cur, autoPlaySeconds: Math.max(0, Math.min(30, Number(e.target.value) || 0)) }))
-            }
-          />
-        </div>
-      </Section>
+      {/* Banner Slot Switcher */}
+      <div className="mb-4 inline-flex flex-wrap gap-1.5 rounded-lg border border-line bg-surface p-1">
+        <button
+          type="button"
+          onClick={() => switchSectionTab("hero")}
+          className={classNames(
+            "rounded-md px-3.5 py-2 text-body-sm font-semibold transition-colors",
+            sectionTab === "hero" ? "bg-primary text-onprimary" : "text-muted hover:bg-subtle hover:text-ink"
+          )}
+        >
+          Top Hero Carousel (16:7 · 4:5)
+        </button>
+        <button
+          type="button"
+          onClick={() => switchSectionTab("mid")}
+          className={classNames(
+            "rounded-md px-3.5 py-2 text-body-sm font-semibold transition-colors",
+            sectionTab === "mid" ? "bg-primary text-onprimary" : "text-muted hover:bg-subtle hover:text-ink"
+          )}
+        >
+          Mid-Page Artistic Banners (21:9 · 3:4)
+        </button>
+      </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[20rem_1fr]">
+      {/* Global Layout Controls */}
+      {sectionTab === "hero" ? (
+        <Section title="Hero layout & carousel behavior">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Pick
+              label="Desktop banner ratio"
+              value={draft.aspectDesktop}
+              onChange={(v) => mutate((cur) => ({ ...cur, aspectDesktop: v as HeroSectionConfig["aspectDesktop"] }))}
+              options={[
+                ["16/7", "Wide e-commerce banner (16:7 · balanced height)"],
+                ["21/8", "Ultra-wide panoramic (21:8 · compact)"],
+                ["16/9", "Tall showcase (16:9 · full cinema)"]
+              ]}
+            />
+            <Pick
+              label="Mobile banner ratio"
+              value={draft.aspectMobile}
+              onChange={(v) => mutate((cur) => ({ ...cur, aspectMobile: v as HeroSectionConfig["aspectMobile"] }))}
+              options={[
+                ["4/5", "Portrait (4:5 · tall hero)"],
+                ["1/1", "Square (1:1 · balanced mobile)"],
+                ["16/9", "Landscape (16:9 · compact mobile)"]
+              ]}
+            />
+            <Input
+              label="Auto-rotate interval (seconds, 0 = manual only)"
+              type="number"
+              min={0}
+              max={30}
+              value={String(draft.autoPlaySeconds)}
+              onChange={(e) =>
+                mutate((cur) => ({ ...cur, autoPlaySeconds: Math.max(0, Math.min(30, Number(e.target.value) || 0)) }))
+              }
+            />
+          </div>
+        </Section>
+      ) : (
+        <Section title="Mid-page artistic banner layout (full-bleed below Shop by Collection)">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Pick
+              label="Desktop banner ratio"
+              value={midDraft.aspectDesktop}
+              onChange={(v) => mutateMid((cur) => ({ ...cur, aspectDesktop: v as MidBannerDesktopAspect }))}
+              options={[
+                ["21/9", "Editorial wide campaign (21:9 · 1920×820 recommended)"],
+                ["21/8", "Sleek architectural panoramic (21:8)"],
+                ["16/7", "Wide showcase (16:7)"],
+                ["16/6", "Cinema wide strip (16:6)"]
+              ]}
+            />
+            <Pick
+              label="Mobile banner ratio"
+              value={midDraft.aspectMobile}
+              onChange={(v) => mutateMid((cur) => ({ ...cur, aspectMobile: v as MidBannerMobileAspect }))}
+              options={[
+                ["3/4", "Portrait editorial (3:4 · 1080×1440 recommended)"],
+                ["4/5", "Tall portrait (4:5)"],
+                ["4/3", "Balanced mobile (4:3)"],
+                ["1/1", "Square (1:1)"]
+              ]}
+            />
+            <Input
+              label="Auto-rotate interval (seconds, 0 = manual only)"
+              type="number"
+              min={0}
+              max={30}
+              value={String(midDraft.autoPlaySeconds)}
+              onChange={(e) =>
+                mutateMid((cur) => ({ ...cur, autoPlaySeconds: Math.max(0, Math.min(30, Number(e.target.value) || 0)) }))
+              }
+            />
+          </div>
+        </Section>
+      )}
+
+      <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         {/* Left Sidebar: Slides List */}
         <Section
-          title="Slides"
+          title={isMid ? "Artistic banners" : "Slides"}
           aside={
             <Button type="button" size="sm" variant="secondary" onClick={addSlide}>
               <Plus className="size-3.5" aria-hidden />
-              Add slide
+              {isMid ? "Add banner" : "Add slide"}
             </Button>
           }
         >
           <div className="flex flex-col gap-2">
-            {draft.slides.map((slide, index) => (
+            {activeSlides.map((slide, index) => (
               <div
                 key={slide.id}
                 className={classNames(
                   "flex items-center gap-2 rounded-md border p-2",
-                  selectedSlide?.id === slide.id ? "border-primary bg-primary/5" : "border-line bg-surface"
+                  activeBanner?.id === slide.id ? "border-primary bg-primary/5" : "border-line bg-surface"
                 )}
               >
                 <button
                   type="button"
-                  onClick={() => setSelectedId(slide.id)}
+                  onClick={() => setActiveSelectedId(slide.id)}
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                 >
                   <span className="size-12 shrink-0 overflow-hidden rounded-xs border border-line bg-subtle">
@@ -405,28 +569,28 @@ export function HeroManager() {
                         slide.active ? "text-ink" : "text-muted line-through"
                       )}
                     >
-                      {slide.headline || slide.alt || `Slide ${index + 1}`}
+                      {slide.headline || slide.alt || `Banner ${index + 1}`}
                     </span>
-                    <span className="block truncate text-caption text-muted">{slide.href}</span>
+                    <span className="block truncate text-caption text-muted">{slide.href || "No redirect link"}</span>
                   </span>
                 </button>
                 <div className="flex shrink-0 flex-col gap-0.5">
                   <div className="flex items-center">
                     <button
                       type="button"
-                      aria-label="Move slide up"
+                      aria-label="Move banner up"
                       disabled={index === 0}
                       onClick={() => moveSlide(index, -1)}
-                      className="flex size-6 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
+                      className="flex size-9 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink disabled:opacity-30 sm:size-7"
                     >
                       <ArrowUp className="size-3.5" aria-hidden />
                     </button>
                     <button
                       type="button"
-                      aria-label="Move slide down"
-                      disabled={index === draft.slides.length - 1}
+                      aria-label="Move banner down"
+                      disabled={index === activeSlides.length - 1}
                       onClick={() => moveSlide(index, 1)}
-                      className="flex size-6 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
+                      className="flex size-9 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink disabled:opacity-30 sm:size-7"
                     >
                       <ArrowDown className="size-3.5" aria-hidden />
                     </button>
@@ -434,22 +598,21 @@ export function HeroManager() {
                   <div className="flex items-center">
                     <button
                       type="button"
-                      aria-label={slide.active ? "Hide slide" : "Show slide"}
+                      aria-label={slide.active ? "Hide banner" : "Show banner"}
                       onClick={() =>
-                        mutate((cur) => ({
-                          ...cur,
-                          slides: cur.slides.map((s) => (s.id === slide.id ? { ...s, active: !s.active } : s))
-                        }))
+                        updateActiveSlides((list) =>
+                          list.map((s) => (s.id === slide.id ? { ...s, active: !s.active } : s))
+                        )
                       }
-                      className="flex size-6 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink"
+                      className="flex size-9 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink sm:size-7"
                     >
                       {slide.active ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
                     </button>
                     <button
                       type="button"
-                      aria-label="Delete slide"
+                      aria-label="Delete banner"
                       onClick={() => removeSlide(slide.id)}
-                      className="flex size-6 items-center justify-center rounded-xs text-muted hover:bg-red-50 hover:text-red-700"
+                      className="flex size-9 items-center justify-center rounded-xs text-muted hover:bg-red-50 hover:text-red-700 sm:size-7"
                     >
                       <Trash2 className="size-3.5" aria-hidden />
                     </button>
@@ -460,22 +623,21 @@ export function HeroManager() {
           </div>
         </Section>
 
-        {/* Right Panel: Selected Slide Editor */}
-        {selectedSlide && (
+        {/* Right Panel: Selected Banner Editor */}
+        {activeBanner && (
           <div className="flex flex-col gap-4">
             <Section title="Destination link & banner text">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input
-                  label="Go-to path or URL (on click)"
-                  value={selectedSlide.href}
-                  onChange={(e) => patchSlide({ href: e.target.value })}
-                  placeholder="/shop/white-boards"
-                  required
+                  label="Go-to path or URL (optional on click)"
+                  value={activeBanner.href}
+                  onChange={(e) => patchActive({ href: e.target.value })}
+                  placeholder="/shop/white-boards (leave blank for no link)"
                 />
                 <Pick
                   label="Quick pick destination"
                   value=""
-                  onChange={(href) => href && patchSlide({ href })}
+                  onChange={(href) => href && patchActive({ href })}
                   options={[
                     ["", "Pick category, collection or product…"],
                     ...builtinCategories.map((c) => [`/shop/${c.slug}`, `Category: ${c.name}`] as [string, string]),
@@ -486,8 +648,8 @@ export function HeroManager() {
 
                 <Pick
                   label="Overlay text style"
-                  value={selectedSlide.overlayMode}
-                  onChange={(v) => patchSlide({ overlayMode: v as HeroOverlayMode })}
+                  value={activeBanner.overlayMode}
+                  onChange={(v) => patchActive({ overlayMode: v as HeroOverlayMode })}
                   options={[
                     ["editorial-bottom", "Clean bottom caption + CTA button"],
                     ["image-only", "Pure banner image only (best if image already has text)"]
@@ -495,41 +657,41 @@ export function HeroManager() {
                 />
                 <div className="flex items-end pb-1">
                   <Check
-                    label="Slide active on storefront"
-                    checked={selectedSlide.active}
-                    onChange={(active) => patchSlide({ active })}
+                    label="Banner active on storefront"
+                    checked={activeBanner.active}
+                    onChange={(active) => patchActive({ active })}
                   />
                 </div>
 
                 <Input
                   label="Accessible image alt description"
-                  value={selectedSlide.alt}
-                  onChange={(e) => patchSlide({ alt: e.target.value })}
+                  value={activeBanner.alt}
+                  onChange={(e) => patchActive({ alt: e.target.value })}
                   className="sm:col-span-2"
                 />
 
-                {selectedSlide.overlayMode === "editorial-bottom" && (
+                {activeBanner.overlayMode === "editorial-bottom" && (
                   <>
                     <Input
                       label="Eyebrow (small uppercase line)"
-                      value={selectedSlide.eyebrow}
-                      onChange={(e) => patchSlide({ eyebrow: e.target.value })}
+                      value={activeBanner.eyebrow}
+                      onChange={(e) => patchActive({ eyebrow: e.target.value })}
                     />
                     <Input
                       label="Button text"
-                      value={selectedSlide.ctaLabel}
-                      onChange={(e) => patchSlide({ ctaLabel: e.target.value })}
+                      value={activeBanner.ctaLabel}
+                      onChange={(e) => patchActive({ ctaLabel: e.target.value })}
                       placeholder="Shop White Boards"
                     />
                     <Input
                       label="Headline"
-                      value={selectedSlide.headline}
-                      onChange={(e) => patchSlide({ headline: e.target.value })}
+                      value={activeBanner.headline}
+                      onChange={(e) => patchActive({ headline: e.target.value })}
                     />
                     <Input
                       label="Subtitle"
-                      value={selectedSlide.subtitle}
-                      onChange={(e) => patchSlide({ subtitle: e.target.value })}
+                      value={activeBanner.subtitle}
+                      onChange={(e) => patchActive({ subtitle: e.target.value })}
                     />
                   </>
                 )}
@@ -539,8 +701,8 @@ export function HeroManager() {
             {/* Multi-Ratio Image Upload */}
             <Section title="Responsive images by screen ratio">
               <div className="grid gap-4 md:grid-cols-3">
-                {RATIO_SLOTS.map((slot) => {
-                  const val = selectedSlide.images[slot.key];
+                {activeSlots.map((slot) => {
+                  const val = activeBanner.images[slot.key];
                   const isUploading = uploadingSlot === slot.key;
                   return (
                     <div key={slot.key} className="flex flex-col gap-2.5 rounded-md border border-line bg-page p-3">
@@ -570,7 +732,7 @@ export function HeroManager() {
                         aria-label={`${slot.label} URL`}
                         value={val ?? ""}
                         onChange={(e) =>
-                          patchSlideImage(slot.key, e.target.value || (slot.key === "desktop" ? "" : null))
+                          patchActiveImage(slot.key, e.target.value || (!slot.required ? null : ""))
                         }
                         placeholder={slot.key === "desktop" ? "/images/..." : "Optional override"}
                       />
@@ -587,8 +749,8 @@ export function HeroManager() {
                             onChange={(e) => void handleUploadForSlot(slot.key, e.target.files)}
                           />
                         </label>
-                        {slot.key !== "desktop" && val && (
-                          <Button type="button" size="sm" variant="quiet" onClick={() => patchSlideImage(slot.key, null)}>
+                        {!slot.required && val && (
+                          <Button type="button" size="sm" variant="quiet" onClick={() => patchActiveImage(slot.key, null)}>
                             Clear
                           </Button>
                         )}
@@ -604,12 +766,12 @@ export function HeroManager() {
               <form onSubmit={(e) => void handleGenerateAiImage(e)} className="flex flex-col gap-4">
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Pick
-                    label="Target slide ratio slot"
+                    label="Target ratio slot"
                     value={aiSlot}
                     onChange={(v) => {
                       const slot = v as HeroRatioKey;
                       setAiSlot(slot);
-                      const matching = HERO_RESOLUTION_PRESETS.find((p) => p.ratioSlot === slot);
+                      const matching = activePresets.find((p) => p.ratioSlot === slot);
                       if (matching) {
                         setResPresetId(matching.id);
                         setCustomWidth(String(matching.width));
@@ -627,7 +789,7 @@ export function HeroManager() {
                     value={resPresetId}
                     onChange={handleResPresetChange}
                     options={[
-                      ...HERO_RESOLUTION_PRESETS.map((p) => [p.id, p.label] as [string, string]),
+                      ...activePresets.map((p) => [p.id, p.label] as [string, string]),
                       ["custom", "Custom pixel dimensions"]
                     ]}
                   />
@@ -666,7 +828,7 @@ export function HeroManager() {
                           key={tpl.label}
                           type="button"
                           onClick={() => setAiPrompt(tpl.prompt)}
-                          className="rounded-sm border border-line bg-page px-2 py-0.5 text-[0.6875rem] font-medium text-muted hover:border-line-strong hover:text-ink"
+                          className="min-h-9 rounded-sm border border-line bg-page px-2.5 py-1.5 text-left text-[0.75rem] font-medium text-muted hover:border-line-strong hover:text-ink sm:min-h-7 sm:py-0.5 sm:text-[0.6875rem]"
                         >
                           {tpl.label}
                         </button>

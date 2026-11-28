@@ -95,6 +95,7 @@ export function SearchPanel({
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") {
               e.preventDefault();
+              setExpanded(true);
               setActiveIndex((i) => Math.min(i + 1, suggestions.length - 1));
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
@@ -111,6 +112,11 @@ export function SearchPanel({
           aria-label="Search products"
           aria-expanded={expanded || inline}
           aria-controls={id}
+          aria-activedescendant={
+            (expanded || inline) && activeIndex >= 0 && suggestions[activeIndex]
+              ? `${id}-option-${activeIndex}`
+              : undefined
+          }
           aria-autocomplete="list"
           autoFocus={autoFocus}
           className={classNames(
@@ -194,7 +200,12 @@ export function SearchPanel({
           {!loading && suggestions.length > 0 && (
             <ul className="max-h-[22rem] divide-y divide-line overflow-y-auto">
               {suggestions.map((s, i) => (
-                <li key={`${s.kind}-${s.href}`} role="option" aria-selected={i === activeIndex}>
+                <li
+                  key={`${s.kind}-${s.href}`}
+                  id={`${id}-option-${i}`}
+                  role="option"
+                  aria-selected={i === activeIndex}
+                >
                   <Link
                     href={s.href}
                     onClick={() => commit(s)}

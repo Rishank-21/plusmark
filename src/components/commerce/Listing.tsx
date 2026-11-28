@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { ProductCard } from "@/components/commerce/ProductCard";
 import { QuickView } from "@/components/commerce/QuickView";
 import { FilterDrawer, FilterPanel, type FilterTarget } from "@/components/commerce/FilterPanel";
@@ -81,31 +81,38 @@ export function Listing(
         </div>
       </header>
 
-      <div className="sticky top-[var(--pm-header-h)] z-30 -mx-md flex items-center gap-2 border-b border-line bg-page px-md py-2 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:pb-5 lg:hidden">
+      <div className="sticky top-[var(--pm-header-h)] z-30 -mx-md flex items-center gap-2 border-b border-line bg-page px-md py-2 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:pb-5 lg:justify-between">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-body-sm font-medium text-ink transition-colors hover:border-ink/45 hover:bg-subtle"
+          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-4 text-body-sm font-medium text-ink transition-colors hover:border-ink/45 hover:bg-subtle lg:hidden"
         >
           <SlidersHorizontal className="size-4" aria-hidden />
           Filters
           {chips.length > 0 && <span className="tabular rounded-full bg-primary px-1.5 text-caption leading-4 text-onprimary">{chips.length}</span>}
         </button>
 
-        <label className="flex h-11 flex-1 items-center gap-2 rounded-md border border-line-strong bg-surface px-3">
-          <span className="sr-only">Sort</span>
+        <p className="hidden text-body-sm text-muted lg:block">
+          Showing <span className="tabular font-semibold text-ink">{results.length}</span> of{" "}
+          <span className="tabular font-semibold text-ink">{total}</span> {total === 1 ? "product" : "products"}
+        </p>
+
+        <label className="relative flex h-11 flex-1 items-center gap-2 rounded-md border border-line-strong bg-surface px-3 lg:h-10 lg:flex-initial lg:min-w-[14rem]">
+          <span className="text-caption font-medium text-muted lg:inline hidden">Sort:</span>
+          <span className="sr-only lg:hidden">Sort</span>
           <select
+            aria-label="Sort products"
             value={sort}
             onChange={(event) => push(filters, event.target.value as SortKey, 1)}
-            className="h-full w-full appearance-none bg-transparent text-body-sm text-ink focus:outline-none"
+            className="h-full w-full appearance-none bg-transparent pr-6 text-body-sm text-ink focus:outline-none"
           >
             {SORT_OPTIONS.map((option) => (
               <option key={option.value} value={option.value} disabled={!option.available}>
                 {option.label}
-                {option.available ? "" : " — needs order data"}
               </option>
             ))}
           </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
         </label>
       </div>
 
@@ -130,11 +137,11 @@ export function Listing(
                 <li key={chip.label} className="shrink-0">
                   <Link
                     href={chip.href}
+                    aria-label={`Remove ${chip.label} filter`}
                     className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-subtle px-2.5 text-caption font-medium text-ink transition-colors hover:border-ink/45 lg:h-8"
                   >
                     {chip.label}
                     <X className="size-3" aria-hidden />
-                    <span className="sr-only">filter</span>
                   </Link>
                 </li>
               ))}
@@ -159,7 +166,7 @@ export function Listing(
           ) : (
             <>
               <h2 className="sr-only">Products</h2>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-6 sm:gap-y-10 md:grid-cols-3">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3">
                 {results.map((product, index) => (
                   <ProductCard key={product.slug} product={product} priority={index < 4} onQuickView={setQuick} />
                 ))}

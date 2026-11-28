@@ -21,6 +21,7 @@ import {
 import { useCart } from "@/state/cart";
 import { useWishlist } from "@/state/wishlist";
 import { useSession } from "@/state/session";
+import { useFocusTrap } from "@/lib/useFocusTrap";
 import { BrandMark } from "@/components/layout/BrandMark";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { SearchPanel } from "@/components/layout/SearchPanel";
@@ -524,24 +525,23 @@ function MobileNav({ open, onClose, items }: { open: boolean; onClose: () => voi
   const [expanded, setExpanded] = useState<string | null>(null);
   const cart = useCart();
   const wishlist = useWishlist();
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [open, onClose]);
+  useFocusTrap(open, panelRef, onClose);
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-[600] lg:hidden">
       <div className="absolute inset-0 bg-scrim/50" onClick={onClose} aria-hidden />
-      <div className="absolute inset-y-0 left-0 flex w-[min(21rem,88vw)] flex-col bg-page shadow-drawer pm-slide-in-left">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mobile menu"
+        tabIndex={-1}
+        className="absolute inset-y-0 left-0 flex w-[min(21rem,88vw)] flex-col bg-page shadow-drawer pm-slide-in-left"
+      >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <p className="pm-eyebrow">Menu</p>
           <button type="button" onClick={onClose} aria-label="Close menu" className="-mr-2 flex size-11 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink">

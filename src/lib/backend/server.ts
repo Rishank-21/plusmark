@@ -33,7 +33,12 @@ export async function fetchRelations(slug: string, limit = 6): Promise<ProductRe
 
 import { applyLiveCatalog, buildLiveCatalog, type LiveCatalog, type LiveCategoryRow, type LiveRow } from "@/lib/catalog";
 import { normalizeHeaderNav, type HeaderNavConfig } from "@/lib/header-nav";
-import { normalizeHeroConfig, type HeroSectionConfig } from "@/lib/hero-content";
+import {
+  normalizeHeroConfig,
+  normalizeMidBannerConfig,
+  type HeroSectionConfig,
+  type MidBannerConfig
+} from "@/lib/hero-content";
 import { normalizeStorefrontTheme, type StorefrontThemeConfig } from "@/lib/storefront-theme";
 
 const PRODUCT_COLUMNS =
@@ -49,6 +54,8 @@ let themeCache: { at: number; theme: StorefrontThemeConfig | null } | null = nul
 let themeInflight: Promise<StorefrontThemeConfig | null> | null = null;
 let heroCache: { at: number; hero: HeroSectionConfig | null } | null = null;
 let heroInflight: Promise<HeroSectionConfig | null> | null = null;
+let midBannerCache: { at: number; mid: MidBannerConfig | null } | null = null;
+let midBannerInflight: Promise<MidBannerConfig | null> | null = null;
 
 /**
  * Loads what the admin published (prices, visibility, categories, new products) and applies it to the in-memory catalogue.
@@ -57,7 +64,7 @@ let heroInflight: Promise<HeroSectionConfig | null> | null = null;
  */
 export async function ensureLiveCatalog(): Promise<LiveCatalog | null> {
   if (!isSupabaseConfigured) return null;
-  if (liveCache && Date.now() - liveCache.at < 15_000) return liveCache.live;
+  if (liveCache && Date.now() - liveCache.at < 1_000) return liveCache.live;
   if (liveInflight) return liveInflight;
   liveInflight = (async () => {
     try {
@@ -173,4 +180,33 @@ export async function ensureHeroConfig(): Promise<HeroSectionConfig | null> {
     }
   })();
   return heroInflight;
+}
+
+/** Reads `site_content.mid_banner_config` saved by Admin, returning null cleanly when unset or offline. */
+export async function ensureMidBannerConfig(): Promise<MidBannerConfig | null> {
+  if (!isSupabaseConfigured) return null;
+  if (midBannerCache && Date.now() - midBannerCache.at < 1_000) return midBannerCache.mid;
+  if (midBannerInflight) return midBannerInflight;
+  midBannerInflight = (async () => {
+    try {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/site_content?select=value&key=eq.mid_banner_config&limit=1`,
+        {
+          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+          cache: "no-store",
+          signal: AbortSignal.timeout(2500)
+        }
+      );
+      if (!res.ok) return midBannerCache?.mid ?? null;
+      const rows = (await res.json()) as { value?: unknown }[];
+      const mid = rows?.[0]?.value ? normalizeMidBannerConfig(rows[0].value) : null;
+      midBannerCache = { at: Date.now(), mid };
+      return mid;
+    } catch {
+      return midBannerCache?.mid ?? null;
+    } finally {
+      midBannerInflight = null;
+    }
+  })();
+  return midBannerInflight;
 }

@@ -110,12 +110,12 @@ export function statusTone(status: string): string {
 
 export function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-md border border-line bg-surface">
-      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+    <section className="min-w-0 rounded-md border border-line bg-surface">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
         <h2 className="font-display text-h4 font-bold text-ink">{title}</h2>
-        {aside}
+        {aside && <div className="min-w-0 max-w-full">{aside}</div>}
       </header>
-      <div className="p-4">{children}</div>
+      <div className="min-w-0 p-4">{children}</div>
     </section>
   );
 }

@@ -13,6 +13,7 @@ export function MobileTabBar() {
   const chrome = useMobileChrome();
 
   if (chrome.menuOpen || chrome.categoriesOpen) return null;
+  if (pathname.startsWith("/checkout")) return null;
 
   const active = {
     home: pathname === "/",

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, ErrorLine, Input, Area, Loading, Pick, Section } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
 import { db, rpc, type Json } from "@/lib/backend/admin";
+import { calculateDiscountedPrice, computeDiscountPercent } from "@/lib/discount";
 import { useToast } from "@/state/toast";
 
 interface OptionValue { value: string; swatch_hex: string; width_cm: string; height_cm: string }
@@ -47,6 +48,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const [alsoBought, setAlsoBought] = useState<string[]>([]);
   const [basePrice, setBasePrice] = useState("");
   const [baseStock, setBaseStock] = useState("0");
+  const [bulkDiscount, setBulkDiscount] = useState("");
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
@@ -97,7 +99,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
         const costMap = new Map((costs.data ?? []).map((c: Json) => [c.variant_id, c.cost_inr]));
         setVariants(
           (p.product_variants ?? []).sort((a: Json, b: Json) => a.sort_order - b.sort_order).map((v: Json) => ({
-            id: v.id, sku: v.sku, title: v.title, options: v.options ?? {}, price_inr: v.price_inr ?? "", compare_at_inr: v.compare_at_inr ?? "",
+            id: v.id, sku: v.sku, title: v.title, options: v.options ?? {},
+            price_inr: v.price_inr === null || v.price_inr === undefined ? "" : String(v.price_inr),
+            compare_at_inr: v.compare_at_inr === null || v.compare_at_inr === undefined ? "" : String(v.compare_at_inr),
             cost_inr: costMap.has(v.id) ? String(costMap.get(v.id)) : "", stock: String(v.stock), available: v.available,
             track_inventory: v.track_inventory, allow_backorder: v.allow_backorder, low_stock_threshold: v.low_stock_threshold ?? "",
             pack_qty: String(v.pack_qty), lead_time_days: v.lead_time_days ?? "", weight_g: v.weight_g ?? "", image_public_id: v.image_public_id ?? ""
@@ -162,6 +166,44 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const addSingleVariant = () =>
     setVariants((v) => [...v, { sku: `${(form.slug || "item").replace(/-/g, "").toUpperCase()}-${v.length + 1}`, title: "Default", options: {}, price_inr: basePrice, compare_at_inr: "", cost_inr: "", stock: baseStock || "0", available: true, track_inventory: true, allow_backorder: false, low_stock_threshold: "", pack_qty: "1", lead_time_days: "", weight_g: "", image_public_id: "" }]);
   const patchVariant = (i: number, patch: Partial<Variant>) => setVariants((v) => v.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
+  const discountVariantRow = (v: Variant, pct: number): Variant => {
+    const next = calculateDiscountedPrice(
+      num(String(v.price_inr ?? "")),
+      num(String(v.compare_at_inr ?? "")),
+      pct
+    );
+    if (!next) return v;
+    return {
+      ...v,
+      price_inr: String(next.priceInr),
+      compare_at_inr: next.compareAtInr === null ? "" : String(next.compareAtInr)
+    };
+  };
+
+  const applyBulkDiscount = (pct: number) => {
+    if (variants.length === 0) {
+      toast.push("Add at least one variant first.", "error");
+      return;
+    }
+    let updated = 0;
+    const nextVariants = variants.map((row) => {
+      const res = discountVariantRow(row, pct);
+      if (res !== row) updated += 1;
+      return res;
+    });
+    if (updated === 0) {
+      toast.push("Enter selling prices on variants before applying a discount.", "error");
+      return;
+    }
+    setVariants(nextVariants);
+    if (pct <= 0) {
+      setBulkDiscount("");
+      toast.push(`Cleared discount across ${updated} variant${updated === 1 ? "" : "s"}. Save product to publish.`, "success");
+    } else {
+      toast.push(`Applied ${Math.round(pct)}% discount across ${updated} variant${updated === 1 ? "" : "s"}. Save product to publish.`, "success");
+    }
+  };
 
   /* --------------------------------- uploads --------------------------------- */
   const upload = async (files: FileList | null) => {
@@ -364,34 +406,91 @@ export function ProductEditor({ slug }: { slug?: string }) {
         </div>
       </Section>
 
-      <Section title="Variants (every sellable combination)" aside={<div className="flex gap-2"><Button size="sm" onClick={buildCombinations}>Build all combinations</Button><Button size="sm" variant="secondary" onClick={addSingleVariant}>+ Single variant</Button></div>}>
+      <Section title="Variants (every sellable combination)" aside={<div className="flex flex-wrap gap-2"><Button size="sm" onClick={buildCombinations}>Build all combinations</Button><Button size="sm" variant="secondary" onClick={addSingleVariant}>+ Single variant</Button></div>}>
         <div className="mb-3 grid gap-3 sm:grid-cols-3">
           <Input label="Base price for new variants (₹, before GST)" type="number" value={basePrice} onChange={(e) => setBasePrice(e.target.value)} />
           <Input label="Starting stock for new variants" type="number" value={baseStock} onChange={(e) => setBaseStock(e.target.value)} />
           <p className="self-end text-caption text-muted">Size and colour prices above override the base price. Edit any row afterwards.</p>
         </div>
+        {variants.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-line bg-subtle/40 p-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="w-36">
+                <Input
+                  label="Product discount %"
+                  type="number"
+                  min={0}
+                  max={95}
+                  placeholder="e.g. 15"
+                  value={bulkDiscount}
+                  onChange={(e) => setBulkDiscount(e.target.value)}
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  const pct = Number(bulkDiscount);
+                  if (!Number.isFinite(pct) || pct <= 0 || pct > 95) {
+                    toast.push("Enter a discount between 1% and 95%.", "error");
+                    return;
+                  }
+                  applyBulkDiscount(pct);
+                }}
+              >
+                Apply to all sizes
+              </Button>
+              <Button type="button" size="sm" variant="secondary" onClick={() => applyBulkDiscount(0)}>
+                Clear discount
+              </Button>
+            </div>
+            <p className="text-caption text-muted">
+              Storefront cards show discounted <strong>Price ₹</strong>, cut <strong>MRP ₹</strong>, and <strong>-%</strong> badge automatically.
+            </p>
+          </div>
+        )}
         {variants.length === 0 ? <p className="text-body-sm text-muted">No variants yet. A product needs at least one before it can be published.</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[60rem] border-collapse text-body-sm">
+            <table className="w-full min-w-[66rem] border-collapse text-body-sm">
               <thead><tr className="border-b border-line text-left text-caption uppercase text-muted">
-                {["Variant", "SKU", "Price ₹", "MRP ₹", "Cost ₹", "Stock", "Low at", "Track", "Backorder", "Sell", ""].map((h) => <th key={h} className="px-1 py-1 font-medium">{h}</th>)}
+                {["Variant", "SKU", "Price ₹", "MRP ₹", "Disc %", "Cost ₹", "Stock", "Low at", "Track", "Backorder", "Sell", ""].map((h) => <th key={h} className="px-1 py-1 font-medium">{h}</th>)}
               </tr></thead>
               <tbody>
-                {variants.map((v, i) => (
-                  <tr key={v.id ?? i} className="border-b border-line/60">
-                    <td className="px-1 py-1"><input className="h-9 w-40 rounded-sm border border-line px-1" value={v.title} onChange={(e) => patchVariant(i, { title: e.target.value })} /></td>
-                    <td className="px-1 py-1"><input className="h-9 w-40 rounded-sm border border-line px-1" value={v.sku} onChange={(e) => patchVariant(i, { sku: e.target.value })} /></td>
-                    <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-24 rounded-sm border border-line px-1" value={v.price_inr} onChange={(e) => patchVariant(i, { price_inr: e.target.value })} /></td>
-                    <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-24 rounded-sm border border-line px-1" value={v.compare_at_inr} onChange={(e) => patchVariant(i, { compare_at_inr: e.target.value })} /></td>
-                    <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-20 rounded-sm border border-line px-1" value={v.cost_inr} onChange={(e) => patchVariant(i, { cost_inr: e.target.value })} /></td>
-                    <td className="px-1 py-1"><input type="number" className="h-9 w-20 rounded-sm border border-line px-1" value={v.stock} onChange={(e) => patchVariant(i, { stock: e.target.value })} /></td>
-                    <td className="px-1 py-1"><input type="number" className="h-9 w-16 rounded-sm border border-line px-1" value={v.low_stock_threshold} onChange={(e) => patchVariant(i, { low_stock_threshold: e.target.value })} /></td>
-                    <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.track_inventory} onChange={(e) => patchVariant(i, { track_inventory: e.target.checked })} /></td>
-                    <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.allow_backorder} onChange={(e) => patchVariant(i, { allow_backorder: e.target.checked })} /></td>
-                    <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.available} onChange={(e) => patchVariant(i, { available: e.target.checked })} /></td>
-                    <td className="px-1 py-1"><button type="button" className="text-caption text-muted hover:text-danger" onClick={() => setVariants(variants.filter((_, j) => j !== i))}>Remove</button></td>
-                  </tr>
-                ))}
+                {variants.map((v, i) => {
+                  const discPct = computeDiscountPercent(num(String(v.price_inr)), num(String(v.compare_at_inr)));
+                  return (
+                    <tr key={v.id ?? i} className="border-b border-line/60">
+                      <td className="px-1 py-1"><input className="h-9 w-40 rounded-sm border border-line px-1" value={v.title} onChange={(e) => patchVariant(i, { title: e.target.value })} /></td>
+                      <td className="px-1 py-1"><input className="h-9 w-40 rounded-sm border border-line px-1" value={v.sku} onChange={(e) => patchVariant(i, { sku: e.target.value })} /></td>
+                      <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-24 rounded-sm border border-line px-1" value={v.price_inr} onChange={(e) => patchVariant(i, { price_inr: e.target.value })} /></td>
+                      <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-24 rounded-sm border border-line px-1" value={v.compare_at_inr} onChange={(e) => patchVariant(i, { compare_at_inr: e.target.value })} /></td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={95}
+                          aria-label={`Discount percent for ${v.title || v.sku}`}
+                          placeholder="0"
+                          className="h-9 w-16 rounded-sm border border-line px-1 text-center"
+                          value={discPct > 0 ? String(discPct) : ""}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            const pct = raw === "" ? 0 : Number(raw);
+                            if (!Number.isFinite(pct) || pct < 0) return;
+                            patchVariant(i, discountVariantRow(v, Math.min(95, pct)));
+                          }}
+                        />
+                      </td>
+                      <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-20 rounded-sm border border-line px-1" value={v.cost_inr} onChange={(e) => patchVariant(i, { cost_inr: e.target.value })} /></td>
+                      <td className="px-1 py-1"><input type="number" className="h-9 w-20 rounded-sm border border-line px-1" value={v.stock} onChange={(e) => patchVariant(i, { stock: e.target.value })} /></td>
+                      <td className="px-1 py-1"><input type="number" className="h-9 w-16 rounded-sm border border-line px-1" value={v.low_stock_threshold} onChange={(e) => patchVariant(i, { low_stock_threshold: e.target.value })} /></td>
+                      <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.track_inventory} onChange={(e) => patchVariant(i, { track_inventory: e.target.checked })} /></td>
+                      <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.allow_backorder} onChange={(e) => patchVariant(i, { allow_backorder: e.target.checked })} /></td>
+                      <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.available} onChange={(e) => patchVariant(i, { available: e.target.checked })} /></td>
+                      <td className="px-1 py-1"><button type="button" className="text-caption text-muted hover:text-danger" onClick={() => setVariants(variants.filter((_, j) => j !== i))}>Remove</button></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
