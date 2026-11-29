@@ -1,6 +1,5 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { requireSupabaseBrowserClient, BackendNotConfiguredError } from "./client";
-import type { Json } from "./database.types";
 import { normaliseMobile, validateAddress, validateName, validatePhone } from "@/lib/validation";
 import type { AddressBookEntry, CustomerAccount, Order, OrderLine } from "@/types";
 
@@ -278,11 +277,22 @@ export async function removeSavedBoard(productId: string): Promise<void> {
 type Row = Record<string, any>;
 
 const GUEST_KEY = "plusmark.guest-orders.v1";
+const GUEST_ADDR_KEY = "plusmark.guest-address.v1";
 interface GuestOrderRef {
   id: string;
   token: string;
   number: string;
   email: string;
+}
+export interface StoredGuestAddress {
+  fullName: string;
+  phone: string;
+  email: string;
+  pincode: string;
+  line1: string;
+  landmark: string;
+  city: string;
+  state: string;
 }
 function readGuestOrders(): Record<string, GuestOrderRef> {
   if (typeof window === "undefined") return {};
@@ -304,6 +314,137 @@ export function guestTokenFor(orderId: string): string | null {
 }
 export function guestOrderRefs(): GuestOrderRef[] {
   return Object.values(readGuestOrders());
+}
+export function rememberGuestAddress(address: StoredGuestAddress): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(GUEST_ADDR_KEY, JSON.stringify(address));
+  } catch {
+    /* ignore storage limits */
+  }
+}
+export function readGuestAddress(): StoredGuestAddress | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(GUEST_ADDR_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredGuestAddress> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      fullName: typeof parsed.fullName === "string" ? parsed.fullName : "",
+      phone: typeof parsed.phone === "string" ? parsed.phone : "",
+      email: typeof parsed.email === "string" ? parsed.email : "",
+      pincode: typeof parsed.pincode === "string" ? parsed.pincode : "",
+      line1: typeof parsed.line1 === "string" ? parsed.line1 : "",
+      landmark: typeof parsed.landmark === "string" ? parsed.landmark : "",
+      city: typeof parsed.city === "string" ? parsed.city : "",
+      state: typeof parsed.state === "string" ? parsed.state : ""
+    };
+  } catch {
+    return null;
+  }
+}
+export function clearGuestAddress(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(GUEST_ADDR_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+/** Links prior guest orders & addresses to the signed-in confirmed account cleanly. */
+export async function claimMyGuestHistory(): Promise<number> {
+  let totalChanged = 0;
+  const refs = guestOrderRefs()
+    .filter((r) => /^[0-9a-f-]{36}$/i.test(r.id) && r.token)
+    .slice(0, 25)
+    .map((r) => ({ id: r.id, token: r.token }));
+
+  try {
+    const supabase = client();
+    const { data: sessionRes } = await supabase.auth.getSession();
+    const token = sessionRes.session?.access_token;
+    if (token && typeof window !== "undefined") {
+      const res = await fetch("/api/account/claim-guest", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ guestOrders: refs })
+      }).catch(() => null);
+      if (res?.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          orders_linked?: number;
+          addresses_added?: number;
+        } | null;
+        if (body?.ok) {
+          totalChanged += Number(body.orders_linked ?? 0) + Number(body.addresses_added ?? 0);
+          return totalChanged;
+        }
+      }
+    }
+
+    const { data, error } = await supabase.rpc("claim_my_guest_history" as never, {
+      p_guest_orders: refs
+    } as never);
+    if (!error) {
+      const out = data as unknown as { ok?: boolean; orders_linked?: number } | null;
+      if (out?.ok) totalChanged += Number(out.orders_linked ?? 0);
+    }
+  } catch {
+    /* Non-fatal fallback */
+  }
+  return totalChanged;
+}
+export interface RemoteCartSnapshot {
+  items: { id: string; productId: string; variantId: string; colour?: string | null; quantity: number; addedAt: string }[];
+  couponCode: string | null;
+  shippingMethodId: string | null;
+}
+export async function getRemoteCart(): Promise<RemoteCartSnapshot | null> {
+  try {
+    const supabase = client();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+    const { data, error } = await supabase
+      .from("customer_carts" as never)
+      .select("items,coupon_code,shipping_method_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (error || !data) return null;
+    const row = data as unknown as { items?: unknown; coupon_code?: string | null; shipping_method_id?: string | null };
+    return {
+      items: Array.isArray(row.items) ? (row.items as RemoteCartSnapshot["items"]) : [],
+      couponCode: typeof row.coupon_code === "string" ? row.coupon_code : null,
+      shippingMethodId: typeof row.shipping_method_id === "string" ? row.shipping_method_id : null
+    };
+  } catch {
+    return null;
+  }
+}
+export async function saveRemoteCart(snapshot: RemoteCartSnapshot): Promise<void> {
+  try {
+    const supabase = client();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return;
+    await supabase.from("customer_carts" as never).upsert(
+      {
+        user_id: user.id,
+        items: snapshot.items,
+        coupon_code: snapshot.couponCode,
+        shipping_method_id: snapshot.shippingMethodId
+      } as never,
+      { onConflict: "user_id" }
+    );
+  } catch {
+    /* Non-fatal if cart table is unreachable */
+  }
 }
 
 function backendBase(): string {

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
+import { claimGuestHistoryForSessionToken } from "@/lib/server/claim-guest";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/validation";
 
@@ -7,8 +8,8 @@ const OTP_TYPES: EmailOtpType[] = ["signup", "invite", "magiclink", "recovery", 
 
 /**
  * Landing point for Supabase email links (verification, recovery, email change).
- * Accepts either a PKCE `code` or a `token_hash`, then hands the visitor on to a
- * same-origin path only.
+ * Accepts either a PKCE `code` or a `token_hash`, links any prior guest orders
+ * and delivery addresses, then hands the visitor on to a same-origin path only.
  */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
@@ -26,13 +27,21 @@ export async function GET(request: NextRequest) {
   }
 
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, origin));
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) {
+      const token = data.session?.access_token;
+      if (token) await claimGuestHistoryForSessionToken(token, [], origin).catch(() => null);
+      return NextResponse.redirect(new URL(next, origin));
+    }
   }
 
   if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-    if (!error) return NextResponse.redirect(new URL(next, origin));
+    const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+    if (!error) {
+      const token = data.session?.access_token;
+      if (token) await claimGuestHistoryForSessionToken(token, [], origin).catch(() => null);
+      return NextResponse.redirect(new URL(next, origin));
+    }
   }
 
   return NextResponse.redirect(new URL("/login?error=link", origin));

@@ -31,8 +31,8 @@ import { Notice, Skeleton } from "@/components/ui/States";
 import { getProduct } from "@/lib/catalog";
 import { formatDate, formatInr } from "@/lib/format";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { changeEmail, listOrders } from "@/lib/supabase/account";
-import { validateEmail, validateName, validatePhone } from "@/lib/validation";
+import { changeEmail, getOrderByReference, guestOrderRefs, listOrders } from "@/lib/supabase/account";
+import { normaliseMobile, validateEmail, validateName, validatePhone, validatePincode } from "@/lib/validation";
 import { useSession } from "@/state/session";
 import { useToast } from "@/state/toast";
 import { useWishlist } from "@/state/wishlist";
@@ -47,7 +47,7 @@ const NAV: { id: Exclude<AccountSection, "order">; label: string; href: string; 
   { id: "wishlist", label: "Saved boards", href: "/account/wishlist", icon: Heart }
 ];
 
-const CARD = "rounded-md border border-line bg-surface";
+const PANEL = "rounded-2xl bg-subtle/45";
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 const PAGE = "bg-page pm-account-fade";
 const WIDTH = "mx-auto w-full max-w-[74rem] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10";
@@ -67,16 +67,44 @@ function useAccountOrders() {
       setLoading(false);
       return;
     }
+    if (session.claimReadyFor !== session.user.id) {
+      setLoading(true);
+      return;
+    }
     let alive = true;
     setLoading(true);
     setError(null);
     void listOrders()
-      .then((rows) => {
+      .then(async (rows) => {
         if (!alive) return;
         const ids = new Set(rows.map((order) => order.id));
         const references = new Set(rows.map((order) => order.reference));
-        const localOnly = session.orders.filter((order) => !ids.has(order.id) && !references.has(order.reference));
-        setOrders([...localOnly, ...rows].sort((a, b) => b.placedAt.localeCompare(a.placedAt)));
+        const userEmail = (session.user?.email ?? "").trim().toLowerCase();
+        const missingGuestRefs = guestOrderRefs().filter(
+          (ref) =>
+            !ids.has(ref.id) &&
+            !references.has(ref.number) &&
+            (!userEmail || !ref.email || ref.email.trim().toLowerCase() === userEmail)
+        );
+        const guestFetched = (
+          await Promise.all(
+            missingGuestRefs.slice(0, 10).map((ref) =>
+              getOrderByReference(ref.number, ref.email, ref.token).catch(() => null)
+            )
+          )
+        ).filter((order): order is Order => Boolean(order));
+
+        if (!alive) return;
+        const mergedRemote = [...rows, ...guestFetched];
+        const mergedIds = new Set(mergedRemote.map((order) => order.id));
+        const mergedRefs = new Set(mergedRemote.map((order) => order.reference));
+        const localOnly = session.orders.filter(
+          (order) =>
+            !mergedIds.has(order.id) &&
+            !mergedRefs.has(order.reference) &&
+            (!userEmail || !order.email || order.email.trim().toLowerCase() === userEmail)
+        );
+        setOrders([...localOnly, ...mergedRemote].sort((a, b) => b.placedAt.localeCompare(a.placedAt)));
       })
       .catch((cause) => {
         if (alive) setError(cause instanceof Error ? cause.message : "Your orders could not be loaded.");
@@ -87,7 +115,7 @@ function useAccountOrders() {
     return () => {
       alive = false;
     };
-  }, [session.user, session.orders, reloadKey]);
+  }, [session.user, session.claimReadyFor, session.orders, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
   return { orders, loading, error, reload };
@@ -108,38 +136,41 @@ export function AccountApp({ section, orderId }: { section: AccountSection; orde
       <div className={PAGE}>
         <div className={WIDTH}>
           <Breadcrumbs trail={[{ label: "Home", href: "/" }, { label: "Account" }]} />
-          <div className={`${CARD} mt-6 p-5 sm:p-8`}>
-            <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] md:items-start">
-              <div className="min-w-0">
-                <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-[2rem]">My account</h1>
-                <p className="mt-2 max-w-reading text-body-sm leading-relaxed text-muted">
-                  Sign in to see your orders, saved addresses and saved boards. Checkout also works as a guest.
+          <div className="mt-8 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] md:items-start">
+            <div className="min-w-0">
+              <h1 className="font-display text-h1 font-extrabold tracking-tight text-ink">My account</h1>
+              <p className="mt-3 max-w-reading text-body leading-relaxed text-muted">
+                Sign in to see your orders, saved addresses and saved boards. Checkout also works as a guest.
+              </p>
+              {session.accountError && (
+                <p className="mt-4 rounded-xl bg-danger-wash px-4 py-2.5 text-caption text-ink" role="alert">
+                  {session.accountError}
                 </p>
-                {session.accountError && (
-                  <p className="mt-3 rounded-lg border border-danger/30 bg-danger-wash px-3 py-2 text-caption text-ink" role="alert">
-                    {session.accountError}
-                  </p>
-                )}
-                {!isSupabaseConfigured && (
-                  <div className="mt-3">
-                    <Notice tone="warning" title="Account backend is not connected in this build">
-                      Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local, then run the migration in
-                      supabase/migrations. Nothing is stored until then.
-                    </Notice>
-                  </div>
-                )}
-              </div>
-              <div className="flex flex-col gap-2">
-                <ButtonLink href="/login?next=/account" fullWidth className="h-12 rounded-lg">
-                  Sign in <ArrowRight className="size-4" aria-hidden />
-                </ButtonLink>
-                <ButtonLink href="/register?next=/account" variant="secondary" fullWidth className="h-12 rounded-lg">
-                  Create an account
-                </ButtonLink>
-                <ButtonLink href="/track-order" variant="ghost" fullWidth className="h-11 rounded-lg">
-                  Track a guest order
-                </ButtonLink>
-              </div>
+              )}
+              {!isSupabaseConfigured && (
+                <div className="mt-4">
+                  <Notice tone="warning" title="Account backend is not connected in this build">
+                    Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local, then run the migration in
+                    supabase/migrations. Nothing is stored until then.
+                  </Notice>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <ButtonLink href="/login?next=/account" fullWidth className="h-12 rounded-full">
+                Sign in <ArrowRight className="size-4" aria-hidden />
+              </ButtonLink>
+              <ButtonLink
+                href="/register?next=/account"
+                variant="secondary"
+                fullWidth
+                className="h-12 rounded-full border-0 bg-subtle text-ink hover:bg-hair"
+              >
+                Create an account
+              </ButtonLink>
+              <ButtonLink href="/track-order" variant="ghost" fullWidth className="h-11 rounded-full">
+                Track a guest order
+              </ButtonLink>
             </div>
           </div>
         </div>
@@ -156,21 +187,21 @@ function AccountSkeleton({ label }: { label: string }) {
       <span className="sr-only">{label}</span>
       <div className={WIDTH}>
         <Skeleton className="h-4 w-40" />
-        <div className="mt-6 flex items-center gap-4">
+        <div className="mt-6 flex items-center gap-4 border-b border-line pb-6">
           <Skeleton className="size-14 rounded-full" />
           <div className="flex-1">
             <Skeleton className="h-6 w-48" />
             <Skeleton className="mt-2 h-4 w-56" />
           </div>
         </div>
-        <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-4">
-          <Skeleton className="h-24 rounded-[12px]" />
-          <Skeleton className="h-24 rounded-[12px]" />
-          <Skeleton className="h-24 rounded-[12px]" />
+        <div className="mt-6 grid grid-cols-3 gap-3 sm:gap-4">
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-2xl" />
         </div>
-        <div className="mt-4 grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <Skeleton className="hidden h-56 rounded-[12px] lg:block" />
-          <Skeleton className="h-72 rounded-[12px]" />
+        <div className="mt-6 grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+          <Skeleton className="hidden h-52 rounded-2xl lg:block" />
+          <Skeleton className="h-64 rounded-2xl" />
         </div>
       </div>
     </div>
@@ -181,11 +212,45 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
   const session = useSession();
   const router = useRouter();
   const activeTabRef = useRef<HTMLAnchorElement | null>(null);
+  const autoSavedAddressFor = useRef<string | null>(null);
   const orderData = useAccountOrders();
 
   useEffect(() => {
     activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [section]);
+
+  useEffect(() => {
+    if (orderData.loading || account.addresses.length > 0 || orderData.orders.length === 0) return;
+    if (autoSavedAddressFor.current === account.id) return;
+    autoSavedAddressFor.current = account.id;
+
+    for (const order of orderData.orders) {
+      const addr = order.shippingAddress;
+      const phone = normaliseMobile(addr.phone || account.phone || "");
+      const pincode = addr.pincode.trim();
+      const recipientName = (addr.recipientName || account.fullName || "").trim();
+      if (!addr.line1.trim() || !addr.city.trim() || !addr.state.trim() || validatePincode(pincode) || validatePhone(phone) || !recipientName) {
+        continue;
+      }
+      void session
+        .saveAddress({
+          id: "",
+          label: addr.label?.trim() || "Home",
+          recipientName,
+          phone,
+          line1: addr.line1.trim(),
+          line2: addr.line2?.trim() || null,
+          landmark: addr.landmark?.trim() || null,
+          city: addr.city.trim(),
+          state: addr.state.trim(),
+          pincode,
+          isDefaultShipping: true,
+          isDefaultBilling: true
+        })
+        .catch(() => undefined);
+      break;
+    }
+  }, [account.id, account.addresses.length, account.fullName, account.phone, orderData.loading, orderData.orders, session]);
 
   const initials =
     account.fullName
@@ -208,16 +273,16 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
           ]}
         />
 
-        <header className="mt-6 flex items-center justify-between gap-3 sm:gap-4">
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+        <header className="mt-6 flex items-center justify-between gap-3 border-b border-line pb-6 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
             <span
-              className="grid size-14 shrink-0 place-items-center rounded-full bg-primary-soft text-[1.125rem] font-semibold tracking-[0.02em] text-brand sm:size-16 sm:text-[1.375rem]"
+              className="grid size-14 shrink-0 place-items-center rounded-full bg-subtle text-[1.125rem] font-semibold tracking-[0.02em] text-ink sm:size-16 sm:text-[1.25rem]"
               aria-hidden
             >
               {initials}
             </span>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-[1.5rem] font-bold leading-tight tracking-[-0.01em] text-ink sm:text-[1.6875rem]">
+              <h1 className="truncate font-display text-[1.5rem] font-bold leading-tight tracking-[-0.015em] text-ink sm:text-[1.75rem]">
                 {account.fullName}
               </h1>
               <p className="mt-0.5 truncate text-body-sm text-muted">{account.email}</p>
@@ -232,7 +297,7 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
               router.refresh();
             }}
             aria-label="Sign out"
-            className="!h-11 shrink-0 !gap-1.5 rounded-lg !px-3 text-[0.8125rem] sm:!h-10 sm:!gap-2 sm:!px-4 sm:text-body-sm"
+            className="!h-10 shrink-0 !gap-2 rounded-full !border-0 !bg-subtle !px-4 text-body-sm font-medium text-ink hover:!bg-hair"
           >
             <LogOut className="size-4" aria-hidden />
             <span>Sign out</span>
@@ -241,22 +306,20 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
 
         {session.legacyPrompt && section === "overview" && <LegacyImportBanner onImported={orderData.reload} />}
 
-        <div className="sticky top-[var(--pm-header-h)] z-30 -mx-4 mt-5 overflow-x-auto bg-page/95 px-4 py-2 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:-mx-6 sm:px-6 lg:hidden">
-          <nav aria-label="Account sections" className="flex w-max snap-x snap-mandatory scroll-pl-4 gap-1.5">
+        <div className="sticky top-[var(--pm-header-h)] z-30 -mx-4 mt-2 overflow-x-auto border-b border-line bg-page/95 px-4 backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:-mx-6 sm:px-6 lg:hidden">
+          <nav aria-label="Account sections" className="flex w-max snap-x snap-mandatory scroll-pl-4 gap-6">
             {NAV.map((item) => {
               const active = activeId === item.id;
-              const Icon = item.icon;
               return (
                 <Link
                   key={item.id}
                   ref={active ? activeTabRef : undefined}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex h-11 shrink-0 snap-start items-center gap-2 rounded-full border px-4 text-caption font-medium transition-colors ${FOCUS} ${
-                    active ? "border-primary/20 bg-primary-soft text-brand" : "border-line bg-surface text-muted hover:text-ink"
+                  className={`relative inline-flex h-12 shrink-0 snap-start items-center text-body-sm whitespace-nowrap transition-colors ${FOCUS} ${
+                    active ? "font-semibold text-ink after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-ink" : "font-medium text-muted hover:text-ink"
                   }`}
                 >
-                  <Icon className="size-4" aria-hidden />
                   {item.label}
                 </Link>
               );
@@ -264,10 +327,10 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
           </nav>
         </div>
 
-        <div className="mt-4 grid items-start gap-4 lg:mt-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+        <div className="mt-6 grid items-start gap-8 lg:mt-8 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-10">
           <nav
             aria-label="Account sections"
-            className="hidden lg:sticky lg:top-[calc(var(--pm-header-h)+1.5rem)] lg:flex lg:flex-col lg:gap-1 lg:self-start lg:rounded-[12px] lg:border lg:border-line lg:bg-surface lg:p-2 lg:shadow-card"
+            className="hidden lg:sticky lg:top-[calc(var(--pm-header-h)+2rem)] lg:flex lg:flex-col lg:gap-1 lg:self-start"
           >
             {NAV.map((item) => {
               const active = activeId === item.id;
@@ -277,10 +340,10 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
                   key={item.id}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative flex h-11 items-center gap-3 rounded-lg px-3 text-body-sm font-medium transition-colors ${FOCUS} ${
+                  className={`flex h-11 items-center gap-3 rounded-full px-4 text-body-sm transition-colors ${FOCUS} ${
                     active
-                      ? "bg-primary-soft text-brand before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[3px] before:rounded-full before:bg-primary"
-                      : "text-muted hover:bg-subtle/70 hover:text-ink"
+                      ? "bg-subtle font-semibold text-ink"
+                      : "font-medium text-muted hover:bg-subtle/50 hover:text-ink"
                   }`}
                 >
                   <Icon className="size-4 shrink-0" aria-hidden />
@@ -292,7 +355,13 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
 
           <main className="min-w-0">
             <div key={section} className="pm-account-panel">
-              {section === "overview" && <Overview account={account} orderCount={orderData.loading ? null : orderData.orders.length} />}
+              {section === "overview" && (
+                <Overview
+                  account={account}
+                  orderCount={orderData.loading ? null : orderData.orders.length}
+                  latestOrder={orderData.loading ? null : orderData.orders[0] ?? null}
+                />
+              )}
               {section === "orders" && (
                 <OrderHistory orders={orderData.orders} loading={orderData.loading} error={orderData.error} onRetry={orderData.reload} />
               )}
@@ -354,19 +423,19 @@ function LegacyImportBanner({ onImported }: { onImported: () => void }) {
   };
 
   return (
-    <div className="mt-5 rounded-[12px] border border-primary/15 bg-surface px-4 py-3.5 shadow-card">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="mt-5 rounded-2xl bg-subtle/60 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-body-sm font-semibold text-ink">This browser still has an old Plusmark profile</p>
           <p className="mt-0.5 text-caption leading-relaxed text-muted">
-            {parts.join(", ")}. Move what is still valid onto your account — nothing is deleted until the copy succeeds.
+            {parts.join(", ")}. Move what is still valid onto your account.
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button size="sm" className="h-10 rounded-lg" onClick={run} disabled={busy}>
+          <Button size="sm" className="h-9 rounded-full px-4" onClick={run} disabled={busy}>
             {busy ? "Moving…" : "Move to my account"}
           </Button>
-          <Button size="sm" variant="ghost" className="h-10 rounded-lg" onClick={session.dismissLegacy} disabled={busy}>
+          <Button size="sm" variant="ghost" className="h-9 rounded-full px-3" onClick={session.dismissLegacy} disabled={busy}>
             Not now
           </Button>
         </div>
@@ -377,7 +446,15 @@ function LegacyImportBanner({ onImported }: { onImported: () => void }) {
 
 /* -------------------------------- Overview ------------------------------- */
 
-function Overview({ account, orderCount }: { account: CustomerAccount; orderCount: number | null }) {
+function Overview({
+  account,
+  orderCount,
+  latestOrder
+}: {
+  account: CustomerAccount;
+  orderCount: number | null;
+  latestOrder: Order | null;
+}) {
   const session = useSession();
   const wishlist = useWishlist();
   const toast = useToast();
@@ -451,43 +528,53 @@ function Overview({ account, orderCount }: { account: CustomerAccount; orderCoun
   const missing = [!account.phone ? "mobile number" : null, !defaultAddress ? "default delivery address" : null].filter(Boolean) as string[];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+    <div className="flex flex-col gap-8">
+      <div className="grid grid-cols-3 gap-3 sm:gap-4">
         <AccountStat icon={Package} label="Orders" shortLabel="Orders" value={orderCount} href="/account/orders" />
         <AccountStat icon={MapPin} label="Saved addresses" shortLabel="Addresses" value={account.addresses.length} href="/account/addresses" />
         <AccountStat icon={Heart} label="Saved boards" shortLabel="Saved" value={wishlist.slugs.length} href="/account/wishlist" />
       </div>
 
-      <section
-        className={`${CARD} p-4 sm:p-5${percent === 100 ? " max-lg:hidden" : ""}`}
-        aria-labelledby="profile-completeness"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <p id="profile-completeness" className="text-caption font-semibold text-ink">
-            Profile completeness
-          </p>
-          <span className="tabular text-caption font-semibold text-brand">{percent}%</span>
-        </div>
-        <div
-          className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
-          role="progressbar"
+      {percent < 100 && (
+        <section
+          className="rounded-2xl bg-subtle/45 px-5 py-4"
           aria-labelledby="profile-completeness"
-          aria-valuenow={percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
         >
-          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${percent}%` }} />
-        </div>
-        <p className="mt-2 text-caption leading-relaxed text-muted">
-          {missing.length === 0
-            ? "Your phone number and delivery address are on file for faster checkout."
-            : `Add your ${missing.join(" and ")} for faster checkout.`}
-        </p>
-      </section>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p id="profile-completeness" className="text-caption font-medium text-ink">
+              Profile {percent}% complete — add your {missing.join(" and ")} for faster checkout
+            </p>
+            <Link
+              href={!defaultAddress ? "/account/addresses" : "#profile-details"}
+              onClick={
+                !defaultAddress
+                  ? undefined
+                  : (e) => {
+                      e.preventDefault();
+                      startEditing();
+                    }
+              }
+              className={`text-caption font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink ${FOCUS}`}
+            >
+              {!defaultAddress ? "Add address" : "Add mobile"}
+            </Link>
+          </div>
+          <div
+            className="mt-2.5 h-1 overflow-hidden rounded-full bg-hair"
+            role="progressbar"
+            aria-labelledby="profile-completeness"
+            aria-valuenow={percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div className="h-full rounded-full bg-ink/70 transition-[width] duration-300" style={{ width: `${percent}%` }} />
+          </div>
+        </section>
+      )}
 
-      <section aria-labelledby="profile-details" className={`${CARD} p-4 sm:p-6`}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="profile-details" className="text-[1.25rem] font-semibold leading-tight text-ink">
+      <section aria-labelledby="profile-details">
+        <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
+          <h2 id="profile-details" className="text-[1.125rem] font-semibold leading-tight text-ink">
             Profile details
           </h2>
           <Button
@@ -495,7 +582,7 @@ function Overview({ account, orderCount }: { account: CustomerAccount; orderCoun
             size="sm"
             onClick={() => (editing ? setEditing(false) : startEditing())}
             aria-expanded={editing}
-            className="h-10 shrink-0 rounded-lg"
+            className="h-9 shrink-0 rounded-full border-0 bg-subtle px-4 text-ink hover:bg-hair"
           >
             <Pencil className="size-3.5" aria-hidden />
             {editing ? "Cancel" : "Edit"}
@@ -528,29 +615,40 @@ function Overview({ account, orderCount }: { account: CustomerAccount; orderCoun
               Email changes need a confirmation link, so they are handled separately below.
             </p>
             <div className="flex flex-wrap gap-3 sm:col-span-2">
-              <Button type="submit" className="rounded-lg" disabled={saving}>
+              <Button type="submit" className="rounded-full px-6" disabled={saving}>
                 {saving ? "Saving…" : "Save changes"}
               </Button>
-              <Button type="button" variant="secondary" className="rounded-lg" onClick={() => setEditing(false)} disabled={saving}>
+              <Button
+                type="button"
+                variant="secondary"
+                className="rounded-full border-0 bg-subtle px-5 text-ink hover:bg-hair"
+                onClick={() => setEditing(false)}
+                disabled={saving}
+              >
                 Cancel
               </Button>
             </div>
           </form>
         ) : (
-          <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          <dl className="mt-5 grid gap-x-10 gap-y-6 sm:grid-cols-2">
             <ProfileRow term="Full name" detail={account.fullName} onAdd={startEditing} />
-            <ProfileRow term="Email" detail={account.email} badge="Primary" action={{ label: "Change", onClick: () => setEditingEmail((value) => !value) }} />
+            <ProfileRow
+              term="Email"
+              detail={account.email}
+              badge="Primary"
+              action={{ label: "Change", onClick: () => setEditingEmail((value) => !value) }}
+            />
             <ProfileRow term="Phone" detail={account.phone} onAdd={startEditing} />
             <ProfileRow
               term="Default delivery address"
               detail={defaultAddress ? `${defaultAddress.line1}, ${defaultAddress.city}, ${defaultAddress.state} ${defaultAddress.pincode}` : null}
-              action={{ label: "+ Add", href: "/account/addresses" }}
+              action={{ label: defaultAddress ? "Manage" : "+ Add", href: "/account/addresses" }}
             />
           </dl>
         )}
 
         {editingEmail && (
-          <form onSubmit={saveEmail} noValidate className="mt-5 flex flex-col gap-3 rounded-lg border border-line bg-subtle/30 p-4">
+          <form onSubmit={saveEmail} noValidate className="mt-5 flex flex-col gap-3 rounded-2xl bg-subtle/50 p-5">
             <TextField
               id="profile-email"
               label="New email"
@@ -564,10 +662,17 @@ function Overview({ account, orderCount }: { account: CustomerAccount; orderCoun
               hint="We send a confirmation link to the new address before anything changes."
             />
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" size="sm" className="h-10 rounded-lg" disabled={emailBusy}>
+              <Button type="submit" size="sm" className="h-10 rounded-full px-5" disabled={emailBusy}>
                 {emailBusy ? "Sending…" : "Send confirmation link"}
               </Button>
-              <Button type="button" size="sm" variant="secondary" className="h-10 rounded-lg" onClick={() => setEditingEmail(false)} disabled={emailBusy}>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="h-10 rounded-full border-0 bg-surface px-4 text-ink hover:bg-hair"
+                onClick={() => setEditingEmail(false)}
+                disabled={emailBusy}
+              >
                 Cancel
               </Button>
             </div>
@@ -575,43 +680,84 @@ function Overview({ account, orderCount }: { account: CustomerAccount; orderCoun
         )}
 
         {emailNotice && (
-          <p className="mt-4 rounded-lg border border-success/30 bg-success-wash px-3 py-2 text-caption text-ink" role="status">
+          <p className="mt-4 rounded-xl bg-success-wash px-4 py-2.5 text-caption text-ink" role="status">
             {emailNotice}
           </p>
         )}
       </section>
 
-      <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <ButtonLink href="/shop" className="h-12 rounded-lg sm:h-11">
+      {latestOrder && (
+        <section className="border-t border-line pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-caption text-muted">Latest order</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2.5">
+                <Link href={`/account/orders/${latestOrder.id}`} className={`text-body-sm font-semibold text-ink hover:underline ${FOCUS}`}>
+                  {latestOrder.reference}
+                </Link>
+                <StatusBadge status={latestOrder.status} demo={!isSupabaseConfigured && latestOrder.isDemo} />
+                <span className="tabular text-caption text-muted">
+                  {formatDate(latestOrder.placedAt)} · {latestOrder.totals.totalInr === null ? "Freight open" : formatInr(latestOrder.totals.totalInr)}
+                </span>
+              </div>
+            </div>
+            <ButtonLink
+              href={`/account/orders/${latestOrder.id}`}
+              variant="secondary"
+              size="sm"
+              className="h-9 rounded-full border-0 bg-subtle px-4 text-ink hover:bg-hair"
+            >
+              View order <ArrowRight className="size-3.5" aria-hidden />
+            </ButtonLink>
+          </div>
+        </section>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        <ButtonLink href="/shop" className="h-11 rounded-full px-6">
           Continue shopping <ArrowRight className="size-4" aria-hidden />
         </ButtonLink>
-        <ButtonLink href="/account/wishlist" variant="secondary" className="h-12 rounded-lg sm:h-11">
+        <ButtonLink
+          href="/account/wishlist"
+          variant="secondary"
+          className="h-11 rounded-full border-0 bg-subtle px-6 text-ink hover:bg-hair"
+        >
           <Heart className="size-4" aria-hidden />
-          Open saved boards
+          Saved boards
         </ButtonLink>
       </div>
     </div>
   );
 }
 
-function AccountStat({ icon: Icon, label, shortLabel, value, href }: { icon: LucideIcon; label: string; shortLabel: string; value: number | null; href: string }) {
+function AccountStat({
+  icon: Icon,
+  label,
+  shortLabel,
+  value,
+  href
+}: {
+  icon: LucideIcon;
+  label: string;
+  shortLabel: string;
+  value: number | null;
+  href: string;
+}) {
   return (
     <Link
       href={href}
-      className={`group flex flex-col gap-2 rounded-md border border-line bg-surface p-3 transition-colors hover:border-line-strong sm:p-5 ${FOCUS}`}
+      className={`group flex flex-col justify-between gap-3 rounded-2xl bg-subtle/50 p-4 transition-colors hover:bg-subtle sm:p-5 ${FOCUS}`}
     >
-      <span className="grid size-8 place-items-center rounded-md border border-line bg-subtle text-ink sm:size-10">
-        <Icon className="size-4 sm:size-5" aria-hidden />
-      </span>
-      <span className="flex items-end justify-between gap-2">
-        <span className="tabular text-[1.375rem] font-semibold leading-none text-ink sm:text-[1.875rem]">
-          {value === null ? <span className="inline-block h-6 w-8 rounded bg-subtle sm:h-8" aria-hidden /> : value}
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-caption font-medium text-muted">
+          <Icon className="size-3.5 shrink-0" aria-hidden />
+          <span className="sm:hidden">{shortLabel}</span>
+          <span className="hidden sm:inline">{label}</span>
         </span>
         <ArrowUpRight className="hidden size-4 text-muted opacity-0 transition-opacity duration-200 group-hover:opacity-100 sm:block" aria-hidden />
-      </span>
-      <span className="text-caption leading-snug text-muted">
-        <span className="sm:hidden">{shortLabel}</span>
-        <span className="hidden sm:inline">{label}</span>
+      </div>
+      <span className="tabular text-[1.5rem] font-semibold leading-none tracking-tight text-ink sm:text-[2rem]">
+        {value === null ? <span className="inline-block h-7 w-10 rounded bg-hair/70 sm:h-8" aria-hidden /> : value}
       </span>
     </Link>
   );
@@ -636,15 +782,15 @@ function ProfileRow({
       {detail ? (
         <dd className="mt-1 flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
           <span className="break-words">{detail}</span>
-          {badge && <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[0.6875rem] font-medium text-brand">{badge}</span>}
+          {badge && <span className="rounded-full bg-subtle px-2.5 py-0.5 text-[0.6875rem] font-medium text-muted">{badge}</span>}
           {action && (
             <span className="text-caption font-medium">
               {action.href ? (
-                <Link href={action.href} className={`rounded text-brand underline decoration-brand/30 underline-offset-2 hover:decoration-brand ${FOCUS}`}>
+                <Link href={action.href} className={`rounded text-muted underline decoration-line-strong underline-offset-4 hover:text-ink ${FOCUS}`}>
                   {action.label}
                 </Link>
               ) : (
-                <button type="button" onClick={action.onClick} className={`rounded text-brand underline decoration-brand/30 underline-offset-2 hover:decoration-brand ${FOCUS}`}>
+                <button type="button" onClick={action.onClick} className={`rounded text-muted underline decoration-line-strong underline-offset-4 hover:text-ink ${FOCUS}`}>
                   {action.label}
                 </button>
               )}
@@ -654,15 +800,22 @@ function ProfileRow({
       ) : (
         <dd className="mt-1 flex flex-wrap items-center gap-2">
           <span className="text-body-sm italic text-muted">Not added</span>
-          {onAdd && (
+          {onAdd ? (
             <button
               type="button"
               onClick={onAdd}
-              className={`rounded text-caption font-medium text-brand underline decoration-brand/30 underline-offset-2 transition-colors hover:decoration-brand ${FOCUS}`}
+              className={`rounded text-caption font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink ${FOCUS}`}
             >
               + Add
             </button>
-          )}
+          ) : action?.href ? (
+            <Link
+              href={action.href}
+              className={`rounded text-caption font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink ${FOCUS}`}
+            >
+              {action.label}
+            </Link>
+          ) : null}
         </dd>
       )}
     </div>
@@ -681,19 +834,19 @@ function AccountEmpty({
   action?: { label: string; href?: string; onClick?: () => void };
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-[12px] border border-dashed border-line-strong bg-surface px-6 py-10 text-center sm:py-12">
-      <span className="grid size-12 place-items-center rounded-full bg-primary-soft text-brand">
+    <div className="flex flex-col items-center gap-3 rounded-2xl bg-subtle/40 px-6 py-12 text-center">
+      <span className="grid size-12 place-items-center rounded-full bg-surface text-ink">
         <Icon className="size-5" aria-hidden />
       </span>
       <h3 className="text-h4 font-semibold text-ink">{title}</h3>
       <p className="max-w-[38ch] text-body-sm leading-relaxed text-muted">{body}</p>
       {action &&
         (action.href ? (
-          <ButtonLink href={action.href} size="sm" className="mt-1 h-11 rounded-lg px-4">
+          <ButtonLink href={action.href} size="sm" className="mt-1 h-11 rounded-full px-5">
             {action.label}
           </ButtonLink>
         ) : (
-          <Button size="sm" className="mt-1 h-11 rounded-lg px-4" onClick={action.onClick}>
+          <Button size="sm" className="mt-1 h-11 rounded-full px-5" onClick={action.onClick}>
             {action.label}
           </Button>
         ))}
@@ -708,11 +861,11 @@ function OrdersSkeleton() {
     <div className="flex flex-col gap-4" role="status" aria-live="polite">
       <span className="sr-only">Loading orders</span>
       {Array.from({ length: 2 }, (_, index) => (
-        <div key={index} className={`${CARD} p-4 sm:p-5`}>
+        <div key={index} className={`${PANEL} p-5`}>
           <Skeleton className="h-5 w-36" />
           <Skeleton className="mt-2 h-4 w-56" />
           <div className="mt-4 flex items-center gap-3">
-            <Skeleton className="size-14 rounded-lg" />
+            <Skeleton className="size-14 rounded-xl" />
             <div className="flex-1">
               <Skeleton className="h-4 w-2/3" />
               <Skeleton className="mt-2 h-3 w-1/3" />
@@ -736,12 +889,11 @@ function OrderHistory({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h2 className="text-[1.25rem] font-semibold leading-tight text-ink">Order history</h2>
+    <div className="flex flex-col gap-6">
+      <div className="border-b border-line pb-4">
+        <h2 className="text-[1.125rem] font-semibold leading-tight text-ink">Order history</h2>
         <p className="mt-1 text-caption leading-relaxed text-muted">
-          Orders placed with this account. Payment status is shown exactly as the store has recorded it — an order is never
-          marked paid just because a browser said so.
+          Orders placed with your email or account, including guest orders claimed after verification.
         </p>
       </div>
 
@@ -751,7 +903,7 @@ function OrderHistory({
         <Notice tone="danger" title="Orders could not be loaded">
           {error}
           <div className="mt-2">
-            <Button size="sm" variant="secondary" onClick={onRetry}>
+            <Button size="sm" variant="secondary" className="rounded-full" onClick={onRetry}>
               Try again
             </Button>
           </div>
@@ -760,16 +912,16 @@ function OrderHistory({
         <AccountEmpty
           icon={Package}
           title="No orders yet"
-          body="Orders placed while signed in appear here. Start with one board — there is no minimum order."
+          body="Orders placed while signed in, or as a guest with the same email, appear here."
           action={{ label: "Start shopping", href: "/shop" }}
         />
       ) : (
-        <ul className="flex flex-col gap-4">
+        <ul className="flex flex-col divide-y divide-line">
           {orders.map((order) => (
-            <li key={order.id} className={`${CARD} p-4 sm:p-5`}>
+            <li key={order.id} className="py-6 first:pt-1 last:pb-0">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <Link href={`/account/orders/${order.id}`} className={`text-body font-semibold text-ink transition-colors hover:text-brand ${FOCUS}`}>
+                  <Link href={`/account/orders/${order.id}`} className={`text-body font-semibold text-ink transition-colors hover:underline ${FOCUS}`}>
                     {order.reference}
                   </Link>
                   <p className="mt-1 text-caption text-muted">
@@ -781,20 +933,20 @@ function OrderHistory({
               </div>
 
               {order.lines.length > 0 && (
-                <ul className="mt-4 flex flex-col divide-y divide-line">
+                <ul className="mt-4 flex flex-col gap-3">
                   {order.lines.map((line) => {
                     const product = getProduct(line.slug);
                     return (
-                      <li key={line.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                      <li key={line.id} className="flex items-center gap-3.5">
                         <Link
                           href={`/product/${line.slug}`}
-                          className={`relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface ${FOCUS}`}
+                          className={`relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-subtle/55 p-1 ${FOCUS}`}
                           aria-label={`${line.name} — view product`}
                         >
                           <ProductImage asset={product?.media[0] ?? null} name={line.name} categoryId={product?.categoryId} preset="thumb" sizes="64px" className="h-full w-full object-contain" />
                         </Link>
                         <div className="min-w-0 flex-1">
-                          <Link href={`/product/${line.slug}`} className="line-clamp-2 text-body-sm font-medium text-ink transition-colors hover:text-brand">
+                          <Link href={`/product/${line.slug}`} className="line-clamp-2 text-body-sm font-medium text-ink transition-colors hover:underline">
                             {line.name}
                           </Link>
                           <p className="mt-0.5 text-caption leading-relaxed text-muted">
@@ -809,13 +961,18 @@ function OrderHistory({
                 </ul>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 sm:flex-row-reverse">
-                <ButtonLink href={`/account/orders/${order.id}`} variant="secondary" size="sm" className="h-11 rounded-lg sm:h-10">
-                  View details <ArrowRight className="size-4" aria-hidden />
-                </ButtonLink>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-caption text-muted">
                   Total <span className="tabular ml-1 text-body-sm font-semibold text-ink">{order.totals.totalInr === null ? "Freight open" : formatInr(order.totals.totalInr)}</span>
                 </p>
+                <ButtonLink
+                  href={`/account/orders/${order.id}`}
+                  variant="secondary"
+                  size="sm"
+                  className="h-10 rounded-full border-0 bg-subtle px-5 text-ink hover:bg-hair"
+                >
+                  View details <ArrowRight className="size-4" aria-hidden />
+                </ButtonLink>
               </div>
             </li>
           ))}
@@ -840,7 +997,7 @@ function OrderDetail({
 }) {
   if (loading) {
     return (
-      <div className={`${CARD} p-4 sm:p-6`} role="status">
+      <div className={`${PANEL} p-6`} role="status">
         <span className="sr-only">Loading order</span>
         <Skeleton className="h-5 w-32" />
         <Skeleton className="mt-3 h-7 w-48" />
@@ -855,7 +1012,7 @@ function OrderDetail({
       <Notice tone="danger" title="This order could not be loaded">
         {error}
         <div className="mt-2">
-          <Button size="sm" variant="secondary" onClick={onRetry}>
+          <Button size="sm" variant="secondary" className="rounded-full" onClick={onRetry}>
             Try again
           </Button>
         </div>
@@ -870,32 +1027,37 @@ function OrderDetail({
       <AccountEmpty
         icon={Package}
         title="This order is not in your account"
-        body="It may have been placed as a guest. Look it up with the order reference and the email used at checkout."
+        body="It may have been placed with a different email. Look it up with the order reference and email used at checkout."
         action={{ label: "Track an order", href: "/track-order" }}
       />
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className={`${CARD} p-4 sm:p-6`}>
+    <div className="flex flex-col gap-8">
+      <div className="border-b border-line pb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-caption text-muted">Order</p>
-            <h2 className="mt-1 break-all text-[1.25rem] font-semibold leading-tight text-ink">{order.reference}</h2>
+            <h2 className="mt-1 break-all text-[1.375rem] font-semibold leading-tight text-ink">{order.reference}</h2>
             <p className="mt-1 text-caption text-muted">Placed {formatDate(order.placedAt)}</p>
           </div>
           <StatusBadge status={order.status} demo={!isSupabaseConfigured && order.isDemo} />
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <ButtonLink href={`/track-order?ref=${encodeURIComponent(order.reference)}`} variant="secondary" size="sm" className="h-10 rounded-lg">
+          <ButtonLink
+            href={`/track-order?ref=${encodeURIComponent(order.reference)}`}
+            variant="secondary"
+            size="sm"
+            className="h-9 rounded-full border-0 bg-subtle px-4 text-ink hover:bg-hair"
+          >
             Track this order
           </ButtonLink>
           <p className="text-caption text-muted">
             Total <span className="tabular ml-1 text-body-sm font-semibold text-ink">{order.totals.totalInr === null ? "Freight open" : formatInr(order.totals.totalInr)}</span>
           </p>
         </div>
-        <div className="mt-4 border-t border-line pt-4">
+        <div className="mt-5">
           <OrderActions order={order} onUpdated={onRetry} />
         </div>
       </div>
@@ -907,15 +1069,15 @@ function OrderDetail({
         </Notice>
       )}
 
-      <div className={`${CARD} p-4 sm:p-6`}>
+      <div>
         <h3 className="text-h4 font-semibold text-ink">Items</h3>
         <div className="mt-3">
           <OrderLinesTable order={order} />
         </div>
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
-        <div className={`${CARD} flex flex-col gap-lg p-4 sm:p-6`}>
+      <div className="grid items-start gap-8 border-t border-line pt-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="flex flex-col gap-6">
           <OrderTimeline order={order} compact />
           <div className="grid gap-4 md:grid-cols-2">
             <DispatchBlock order={order} />
@@ -926,7 +1088,7 @@ function OrderDetail({
             <AddressBlock title="Invoice to" address={order.billingAddress} />
           </div>
         </div>
-        <aside className={`${CARD} p-4 sm:p-6`}>
+        <aside className={`${PANEL} p-5 sm:p-6`}>
           <TotalsTable order={order} />
         </aside>
       </div>
@@ -995,42 +1157,48 @@ function AddressBook({ account }: { account: CustomerAccount }) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h2 className="text-[1.25rem] font-semibold leading-tight text-ink">Address book</h2>
-        <p className="mt-1 text-caption leading-relaxed text-muted">
-          Delivery addresses attached to your account. Checkout offers the default one first.
-        </p>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+        <div>
+          <h2 className="text-[1.125rem] font-semibold leading-tight text-ink">Address book</h2>
+          <p className="mt-1 text-caption leading-relaxed text-muted">
+            Delivery addresses attached to your account. Checkout selects the default one first.
+          </p>
+        </div>
+        {!showForm && account.addresses.length > 0 && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={startNew}
+            className="h-9 shrink-0 rounded-full border-0 bg-subtle px-4 text-ink hover:bg-hair"
+          >
+            <Plus className="size-4" aria-hidden />
+            Add address
+          </Button>
+        )}
       </div>
 
       {account.addresses.length === 0 && !showForm ? (
-        <AccountEmpty icon={MapPin} title="No saved addresses" body="Add a delivery address here, or save one during checkout." action={{ label: "Add an address", onClick: startNew }} />
+        <AccountEmpty
+          icon={MapPin}
+          title="No saved addresses"
+          body="Add a delivery address here, or place an order at checkout to save it automatically."
+          action={{ label: "Add an address", onClick: startNew }}
+        />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {!showForm && (
-            <button
-              type="button"
-              onClick={startNew}
-              className={`flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-[12px] border border-dashed border-line-strong bg-surface/60 px-4 py-2 text-center text-muted transition-colors hover:border-primary hover:text-brand md:order-last md:min-h-[8rem] md:flex-col md:p-6 ${FOCUS}`}
-            >
-              <span className="grid size-8 place-items-center rounded-full bg-primary-soft text-brand md:size-10">
-                <Plus className="size-4 md:size-5" aria-hidden />
-              </span>
-              <span className="text-body-sm font-medium">Add new address</span>
-            </button>
-          )}
-
           {account.addresses.map((address) => {
             const isDefault = address.isDefaultShipping || address.isDefaultBilling;
             return (
-              <div key={address.id} className={`${CARD} flex flex-col gap-3 p-4 sm:p-5`}>
+              <div key={address.id} className={`${PANEL} flex flex-col justify-between gap-4 p-5`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-body-sm font-semibold text-ink">{address.label || "Saved address"}</h3>
-                      {isDefault && <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[0.6875rem] font-medium text-brand">Default</span>}
+                      {isDefault && <span className="rounded-full bg-surface px-2.5 py-0.5 text-[0.6875rem] font-medium text-ink">Default</span>}
                     </div>
-                    <p className="mt-2 text-body-sm font-medium text-ink">{address.recipientName}</p>
+                    <p className="mt-2.5 text-body-sm font-medium text-ink">{address.recipientName}</p>
                     <p className="mt-0.5 text-caption leading-relaxed text-muted">
                       {address.line1}
                       {address.line2 ? `, ${address.line2}` : ""}
@@ -1040,7 +1208,7 @@ function AddressBook({ account }: { account: CustomerAccount }) {
                     </p>
                     <p className="mt-1 tabular text-caption text-muted">{address.phone}</p>
                   </div>
-                  <div className="flex shrink-0 gap-3">
+                  <div className="flex shrink-0 gap-1">
                     <button
                       type="button"
                       aria-label={`Edit ${address.label || "address"}`}
@@ -1050,7 +1218,7 @@ function AddressBook({ account }: { account: CustomerAccount }) {
                         setErrors({});
                         setShowForm(true);
                       }}
-                      className={`grid size-11 place-items-center rounded-lg border border-line text-muted transition-colors hover:border-primary hover:text-brand lg:size-10 ${FOCUS}`}
+                      className={`grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink ${FOCUS}`}
                     >
                       <Pencil className="size-4" aria-hidden />
                     </button>
@@ -1058,7 +1226,7 @@ function AddressBook({ account }: { account: CustomerAccount }) {
                       type="button"
                       aria-label={`Remove ${address.label || "address"}`}
                       onClick={() => setPendingDelete(address)}
-                      className={`grid size-11 place-items-center rounded-lg border border-line text-muted transition-colors hover:border-danger/30 hover:bg-danger-wash hover:text-danger lg:size-10 ${FOCUS}`}
+                      className={`grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-danger-wash hover:text-danger ${FOCUS}`}
                     >
                       <Trash2 className="size-4" aria-hidden />
                     </button>
@@ -1068,7 +1236,7 @@ function AddressBook({ account }: { account: CustomerAccount }) {
                   <button
                     type="button"
                     onClick={() => makeDefault(address)}
-                    className={`inline-flex min-h-11 items-center self-start rounded text-caption font-medium text-brand underline decoration-brand/30 underline-offset-2 transition-colors hover:decoration-brand lg:min-h-0 ${FOCUS}`}
+                    className={`inline-flex items-center self-start text-caption font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink ${FOCUS}`}
                   >
                     Set as default delivery
                   </button>
@@ -1080,8 +1248,8 @@ function AddressBook({ account }: { account: CustomerAccount }) {
       )}
 
       {showForm && (
-        <form onSubmit={save} noValidate className={`${CARD} flex flex-col gap-lg p-4 sm:p-6`}>
-          <h3 className="text-[1.25rem] font-semibold text-ink">{editingId ? "Edit address" : "New address"}</h3>
+        <form onSubmit={save} noValidate className={`${PANEL} flex flex-col gap-lg p-5 sm:p-6`}>
+          <h3 className="text-[1.125rem] font-semibold text-ink">{editingId ? "Edit address" : "New address"}</h3>
           <AddressFields
             idPrefix="account-address"
             value={draft}
@@ -1098,10 +1266,16 @@ function AddressBook({ account }: { account: CustomerAccount }) {
             onChange={(event) => setDraft((current) => ({ ...current, isDefault: event.target.checked }))}
           />
           <div className="flex flex-wrap gap-3">
-            <Button type="submit" className="rounded-lg" disabled={busy}>
+            <Button type="submit" className="rounded-full px-6" disabled={busy}>
               {busy ? "Saving…" : editingId ? "Save changes" : "Save address"}
             </Button>
-            <Button type="button" variant="secondary" className="rounded-lg" onClick={() => setShowForm(false)} disabled={busy}>
+            <Button
+              type="button"
+              variant="secondary"
+              className="rounded-full border-0 bg-surface px-5 text-ink hover:bg-hair"
+              onClick={() => setShowForm(false)}
+              disabled={busy}
+            >
               Cancel
             </Button>
           </div>

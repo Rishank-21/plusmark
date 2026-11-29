@@ -72,14 +72,14 @@ export function PurchasePanel({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex h-[3.25rem] w-full items-center justify-center gap-2 rounded-full bg-primary text-body-sm font-semibold text-onprimary transition-colors hover:bg-primary-strong"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-body-sm font-semibold text-onprimary transition-colors hover:bg-primary-strong"
             >
               <MessageCircle className="size-4" aria-hidden />
               Ask on WhatsApp
             </a>
             <Link
               href={contactHref}
-              className="flex h-[3.25rem] w-full items-center justify-center rounded-full border border-line-strong bg-surface text-body-sm font-semibold text-ink transition-colors hover:border-ink hover:bg-subtle/60"
+              className="flex h-12 w-full items-center justify-center rounded-full border-0 bg-subtle text-body-sm font-semibold text-ink transition-colors hover:bg-hair"
             >
               Send an enquiry
             </Link>
@@ -89,14 +89,14 @@ export function PurchasePanel({
             <button
               type="button"
               onClick={onBuyNow}
-              className="h-[3.25rem] w-full rounded-full bg-primary text-body-sm font-semibold text-onprimary transition-colors hover:bg-primary-strong"
+              className="h-12 w-full rounded-full bg-primary text-body-sm font-semibold text-onprimary transition-colors hover:bg-primary-strong"
             >
               Buy Now
             </button>
             <button
               type="button"
               onClick={onAdd}
-              className="h-[3.25rem] w-full rounded-full border border-line-strong bg-surface text-body-sm font-semibold text-ink transition-colors hover:border-ink hover:bg-subtle/60"
+              className="h-12 w-full rounded-full border-0 bg-subtle text-body-sm font-semibold text-ink transition-colors hover:bg-hair"
             >
               Add to cart
             </button>
@@ -161,7 +161,7 @@ export function PincodeModal({
           placeholder="e.g. 380009"
           aria-invalid={Boolean(pincodeError)}
           aria-describedby={pincodeError ? "pdp-pincode-error" : undefined}
-          className="h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-body-sm text-ink focus:border-primary focus:outline-none"
+          className="h-11 w-full rounded-xl border-0 bg-subtle/70 px-3.5 text-body-sm text-ink focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
         />
         {pincodeError && (
           <p id="pdp-pincode-error" role="alert" className="text-caption font-medium text-danger">
@@ -172,7 +172,7 @@ export function PincodeModal({
           <button
             type="button"
             onClick={onClose}
-            className="h-10 rounded-full border border-line-strong px-4 text-caption font-medium text-ink hover:bg-subtle"
+            className="h-10 rounded-full border-0 bg-subtle px-4 text-caption font-medium text-ink hover:bg-hair"
           >
             Cancel
           </button>

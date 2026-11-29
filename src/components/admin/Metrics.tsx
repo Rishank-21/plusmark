@@ -44,7 +44,7 @@ export function AdminPageHeader({
   );
 }
 
-/** Hairline-divided metric strip: density without the pastel KPI-card look. */
+/** Hairline-free tonal metric strip. */
 export function StatStrip({
   items,
   caption
@@ -54,16 +54,16 @@ export function StatStrip({
 }) {
   return (
     <section aria-label={caption ?? "Key figures"}>
-      {caption && <h2 className="pm-eyebrow pb-2">{caption}</h2>}
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+      {caption && <h2 className="pm-eyebrow pb-2.5">{caption}</h2>}
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {items.map((item) => (
-          <div key={item.label} className="flex flex-col gap-1 bg-surface px-3.5 py-3">
-            <dt className="text-label font-medium uppercase tracking-[0.1em] text-graphite">{item.label}</dt>
-            <dd className="tabular text-price leading-none text-ink">
+          <div key={item.label} className="flex flex-col gap-1.5 rounded-2xl bg-subtle/50 px-4 py-3.5">
+            <dt className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-muted">{item.label}</dt>
+            <dd className="tabular text-price font-semibold leading-none text-ink">
               {item.href ? (
                 <Link
                   href={item.href}
-                  className="rounded-xs underline decoration-hair-strong underline-offset-4 transition-colors hover:decoration-ink"
+                  className="rounded-xs underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
                 >
                   {item.value}
                 </Link>
@@ -71,7 +71,7 @@ export function StatStrip({
                 item.value
               )}
             </dd>
-            {item.note && <p className="text-[0.6875rem] leading-snug text-graphite-light">{item.note}</p>}
+            {item.note && <p className="text-[0.6875rem] leading-snug text-muted">{item.note}</p>}
           </div>
         ))}
       </dl>
@@ -79,7 +79,7 @@ export function StatStrip({
   );
 }
 
-/** Compact bordered table of label/value rows. */
+/** Compact borderless table of label/value rows. */
 export function MetricsTable({
   title,
   rows,
@@ -92,16 +92,16 @@ export function MetricsTable({
   return (
     <section className="flex min-w-0 flex-col gap-2">
       <h2 className="pm-eyebrow">{title}</h2>
-      <div className="overflow-hidden rounded-sm border border-hair bg-surface">
+      <div className="overflow-hidden rounded-2xl bg-subtle/50 p-1.5">
         <table className="w-full border-collapse text-left">
           <tbody>
             {rows.map((row) => (
-              <tr key={row.label} className="border-b border-hair last:border-b-0">
-                <th scope="row" className="w-1/2 px-3.5 py-2.5 text-body-sm font-normal text-graphite">
+              <tr key={row.label} className="transition-colors hover:bg-surface/70">
+                <th scope="row" className="w-1/2 px-3.5 py-2.5 text-body-sm font-normal text-muted">
                   {row.href ? (
                     <Link
                       href={row.href}
-                      className="rounded-xs text-ink underline decoration-hair-strong underline-offset-4 transition-colors hover:decoration-ink"
+                      className="rounded-xs text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
                     >
                       {row.label}
                     </Link>
@@ -115,7 +115,7 @@ export function MetricsTable({
           </tbody>
         </table>
       </div>
-      {note && <p className="text-[0.6875rem] leading-snug text-graphite-light">{note}</p>}
+      {note && <p className="text-[0.6875rem] leading-snug text-muted">{note}</p>}
     </section>
   );
 }
@@ -140,21 +140,21 @@ export function DemoBars({
     <section className="flex min-w-0 flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="pm-eyebrow">{title}</h2>
-        <span className="text-[0.625rem] uppercase tracking-[0.1em] text-graphite-light">{unit}</span>
+        <span className="text-[0.625rem] uppercase tracking-[0.1em] text-muted">{unit}</span>
       </div>
-      <ul className="flex flex-col divide-y divide-hair rounded-sm border border-hair bg-surface">
+      <ul className="flex flex-col gap-1.5 rounded-2xl bg-subtle/50 p-3">
         {rows.map((row) => (
-          <li key={row.label} className="flex flex-col gap-1.5 px-3.5 py-2.5">
+          <li key={row.label} className="flex flex-col gap-1.5 rounded-xl bg-surface px-3.5 py-2.5">
             <div className="flex items-baseline justify-between gap-3">
               <span className="min-w-0 text-body-sm text-ink">{row.label}</span>
               <span className="shrink-0 tabular text-body-sm font-medium text-ink">
                 {row.value.toLocaleString("en-IN")}
-                {row.secondary && <span className="ml-2 font-normal text-graphite">{row.secondary}</span>}
+                {row.secondary && <span className="ml-2 font-normal text-muted">{row.secondary}</span>}
               </span>
             </div>
-            <div className="h-2 w-full border border-hair bg-sand/40">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-subtle">
               <div
-                className="h-full bg-primary"
+                className="h-full rounded-full bg-primary"
                 style={{ width: `${Math.round((row.value / max) * 100)}%` }}
                 role="img"
                 aria-label={`${row.label}: ${row.value} ${unit} (${Math.round((row.value / max) * 100)}% of the largest in this set)`}
@@ -163,12 +163,12 @@ export function DemoBars({
           </li>
         ))}
       </ul>
-      {note && <p className="text-[0.6875rem] leading-snug text-graphite-light">{note}</p>}
+      {note && <p className="text-[0.6875rem] leading-snug text-muted">{note}</p>}
     </section>
   );
 }
 
-/** Card with a hairline border and a quiet header — the default admin panel. */
+/** Quiet borderless surface panel. */
 export function AdminPanel({
   title,
   description,
@@ -185,15 +185,15 @@ export function AdminPanel({
   padded?: boolean;
 }) {
   return (
-    <section className={classNames("flex min-w-0 flex-col rounded-2xl border border-line bg-surface", className)}>
-      <div className="flex flex-col gap-1 border-b border-line px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+    <section className={classNames("flex min-w-0 flex-col rounded-2xl bg-subtle/50 p-5 sm:p-6", className)}>
+      <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 className="font-display text-h4 font-bold leading-tight text-ink">{title}</h2>
           {description && <p className="text-caption text-muted">{description}</p>}
         </div>
         {aside && <div className="flex shrink-0 items-center gap-2 pt-1 sm:pt-0">{aside}</div>}
       </div>
-      <div className={classNames("min-w-0", padded && "p-5")}>{children}</div>
+      <div className={classNames("min-w-0", !padded && "overflow-hidden rounded-xl bg-surface")}>{children}</div>
     </section>
   );
 }

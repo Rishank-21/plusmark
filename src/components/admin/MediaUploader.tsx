@@ -323,14 +323,14 @@ export function MediaUploader({
           setDragging(false);
           if (!disabled) acceptFiles(event.dataTransfer.files);
         }}
-        className={`flex flex-col items-center justify-center gap-2 rounded-sm border border-dashed px-4 py-6 text-center transition-colors ${
-          dragging ? "border-blue bg-blue/5" : "border-hair-strong bg-sand/20"
+        className={`flex flex-col items-center justify-center gap-2 rounded-2xl px-4 py-6 text-center transition-colors ${
+          dragging ? "bg-primary-soft/60" : "bg-subtle/50"
         }`}
       >
         <UploadCloud className="size-5 text-graphite" aria-hidden />
         <p className="text-body-sm text-ink">Drag photos here, or</p>
         <label
-          className={`inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-xs border border-hair-strong px-3 text-caption font-medium text-ink transition-colors hover:border-ink hover:bg-sand/60 ${
+          className={`inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-surface px-4 text-caption font-medium text-ink transition-colors hover:bg-hair ${
             disabled ? "pointer-events-none opacity-50" : ""
           }`}
         >
@@ -355,7 +355,7 @@ export function MediaUploader({
       {jobs.length > 0 && (
         <ul className="flex flex-col gap-2" aria-live="polite">
           {jobs.map((job) => (
-            <li key={job.key} className="rounded-xs border border-hair bg-surface p-3">
+            <li key={job.key} className="rounded-2xl bg-subtle/50 p-3">
               <div className="flex items-center justify-between gap-3">
                 <p className="min-w-0 truncate text-caption text-ink">{job.name}</p>
                 <div className="flex items-center gap-1">
@@ -363,7 +363,7 @@ export function MediaUploader({
                     <button
                       type="button"
                       onClick={() => void runJob(job)}
-                      className="flex h-8 items-center gap-1 rounded-xs px-2 text-caption text-ink hover:bg-sand"
+                      className="flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 text-caption text-ink hover:bg-hair"
                       aria-label={`Retry ${job.name}`}
                     >
                       <RotateCcw className="size-3.5" aria-hidden /> Retry
@@ -374,7 +374,7 @@ export function MediaUploader({
                   <button
                     type="button"
                     onClick={() => cancel(job.key)}
-                    className="flex size-8 items-center justify-center rounded-xs text-graphite hover:bg-sand hover:text-ink"
+                    className="flex size-8 items-center justify-center rounded-full text-graphite hover:bg-surface hover:text-ink"
                     aria-label={`Cancel ${job.name}`}
                   >
                     <X className="size-4" aria-hidden />
@@ -401,16 +401,16 @@ export function MediaUploader({
       )}
 
       {items.length === 0 ? (
-        <p className="rounded-xs border border-dashed border-hair-strong px-4 py-8 text-center text-body-sm text-graphite">
+        <p className="rounded-2xl bg-subtle/40 px-4 py-8 text-center text-body-sm text-graphite">
           {maxItems === 1
-            ? `No image yet. Upload a real Plusmark photograph for this ${noun}.`
-            : "No photographs yet. A draft can be saved without one; publishing needs at least one described image."}
+            ? `No image yet. Upload a photograph for this ${noun}.`
+            : "No photographs yet."}
         </p>
       ) : (
         <ol className="flex flex-col gap-3">
           {items.map((item, index) => (
-            <li key={item.key} className="flex flex-col gap-3 rounded-sm border border-hair bg-sand/25 p-3 sm:flex-row sm:items-start">
-              <div className="relative size-20 shrink-0 overflow-hidden rounded-xs border border-hair bg-surface">
+            <li key={item.key} className="flex flex-col gap-3 rounded-2xl bg-subtle/50 p-3 sm:flex-row sm:items-start">
+              <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-surface">
                 <Image
                   src={adminMediaSrc(item.publicId, 160)}
                   alt={item.alt || `Product image ${index + 1} preview`}
@@ -430,6 +430,7 @@ export function MediaUploader({
                 {showAlt && (
                 <TextField
                   label={`Image description ${index + 1}`}
+                  inputClassName="!border-0 !bg-surface !rounded-xl focus-visible:!ring-ink/15"
                   value={item.alt}
                   onChange={(event) => {
                     const next = [...items];
@@ -440,14 +441,14 @@ export function MediaUploader({
                 />
                 )}
               </div>
-              <div className="flex shrink-0 flex-wrap gap-1">
+              <div className="flex shrink-0 flex-wrap gap-1.5">
                 {maxItems > 1 && (
                   <>
                 <button
                   type="button"
                   onClick={() => move(index, -1)}
                   disabled={index === 0}
-                  className="flex size-11 items-center justify-center rounded-xs border border-hair-strong text-graphite transition-colors hover:border-ink hover:text-ink disabled:opacity-30"
+                  className="flex size-10 items-center justify-center rounded-full bg-surface text-graphite transition-colors hover:bg-hair hover:text-ink disabled:opacity-30"
                   aria-label={`Move image ${index + 1} earlier`}
                 >
                   <ArrowUp className="size-4" aria-hidden />
@@ -456,7 +457,7 @@ export function MediaUploader({
                   type="button"
                   onClick={() => move(index, 1)}
                   disabled={index === items.length - 1}
-                  className="flex size-11 items-center justify-center rounded-xs border border-hair-strong text-graphite transition-colors hover:border-ink hover:text-ink disabled:opacity-30"
+                  className="flex size-10 items-center justify-center rounded-full bg-surface text-graphite transition-colors hover:bg-hair hover:text-ink disabled:opacity-30"
                   aria-label={`Move image ${index + 1} later`}
                 >
                   <ArrowDown className="size-4" aria-hidden />
@@ -465,7 +466,7 @@ export function MediaUploader({
                   type="button"
                   onClick={() => setPrimary(index)}
                   disabled={index === 0}
-                  className="flex size-11 items-center justify-center rounded-xs border border-hair-strong text-graphite transition-colors hover:border-ink hover:text-ink disabled:opacity-30"
+                  className="flex size-10 items-center justify-center rounded-full bg-surface text-graphite transition-colors hover:bg-hair hover:text-ink disabled:opacity-30"
                   aria-label={`Set image ${index + 1} as primary`}
                 >
                   <Star className="size-4" aria-hidden />
@@ -475,7 +476,7 @@ export function MediaUploader({
                 <button
                   type="button"
                   onClick={() => setPendingDelete(item)}
-                  className="flex size-11 items-center justify-center rounded-xs border border-hair-strong text-graphite transition-colors hover:border-danger hover:text-danger"
+                  className="flex size-10 items-center justify-center rounded-full bg-surface text-graphite transition-colors hover:text-danger"
                   aria-label={`Delete image ${index + 1}`}
                 >
                   <Trash2 className="size-4" aria-hidden />
@@ -568,14 +569,14 @@ export function VideoUploader({
   return (
     <div className="flex flex-col gap-3">
       {videoId ? (
-        <div className="flex flex-col gap-3 rounded-sm border border-hair bg-sand/25 p-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 rounded-2xl bg-subtle/50 p-3 sm:flex-row sm:items-center">
           <Image
             src={videoPoster(videoId, { width: 240 })}
             alt="Video preview"
             width={96}
             height={72}
             unoptimized
-            className="h-[72px] w-24 rounded-xs border border-hair bg-surface object-cover"
+            className="h-[72px] w-24 rounded-xl bg-surface object-cover"
           />
           <div className="min-w-0 grow">
             <p className="flex items-center gap-1.5 text-caption font-medium text-ink">
@@ -583,14 +584,14 @@ export function VideoUploader({
             </p>
             <p className="break-all text-caption text-graphite">{videoId}</p>
           </div>
-          <Button type="button" variant="secondary" onClick={() => setPendingDelete(true)}>
+          <Button type="button" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={() => setPendingDelete(true)}>
             Remove
           </Button>
         </div>
       ) : null}
 
       {job ? (
-        <div className="rounded-xs border border-hair bg-surface p-3">
+        <div className="rounded-2xl bg-subtle/50 p-3">
           <div className="flex items-center justify-between gap-3">
             <p className="min-w-0 truncate text-caption text-ink">{job.name}</p>
             <div className="flex items-center gap-1">
@@ -598,7 +599,7 @@ export function VideoUploader({
                 <button
                   type="button"
                   onClick={() => void accept(job.file)}
-                  className="flex h-8 items-center gap-1 rounded-xs px-2 text-caption text-ink hover:bg-sand"
+                  className="flex h-8 items-center gap-1 rounded-full bg-surface px-2.5 text-caption text-ink hover:bg-hair"
                 >
                   <RotateCcw className="size-3.5" aria-hidden /> Retry
                 </button>
@@ -611,7 +612,7 @@ export function VideoUploader({
                   controller.current?.abort();
                   setJob(null);
                 }}
-                className="flex size-8 items-center justify-center rounded-xs text-graphite hover:bg-sand hover:text-ink"
+                className="flex size-8 items-center justify-center rounded-full text-graphite hover:bg-surface hover:text-ink"
                 aria-label={`Cancel ${job.name}`}
               >
                 <X className="size-4" aria-hidden />
@@ -628,7 +629,7 @@ export function VideoUploader({
         </div>
       ) : (
         <label
-          className={`inline-flex h-11 w-fit cursor-pointer items-center gap-1.5 rounded-xs border border-hair-strong px-3 text-caption font-medium text-ink transition-colors hover:border-ink hover:bg-sand/60 ${
+          className={`inline-flex h-10 w-fit cursor-pointer items-center gap-1.5 rounded-full bg-subtle px-4 text-caption font-medium text-ink transition-colors hover:bg-hair ${
             disabled ? "pointer-events-none opacity-50" : ""
           }`}
         >

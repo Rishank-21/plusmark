@@ -82,9 +82,9 @@ export default function AdminCouponsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Offers and coupon codes"
+        title="Coupons"
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Coupons" }]}
-        actions={<Button size="sm" onClick={() => { setForm({ ...BLANK }); setOpen(true); }}>New coupon</Button>}
+        actions={<Button size="sm" className="rounded-full" onClick={() => { setForm({ ...BLANK }); setOpen(true); }}>New coupon</Button>}
       />
       {open && (
         <Section title={form.id ? `Edit ${form.code}` : "New coupon"} aside={<Button size="sm" variant="quiet" onClick={() => setOpen(false)}>Close</Button>}>
@@ -92,24 +92,24 @@ export default function AdminCouponsPage() {
             <Input label="Code" value={form.code} onChange={(e) => set("code")(e.target.value.toUpperCase())} required />
             <Pick label="Type" value={form.kind} onChange={set("kind")} options={[["percent", "Percent off"], ["flat", "Flat ₹ off"], ["free_shipping", "Free shipping"]]} />
             <Input label={form.kind === "percent" ? "Percent" : "Amount ₹"} type="number" step="0.01" value={form.value} onChange={(e) => set("value")(e.target.value)} disabled={form.kind === "free_shipping"} />
-            <Input label="Description (shown to customers)" value={form.description} onChange={(e) => set("description")(e.target.value)} className="sm:col-span-3" />
-            <Input label="Maximum discount ₹" type="number" value={form.max_discount_inr} onChange={(e) => set("max_discount_inr")(e.target.value)} hint="Optional cap for percent codes" />
-            <Input label="Minimum order ₹" type="number" value={form.min_order_inr} onChange={(e) => set("min_order_inr")(e.target.value)} />
-            <Pick label="Who can use it" value={form.audience} onChange={set("audience")} options={[["all", "Everyone"], ["specific", "Only specific people (by email)"], ["new_customers", "First order only"]]} />
+            <Input label="Description (optional)" value={form.description} onChange={(e) => set("description")(e.target.value)} className="sm:col-span-3" />
+            <Input label="Max discount ₹" type="number" value={form.max_discount_inr} onChange={(e) => set("max_discount_inr")(e.target.value)} />
+            <Input label="Min order ₹" type="number" value={form.min_order_inr} onChange={(e) => set("min_order_inr")(e.target.value)} />
+            <Pick label="Audience" value={form.audience} onChange={set("audience")} options={[["all", "Everyone"], ["specific", "Specific people"], ["new_customers", "First order"]]} />
             <Input label="Starts" type="datetime-local" value={form.starts_at} onChange={(e) => set("starts_at")(e.target.value)} />
-            <Input label="Ends" type="datetime-local" value={form.ends_at} onChange={(e) => set("ends_at")(e.target.value)} hint="Leave empty for no end" />
-            <Input label="Total uses allowed" type="number" value={form.usage_limit} onChange={(e) => set("usage_limit")(e.target.value)} hint="Empty = unlimited" />
-            <Input label="Uses per customer" type="number" value={form.per_user_limit} onChange={(e) => set("per_user_limit")(e.target.value)} />
-            <Input label="Only for categories" value={form.category_ids} onChange={(e) => set("category_ids")(e.target.value)} hint="Category ids, comma separated. Empty = all" className="sm:col-span-2" />
-            {form.audience === "specific" && <Area label="Customer emails" hint="One per line. Only these customers can use the code." value={form.emails} onChange={(e) => set("emails")(e.target.value)} className="sm:col-span-3" />}
+            <Input label="Ends" type="datetime-local" value={form.ends_at} onChange={(e) => set("ends_at")(e.target.value)} />
+            <Input label="Usage limit" type="number" value={form.usage_limit} onChange={(e) => set("usage_limit")(e.target.value)} />
+            <Input label="Uses per user" type="number" value={form.per_user_limit} onChange={(e) => set("per_user_limit")(e.target.value)} />
+            <Input label="Category IDs (optional)" value={form.category_ids} onChange={(e) => set("category_ids")(e.target.value)} className="sm:col-span-2" />
+            {form.audience === "specific" && <Area label="Emails (one per line)" value={form.emails} onChange={(e) => set("emails")(e.target.value)} className="sm:col-span-3" />}
             <Check label="Active" checked={form.active} onChange={set("active")} />
-            <div className="flex gap-2 sm:col-span-3"><Button type="submit" loading={busy} disabled={busy}>Save coupon</Button></div>
+            <div className="flex gap-2 sm:col-span-3"><Button type="submit" className="rounded-full" loading={busy} disabled={busy}>Save</Button></div>
           </form>
         </Section>
       )}
       {q.error && <ErrorLine message={q.error} onRetry={q.reload} />}
       {q.loading && !q.data ? <Loading what="Loading coupons" /> : (
-        <div className="mt-4 rounded-md border border-line bg-surface p-2">
+        <div className="mt-4 rounded-2xl bg-subtle/50 p-2">
           <SimpleTable
             head={["Code", "Offer", "Who", "Valid", "Used", "Status", ""]}
             empty="No coupons yet."
@@ -120,7 +120,7 @@ export default function AdminCouponsPage() {
               <span key="v" className="text-caption">{when(c.starts_at)}{c.ends_at ? ` → ${when(c.ends_at)}` : ""}{Number(c.min_order_inr) ? ` · min ₹${Number(c.min_order_inr)}` : ""}</span>,
               `${c.used_count}${c.usage_limit ? ` / ${c.usage_limit}` : ""}`,
               <Pill key="s" tone={c.active && (!c.ends_at || new Date(c.ends_at) > new Date()) ? "green" : "grey"}>{!c.active ? "Off" : c.ends_at && new Date(c.ends_at) < new Date() ? "Ended" : "Live"}</Pill>,
-              <div key="b" className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => edit(c)}>Edit</Button><Button size="sm" variant="quiet" onClick={() => void toggle(c)}>{c.active ? "Turn off" : "Turn on"}</Button></div>
+              <div key="b" className="flex gap-2"><Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => edit(c)}>Edit</Button><Button size="sm" variant="quiet" onClick={() => void toggle(c)}>{c.active ? "Turn off" : "Turn on"}</Button></div>
             ])}
           />
         </div>

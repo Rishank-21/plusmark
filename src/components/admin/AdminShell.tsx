@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ExternalLink, LogOut, Menu, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { ExternalLink, LogOut, Menu, ShieldAlert, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useSession } from "@/state/session";
 import { classNames } from "@/lib/format";
 import { useFocusTrap } from "@/lib/useFocusTrap";
+import { AdminAiCopilot } from "@/components/admin/AdminAiCopilot";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/States";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
@@ -19,7 +20,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const drawerPanel = useRef<HTMLDivElement>(null);
+  const copilotPanel = useRef<HTMLDivElement>(null);
 
   const onLoginPage = pathname === "/admin/login";
 
@@ -36,8 +39,21 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const closeCopilot = useCallback(() => setCopilotOpen(false), []);
 
   useFocusTrap(drawerOpen, drawerPanel, closeDrawer);
+  useFocusTrap(copilotOpen, copilotPanel, closeCopilot);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && adminSignedIn) {
+        e.preventDefault();
+        setCopilotOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [adminSignedIn]);
 
   const shellStyle = { [HEAD_VAR]: "5.75rem" } as React.CSSProperties;
 
@@ -45,7 +61,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return (
       <div style={shellStyle} className="min-h-dvh bg-page">
         <AdminBand />
-        <div className="border-b border-line bg-surface px-4 py-4">
+        <div className="bg-surface px-4 py-4">
           <Skeleton className="h-5 w-40" />
         </div>
         <div className="mx-auto flex max-w-page flex-col gap-4 px-4 py-8 sm:px-6" role="status" aria-live="polite">
@@ -79,12 +95,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return (
       <div style={shellStyle} className="flex min-h-dvh flex-col bg-page">
         <AdminBand />
-        <div className="flex h-14 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6">
+        <div className="flex h-14 items-center gap-3 bg-page px-4 sm:px-6">
           <Link href="/admin" className="flex items-baseline gap-2.5">
             <span className="font-display text-h4 font-extrabold tracking-tight text-ink">Plusmark</span>
             <span className="rounded-full bg-subtle px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-muted">Admin</span>
           </Link>
-          <StorefrontLink href="/" target="_self" className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:border-ink/40 hover:bg-subtle">
+          <StorefrontLink href="/" target="_self" className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-subtle px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-hair">
             Storefront
             <ExternalLink className="size-3.5" aria-hidden />
           </StorefrontLink>
@@ -103,14 +119,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <div style={shellStyle} className="min-h-dvh bg-page">
       <header className="sticky top-0 z-50">
         <AdminBand />
-        <div className="flex h-14 items-center gap-3 border-b border-line bg-surface/95 px-3 backdrop-blur sm:px-5">
+        <div className="flex h-14 items-center gap-3 bg-page/90 px-3 backdrop-blur sm:px-6">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open admin navigation"
             aria-expanded={drawerOpen}
             aria-controls="pm-admin-drawer"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line-strong text-ink transition-colors hover:bg-subtle lg:hidden"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-subtle text-ink transition-colors hover:bg-hair lg:hidden"
           >
             <Menu className="size-5" aria-hidden />
           </button>
@@ -125,24 +141,33 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <span className="hidden shrink-0 text-caption text-muted md:inline">/</span>
           <span className="hidden shrink-0 text-caption font-medium text-ink-soft md:inline">{areaLabel}</span>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
+            {pathname !== "/admin/agent" && (
+              <button
+                type="button"
+                onClick={() => setCopilotOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-caption font-medium text-surface transition-opacity hover:opacity-90"
+              >
+                <Sparkles className="size-3.5" aria-hidden />
+                <span>Ask AI</span>
+              </button>
+            )}
             <StorefrontLink
               href="/"
               target="_blank"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-caption font-medium text-ink transition-colors hover:border-ink/45 hover:bg-subtle"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-subtle px-3.5 text-caption font-medium text-ink transition-colors hover:bg-hair"
             >
               <span className="hidden sm:inline">View storefront</span>
               <span className="sm:hidden">Shop</span>
               <ExternalLink className="size-3.5 text-muted" aria-hidden />
             </StorefrontLink>
-            <div className="hidden flex-col items-end leading-tight sm:flex">
-              <span className="text-caption font-medium text-ink">{account?.fullName || "Administrator"}</span>
-              <span className="text-[0.6875rem] text-muted">{account?.email}</span>
-            </div>
+            <span className="hidden text-caption font-medium text-muted sm:inline">
+              {account?.fullName || "Administrator"}
+            </span>
             <Button
               variant="secondary"
               size="sm"
-              className="rounded-full"
+              className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
               onClick={() => {
                 void adminSignOut();
                 router.replace("/admin/login");
@@ -156,7 +181,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <aside
-        className="fixed bottom-0 left-0 top-0 hidden w-[16rem] border-r border-line bg-surface pt-[var(--pm-admin-head)] lg:block"
+        className="fixed bottom-0 left-0 top-0 hidden w-[15rem] bg-page pt-[var(--pm-admin-head)] lg:block"
         aria-label="Admin sections"
       >
         <div className="h-full overflow-y-auto pb-10">
@@ -164,8 +189,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="lg:pl-[16rem]">
-        <main id="main" className="mx-auto w-full max-w-[90rem] px-3 py-5 sm:px-6 sm:py-8">
+      <div className="lg:pl-[15rem]">
+        <main id="main" className="mx-auto w-full max-w-[90rem] px-3 py-5 sm:px-6 sm:py-7">
           {children}
         </main>
       </div>
@@ -179,20 +204,36 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             aria-modal="true"
             aria-label="Admin navigation"
             tabIndex={-1}
-            className="absolute inset-y-0 left-0 flex w-[17rem] max-w-[85vw] flex-col overflow-y-auto bg-surface shadow-drawer pm-slide-in-left"
+            className="absolute inset-y-0 left-0 flex w-[17rem] max-w-[85vw] flex-col overflow-y-auto bg-page shadow-drawer pm-slide-in-left"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-hair px-4 py-3">
-              <span className="font-display text-h4">Admin sections</span>
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="font-display text-h4">Admin</span>
               <button
                 type="button"
                 onClick={closeDrawer}
                 aria-label="Close admin navigation"
-                className="flex size-11 items-center justify-center rounded-xs text-graphite transition-colors hover:bg-sand hover:text-ink"
+                className="flex size-10 items-center justify-center rounded-full bg-subtle text-ink transition-colors hover:bg-hair"
               >
                 <X className="size-5" aria-hidden />
               </button>
             </div>
             <SidebarNav />
+          </div>
+        </div>
+      )}
+
+      {copilotOpen && (
+        <div className="fixed inset-0 z-[75]">
+          <div className="absolute inset-0 bg-scrim/45" onClick={closeCopilot} aria-hidden />
+          <div
+            ref={copilotPanel}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Admin AI Copilot"
+            tabIndex={-1}
+            className="absolute inset-y-0 right-0 flex w-full max-w-[34rem] flex-col overflow-hidden bg-page shadow-drawer"
+          >
+            <AdminAiCopilot variant="drawer" onClose={closeCopilot} />
           </div>
         </div>
       )}
@@ -221,10 +262,10 @@ function SidebarNav() {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={classNames(
-                      "flex h-10 items-center gap-2.5 rounded-xl px-3 text-body-sm transition-colors",
+                      "flex h-10 items-center gap-2.5 rounded-full px-3.5 text-body-sm transition-colors",
                       active
-                        ? "bg-primary-soft font-semibold text-primary-strong"
-                        : "text-ink-soft hover:bg-subtle hover:text-ink"
+                        ? "bg-subtle font-semibold text-ink"
+                        : "text-ink-soft hover:bg-subtle/60 hover:text-ink"
                     )}
                   >
                     <Icon className="size-4 shrink-0" aria-hidden />
@@ -236,10 +277,6 @@ function SidebarNav() {
           </ul>
         </div>
       ))}
-      <p className="flex items-start gap-2 border-t border-line px-3 pt-3 text-[0.6875rem] leading-relaxed text-muted">
-        <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        Live sync with Plusmark Supabase under your admin role.
-      </p>
     </nav>
   );
 }
@@ -247,14 +284,11 @@ function SidebarNav() {
 /** Thin band above every admin screen. */
 export function AdminBand() {
   return (
-    <div className="flex h-[1.75rem] items-center gap-2 bg-shell px-3 text-shell-on sm:h-9 sm:px-4">
+    <div className="flex h-[1.75rem] items-center gap-2 bg-shell px-3 text-shell-on sm:h-9 sm:px-5">
       <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
       <p className="truncate text-[0.625rem] font-medium uppercase tracking-[0.12em] sm:text-[0.6875rem]">
-        Plusmark operations desk
+        Plusmark Admin
       </p>
-      <span className="ml-auto hidden shrink-0 text-[0.625rem] uppercase tracking-[0.1em] text-sand sm:inline">
-        Live catalogue · live orders
-      </span>
     </div>
   );
 }

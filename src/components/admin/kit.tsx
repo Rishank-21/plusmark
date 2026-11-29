@@ -2,9 +2,9 @@
 
 import { classNames } from "@/lib/format";
 
-/** Small form and layout pieces shared by the admin screens. */
+/** Small form and layout pieces shared by the admin screens (borderless Studio language). */
 export const inputCls =
-  "h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-body-sm text-ink transition-colors placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:bg-subtle disabled:text-muted";
+  "h-10 w-full rounded-xl border-0 bg-surface px-3.5 text-body-sm text-ink transition-shadow placeholder:text-muted/65 focus:outline-none focus:ring-2 focus:ring-ink/15 disabled:bg-subtle disabled:text-muted";
 
 export function Labelled({ label, hint, children, className }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -85,16 +85,16 @@ export function Check({ label, checked, onChange, hint }: { label: string; check
 }
 
 const TONES: Record<string, string> = {
-  green: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  amber: "bg-amber-50 text-amber-900 border-amber-200",
-  red: "bg-red-50 text-red-800 border-red-200",
-  blue: "bg-sky-50 text-sky-800 border-sky-200",
-  grey: "bg-subtle text-ink-soft border-line"
+  green: "bg-emerald-50 text-emerald-800",
+  amber: "bg-amber-50 text-amber-900",
+  red: "bg-red-50 text-red-800",
+  blue: "bg-sky-50 text-sky-800",
+  grey: "bg-surface text-ink-soft"
 };
 
 export function Pill({ tone = "grey", children }: { tone?: keyof typeof TONES | string; children: React.ReactNode }) {
   return (
-    <span className={classNames("inline-flex items-center rounded-full border px-2 py-0.5 text-caption font-medium", TONES[tone] ?? TONES.grey)}>
+    <span className={classNames("inline-flex items-center rounded-full px-2.5 py-0.5 text-caption font-medium", TONES[tone] ?? TONES.grey)}>
       {children}
     </span>
   );
@@ -110,12 +110,12 @@ export function statusTone(status: string): string {
 
 export function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="min-w-0 rounded-2xl border border-line bg-surface">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3.5">
+    <section className="min-w-0 rounded-2xl bg-subtle/50 p-5 sm:p-6">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-h4 font-bold text-ink">{title}</h2>
         {aside && <div className="min-w-0 max-w-full">{aside}</div>}
       </header>
-      <div className="min-w-0 p-5">{children}</div>
+      <div className="min-w-0">{children}</div>
     </section>
   );
 }
@@ -131,12 +131,12 @@ export function SimpleTable({
 }) {
   if (!rows.length) return <p className="py-6 text-center text-body-sm text-muted">{empty}</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto rounded-xl bg-surface p-1.5">
       <table className="w-full min-w-[40rem] border-collapse text-left text-body-sm">
         <thead>
-          <tr className="border-b border-line text-caption uppercase tracking-[0.06em] text-muted">
+          <tr className="text-[0.6875rem] uppercase tracking-[0.08em] text-muted">
             {head.map((h) => (
-              <th key={h} className="px-2 py-2 font-medium">
+              <th key={h} className="px-3 py-2.5 font-medium">
                 {h}
               </th>
             ))}
@@ -144,9 +144,9 @@ export function SimpleTable({
         </thead>
         <tbody>
           {rows.map((cells, i) => (
-            <tr key={i} className="border-b border-line/60 align-top last:border-0">
+            <tr key={i} className="rounded-lg align-top transition-colors hover:bg-subtle/45">
               {cells.map((cell, j) => (
-                <td key={j} className="px-2 py-2">
+                <td key={j} className="px-3 py-2.5">
                   {cell}
                 </td>
               ))}
@@ -168,7 +168,7 @@ export function Loading({ what = "Loading" }: { what?: string }) {
 
 export function ErrorLine({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body-sm text-red-800">
+    <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-body-sm text-red-800">
       <span>{message}</span>
       {onRetry && (
         <button type="button" onClick={onRetry} className="font-medium underline underline-offset-4">

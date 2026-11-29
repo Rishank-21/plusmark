@@ -136,9 +136,9 @@ export function Gallery({ product }: { product: Product }) {
               aria-current={isSelected}
               aria-label={`Show image ${index + 1} of ${media.length} for ${product.name}`}
               className={classNames(
-                "relative aspect-square w-16 shrink-0 overflow-hidden rounded-md bg-surface transition-all lg:w-[4.25rem]",
+                "relative aspect-square w-16 shrink-0 overflow-hidden rounded-xl bg-white transition-all lg:w-[4.25rem]",
                 isSelected
-                  ? "opacity-100 after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:ring-1 after:ring-inset after:ring-ink/75"
+                  ? "opacity-100 after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:ring-1 after:ring-inset after:ring-ink/75"
                   : "opacity-70 hover:opacity-100"
               )}
             >
@@ -164,9 +164,9 @@ export function Gallery({ product }: { product: Product }) {
             onClick={() => setPlaying(true)}
             aria-label={`Play the video for ${product.name}`}
             className={classNames(
-              "relative aspect-square w-16 shrink-0 overflow-hidden rounded-md bg-surface transition-all lg:w-[4.25rem]",
+              "relative aspect-square w-16 shrink-0 overflow-hidden rounded-xl bg-white transition-all lg:w-[4.25rem]",
               playing
-                ? "opacity-100 after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:ring-1 after:ring-inset after:ring-ink/75"
+                ? "opacity-100 after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:ring-1 after:ring-inset after:ring-ink/75"
                 : "opacity-80 hover:opacity-100"
             )}
           >
@@ -191,7 +191,7 @@ export function Gallery({ product }: { product: Product }) {
       </div>
 
       <div className="order-1 min-w-0 flex-1 lg:order-2">
-        <div className="relative overflow-hidden rounded-xl bg-surface max-md:-mx-md max-md:rounded-none">
+        <div className="relative overflow-hidden rounded-2xl bg-white p-1.5 sm:p-2">
           {playing && product.videoId ? (
             <video
               src={videoUrl(product.videoId)}
@@ -199,7 +199,7 @@ export function Gallery({ product }: { product: Product }) {
               controls
               playsInline
               preload="metadata"
-              className="aspect-[4/3] w-full bg-subtle object-contain"
+              className="aspect-[4/3] w-full rounded-xl bg-subtle object-contain"
               aria-label={`Plusmark product video for ${product.name}`}
             />
           ) : failedIds[current.publicId] ? (
@@ -224,7 +224,7 @@ export function Gallery({ product }: { product: Product }) {
               onError={() => markFailed(current.publicId)}
               onClick={() => setLightboxIndex(safeActive)}
               className={classNames(
-                "aspect-[4/3] w-full cursor-zoom-in bg-surface object-contain transition-transform duration-300",
+                "aspect-[4/3] w-full cursor-zoom-in bg-white object-contain transition-transform duration-300",
                 zoomed && "scale-[2] xl:scale-100"
               )}
               style={zoomed ? { transformOrigin: origin } : undefined}

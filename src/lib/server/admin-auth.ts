@@ -9,7 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
  */
 export async function verifyCallerAdmin(
   request: Request
-): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
+): Promise<{ ok: true; userId: string; email: string | null } | { ok: false; response: NextResponse }> {
   const header = request.headers.get("authorization") ?? "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
   if (!token) {
@@ -39,5 +39,5 @@ export async function verifyCallerAdmin(
   if (aal?.currentLevel !== "aal2") {
     return { ok: false, response: NextResponse.json({ error: "Two-factor verification required." }, { status: 403 }) };
   }
-  return { ok: true };
+  return { ok: true, userId: userRes.user.id, email: userRes.user.email ?? null };
 }

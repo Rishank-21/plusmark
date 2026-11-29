@@ -6,9 +6,11 @@ import { CATALOG_COPY, type CatalogCopy } from "@/lib/catalog-copy";
 import { buildSize, demoPackPriceInr, demoUnitPriceInr } from "@/lib/demo-pricing";
 import { imageUrl } from "@/lib/media";
 import { isDeadSeedMediaId, localCategoryImage, localProductImages } from "@/lib/local-assets";
+import { setLiveCompareCuration, type CompareCurationMap } from "@/lib/compare-meta";
 import type {
   BoardType,
   Category,
+  CollectionGroupKind,
   FaqItem,
   MediaAsset,
   Product,
@@ -80,8 +82,22 @@ export const brand = {
 
 export const seriesList: Series[] = SERIES_ORDER.map((id) => {
   const s = (raw.series as Record<string, RawSeries>)[id];
-  return { id, name: s.name, rank: s.rank, surface: s.surface, frame: s.frame, corners: s.corners, sizes: s.sizes };
+  return {
+    id,
+    name: s.name,
+    kind: "series",
+    blurb: null,
+    image: null,
+    active: true,
+    rank: s.rank,
+    surface: s.surface,
+    frame: s.frame,
+    corners: s.corners,
+    sizes: s.sizes
+  };
 });
+const BASE_SERIES: Series[] = seriesList.map((s) => ({ ...s }));
+const baseSeriesById = new Map(BASE_SERIES.map((s) => [s.id, s]));
 
 export const categories: Category[] = (raw.categories as RawCategory[]).map((c) => ({
   id: c.id,
@@ -418,6 +434,10 @@ export interface LiveRow {
   enquiry_only: boolean;
   needs_data: boolean;
   featured: boolean;
+  amazon_url?: string | null;
+  amazon_price_inr?: number | string | null;
+  flipkart_url?: string | null;
+  flipkart_price_inr?: number | string | null;
   created_at: string;
   product_media: { public_id: string; alt: string | null; width: number | null; height: number | null; source: string; sort_order: number }[];
   product_variants: {
@@ -450,11 +470,28 @@ export interface LiveCategoryRow {
   active: boolean;
 }
 
+export interface LiveSeriesRow {
+  id: string;
+  name: string;
+  rank: number;
+  surface?: string | null;
+  frame?: string | null;
+  corners?: string | null;
+  sizes?: string[] | null;
+  kind?: CollectionGroupKind | null;
+  blurb?: string | null;
+  image?: string | null;
+  active?: boolean | null;
+}
+
 export interface LiveProductOverride {
   variants: Record<string, Pick<Variant, "priceInr" | "compareAtInr" | "available" | "stock" | "trackInventory" | "leadTimeDays">>;
   added: Variant[];
   featured: boolean;
   name: string;
+  categoryId?: string;
+  seriesId?: string | null;
+  subcategoryIds?: string[];
   surface: string | null;
   frame: string | null;
   corners: string | null;
@@ -473,6 +510,10 @@ export interface LiveProductOverride {
   needsData: boolean;
   media?: MediaAsset[];
   aPlusMedia?: MediaAsset[];
+  amazonUrl?: string | null;
+  amazonPriceInr?: number | null;
+  flipkartUrl?: string | null;
+  flipkartPriceInr?: number | null;
 }
 
 export interface LiveCatalog {
@@ -483,6 +524,10 @@ export interface LiveCatalog {
   extra: Product[];
   /** Live active categories and subcategories from Supabase. */
   categories?: LiveCategoryRow[];
+  /** Live active collections & series from Supabase. */
+  series?: LiveSeriesRow[];
+  /** Live comparison attributes curated by Admin or AI Copilot. */
+  compareCuration?: CompareCurationMap;
 }
 
 const BASE_SLUGS = new Set(allProducts.map((p) => p.slug));
@@ -562,6 +607,10 @@ function productFromRow(row: LiveRow): Product {
     needsData: row.needs_data,
     published: true,
     featured: row.featured,
+    amazonUrl: row.amazon_url ?? null,
+    amazonPriceInr: asNumber(row.amazon_price_inr ?? null),
+    flipkartUrl: row.flipkart_url ?? null,
+    flipkartPriceInr: asNumber(row.flipkart_price_inr ?? null),
     createdAt: row.created_at
   };
 }
@@ -607,16 +656,63 @@ function applyLiveCategories(rows: LiveCategoryRow[] | undefined): void {
   }
 }
 
+function applyLiveSeries(rows: LiveSeriesRow[] | undefined): void {
+  if (!rows || rows.length === 0) return;
+  const activeRows = rows
+    .filter((row) => row.active !== false)
+    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.name.localeCompare(b.name));
+  const nextSeries: Series[] = activeRows.map((row) => {
+    const base = baseSeriesById.get(row.id);
+    return {
+      id: row.id,
+      name: row.name,
+      kind: row.kind === "collection" || row.kind === "series" ? row.kind : base?.kind ?? "series",
+      blurb: row.blurb ?? base?.blurb ?? null,
+      image: row.image ?? base?.image ?? null,
+      active: row.active !== false,
+      rank: Number(row.rank ?? base?.rank ?? 0),
+      surface: row.surface ?? base?.surface ?? "",
+      frame: row.frame ?? base?.frame ?? "",
+      corners: row.corners ?? base?.corners ?? "",
+      sizes: Array.isArray(row.sizes) ? row.sizes : base?.sizes ?? []
+    };
+  });
+  if (nextSeries.length === 0) return;
+  seriesList.splice(0, seriesList.length, ...nextSeries);
+  seriesById.clear();
+  for (const s of seriesList) {
+    seriesById.set(s.id, s);
+  }
+}
+
 /** Turns the rows into a small snapshot: only what differs from the built-in catalogue. */
-export function buildLiveCatalog(rows: LiveRow[], liveCategories?: LiveCategoryRow[]): LiveCatalog {
+export function buildLiveCatalog(
+  rows: LiveRow[],
+  liveCategories?: LiveCategoryRow[],
+  liveSeries?: LiveSeriesRow[],
+  liveMarketplace?: Record<
+    string,
+    { amazonUrl?: string | null; amazonPriceInr?: number | null; flipkartUrl?: string | null; flipkartPriceInr?: number | null }
+  >,
+  liveCompareCuration?: CompareCurationMap
+): LiveCatalog {
   const overrides: LiveCatalog["overrides"] = {};
   const extra: Product[] = [];
+  if (liveSeries && liveSeries.length > 0) {
+    applyLiveSeries(liveSeries);
+  }
   if (liveCategories && liveCategories.length > 0) {
     applyLiveCategories(liveCategories);
   }
   for (const row of rows) {
+    const mp = liveMarketplace?.[row.slug];
     if (!BASE_SLUGS.has(row.slug)) {
-      extra.push(productFromRow(row));
+      const p = productFromRow(row);
+      p.amazonUrl = row.amazon_url ?? mp?.amazonUrl ?? null;
+      p.amazonPriceInr = asNumber(row.amazon_price_inr ?? null) ?? mp?.amazonPriceInr ?? null;
+      p.flipkartUrl = row.flipkart_url ?? mp?.flipkartUrl ?? null;
+      p.flipkartPriceInr = asNumber(row.flipkart_price_inr ?? null) ?? mp?.flipkartPriceInr ?? null;
+      extra.push(p);
       continue;
     }
     const known = BASE_VARIANT_IDS.get(row.slug) ?? new Set<string>();
@@ -628,6 +724,9 @@ export function buildLiveCatalog(rows: LiveRow[], liveCategories?: LiveCategoryR
       added: [],
       featured: row.featured,
       name: row.name,
+      categoryId: row.category_id,
+      seriesId: row.series_id,
+      subcategoryIds: row.subcategory_ids ?? [],
       surface: row.surface,
       frame: row.frame,
       corners: row.corners,
@@ -644,6 +743,10 @@ export function buildLiveCatalog(rows: LiveRow[], liveCategories?: LiveCategoryR
       bulkSuggestionQuantity: row.bulk_suggestion_quantity,
       enquiryOnly: row.enquiry_only,
       needsData: row.needs_data,
+      amazonUrl: row.amazon_url ?? mp?.amazonUrl ?? null,
+      amazonPriceInr: asNumber(row.amazon_price_inr ?? null) ?? mp?.amazonPriceInr ?? null,
+      flipkartUrl: row.flipkart_url ?? mp?.flipkartUrl ?? null,
+      flipkartPriceInr: asNumber(row.flipkart_price_inr ?? null) ?? mp?.flipkartPriceInr ?? null,
       ...(hasCustomMedia ? { media } : {}),
       aPlusMedia
     };
@@ -668,7 +771,9 @@ export function buildLiveCatalog(rows: LiveRow[], liveCategories?: LiveCategoryR
     publishedSlugs: rows.map((r) => r.slug),
     overrides,
     extra,
-    ...(liveCategories && liveCategories.length > 0 ? { categories: liveCategories } : {})
+    ...(liveCategories && liveCategories.length > 0 ? { categories: liveCategories } : {}),
+    ...(liveSeries && liveSeries.length > 0 ? { series: liveSeries } : {}),
+    ...(liveCompareCuration && Object.keys(liveCompareCuration).length > 0 ? { compareCuration: liveCompareCuration } : {})
   };
 }
 
@@ -685,6 +790,9 @@ export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null
       added: entry.added,
       featured: entry.featured,
       name: entry.name,
+      categoryId: entry.categoryId,
+      seriesId: entry.seriesId,
+      subcategoryIds: entry.subcategoryIds,
       surface: entry.surface,
       frame: entry.frame,
       corners: entry.corners,
@@ -697,6 +805,10 @@ export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null
       bulkSuggestionQuantity: entry.bulkSuggestionQuantity,
       enquiryOnly: entry.enquiryOnly,
       needsData: entry.needsData,
+      amazonUrl: entry.amazonUrl ?? null,
+      amazonPriceInr: entry.amazonPriceInr ?? null,
+      flipkartUrl: entry.flipkartUrl ?? null,
+      flipkartPriceInr: entry.flipkartPriceInr ?? null,
       ...(entry.media && entry.media.length > 0 ? { media: entry.media.slice(0, 1) } : {})
     };
   }
@@ -713,13 +825,19 @@ export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null
     publishedSlugs: live.publishedSlugs,
     overrides,
     extra,
-    ...(live.categories ? { categories: live.categories } : {})
+    ...(live.categories ? { categories: live.categories } : {}),
+    ...(live.series ? { series: live.series } : {}),
+    ...(live.compareCuration ? { compareCuration: live.compareCuration } : {})
   };
 }
 
 /** Applies a snapshot to the in-memory catalogue. Safe to call repeatedly; the newest snapshot wins. */
 export function applyLiveCatalog(live: LiveCatalog | null): void {
   if (!live) return;
+  if (live.compareCuration) {
+    setLiveCompareCuration(live.compareCuration);
+  }
+  applyLiveSeries(live.series);
   applyLiveCategories(live.categories);
   if (live.publishedSlugs.length === 0) return;
   const published = new Set(live.publishedSlugs);
@@ -743,6 +861,9 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
     if (!entry) continue;
     product.featured = entry.featured;
     product.name = entry.name;
+    if (entry.categoryId !== undefined) product.categoryId = entry.categoryId;
+    if (entry.seriesId !== undefined) product.seriesId = entry.seriesId;
+    if (entry.subcategoryIds !== undefined) product.subcategoryIds = entry.subcategoryIds;
     product.surface = entry.surface;
     product.frame = entry.frame;
     product.corners = entry.corners;
@@ -759,6 +880,10 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
     product.bulkSuggestionQuantity = entry.bulkSuggestionQuantity;
     product.enquiryOnly = entry.enquiryOnly;
     product.needsData = entry.needsData;
+    if (entry.amazonUrl !== undefined) product.amazonUrl = entry.amazonUrl;
+    if (entry.amazonPriceInr !== undefined) product.amazonPriceInr = entry.amazonPriceInr;
+    if (entry.flipkartUrl !== undefined) product.flipkartUrl = entry.flipkartUrl;
+    if (entry.flipkartPriceInr !== undefined) product.flipkartPriceInr = entry.flipkartPriceInr;
     if (entry.media) product.media = entry.media;
     if (entry.aPlusMedia !== undefined) product.aPlusMedia = entry.aPlusMedia;
     for (const variant of product.variants) {

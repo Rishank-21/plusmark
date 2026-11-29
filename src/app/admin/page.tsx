@@ -27,7 +27,7 @@ export default function AdminDashboardPage() {
   const d = dash.data;
   return (
     <>
-      <AdminPageHeader title="Dashboard" crumbs={[{ label: "Admin" }, { label: "Dashboard" }]} lede="What needs doing right now." />
+      <AdminPageHeader title="Dashboard" crumbs={[{ label: "Admin" }, { label: "Dashboard" }]} />
       {dash.error && <ErrorLine message={dash.error} onRetry={dash.reload} />}
       {dash.loading && !d && <Loading />}
       {d && (

@@ -1,4 +1,4 @@
-import type { BoardType, SurfaceKind } from "@/types";
+import type { BoardType, CollectionGroupKind, SurfaceKind } from "@/types";
 
 export interface OptionValue {
   value: string;
@@ -71,6 +71,11 @@ export interface ProductFormState {
   needs_data: boolean;
   published: boolean;
   featured: boolean;
+  amazon_url: string;
+  amazon_price_inr: string;
+  flipkart_url: string;
+  flipkart_price_inr: string;
+  marketplace_updated_at: string;
 }
 
 export interface CategoryRecord {
@@ -83,6 +88,7 @@ export interface CategoryRecord {
 export interface SeriesRecord {
   id: string;
   name: string;
+  kind?: CollectionGroupKind | null;
   surface?: string | null;
   frame?: string | null;
   corners?: string | null;

@@ -12,6 +12,7 @@ import { Notice } from "@/components/ui/States";
 import { B2B_SITE_URL } from "@/lib/config";
 import { normaliseMobile, passwordStrength, safeNextPath, validateAccountPassword, validateEmail, validateName, validatePhone } from "@/lib/validation";
 import { GOOGLE_AUTH_ENABLED } from "@/lib/supabase/config";
+import { readGuestAddress } from "@/lib/supabase/account";
 import { resendVerification, signInWithEmail, signInWithGoogle, signUpWithEmail } from "@/lib/supabase/auth";
 import { useSession } from "@/state/session";
 import { useToast } from "@/state/toast";
@@ -20,13 +21,13 @@ type Mode = "sign-in" | "register";
 
 const RESEND_SECONDS = 45;
 
-export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
+export function AuthPanel({ mode, next, initialEmail = "" }: { mode: Mode; next: string; initialEmail?: string }) {
   const session = useSession();
   const toast = useToast();
   const router = useRouter();
   const nextPath = safeNextPath(next);
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -38,6 +39,7 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | "submit" | "google" | "resend">(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const feedbackHandled = useRef(false);
@@ -54,13 +56,24 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
     if (feedbackHandled.current) return;
     feedbackHandled.current = true;
     const params = new URLSearchParams(window.location.search);
+    const paramEmail = params.get("email")?.trim() ?? "";
+    const guest = readGuestAddress();
+    if (paramEmail) {
+      setEmail((cur) => cur || paramEmail);
+    } else if (guest?.email) {
+      setEmail((cur) => cur || guest.email);
+    }
+    if (mode === "register" && guest) {
+      if (guest.fullName) setFullName((cur) => cur || guest.fullName);
+      if (guest.phone) setPhone((cur) => cur || normaliseMobile(guest.phone));
+    }
     const error = params.get("error");
     if (error === "link") {
       setFormError("That link is invalid or has expired. Request a fresh one below.");
     } else if (error === "backend") {
       setFormError("Accounts are not connected in this build. Nothing was sent anywhere.");
     }
-  }, []);
+  }, [mode]);
 
   const fieldErrors = (): Record<string, string | null> => {
     if (mode === "register") {
@@ -113,10 +126,18 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
           const field = result.field;
           setFormError(field === "form" || !field ? result.message : null);
           if (field && field !== "form") setErrors((current) => ({ ...current, [field]: result.message }));
+          setCaptchaReset((value) => value + 1);
+          return;
+        }
+        if (!result.data.needsVerification) {
+          toast.push("Account ready. Signed in.", "success");
+          router.replace(nextPath);
+          router.refresh();
           return;
         }
         setPendingEmail(email.trim().toLowerCase());
         setCooldown(RESEND_SECONDS);
+        setCaptchaReset((value) => value + 1);
         toast.push("Account created. Verify your email to finish.", "success");
         return;
       }
@@ -126,6 +147,7 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
         if (result.message.includes("not verified")) {
           setPendingEmail(email.trim().toLowerCase());
           setCooldown(0);
+          setCaptchaReset((value) => value + 1);
           return;
         }
         setFormError(result.field === "form" || !result.field ? result.message : null);
@@ -133,6 +155,7 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
           const field = result.field;
           setErrors((current) => ({ ...current, [field]: result.message }));
         }
+        setCaptchaReset((value) => value + 1);
         return;
       }
       toast.push("Signed in.", "success");
@@ -147,12 +170,14 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
     if (busy || cooldown > 0) return;
     setBusy("resend");
     try {
-      const result = await resendVerification(pendingEmail ?? email);
+      const result = await resendVerification(pendingEmail ?? email, captchaToken ?? undefined);
       if (!result.ok) {
         setFormError(result.message);
+        setCaptchaReset((value) => value + 1);
         return;
       }
       setCooldown(RESEND_SECONDS);
+      setCaptchaReset((value) => value + 1);
       toast.push("Verification email sent. Check your inbox and spam folder.", "success");
     } finally {
       setBusy(null);
@@ -173,8 +198,8 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
   if (pendingEmail) {
     return (
       <AuthShell mode={mode} nextPath={nextPath}>
-        <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-lg">
-          <span className="flex size-11 items-center justify-center rounded-full bg-primary-soft text-primary">
+        <div className="flex flex-col gap-4 pt-1">
+          <span className="flex size-11 items-center justify-center rounded-full bg-subtle text-ink">
             <MailCheck className="size-5" aria-hidden />
           </span>
           <h2 className="font-display text-h2 font-extrabold text-ink">Check your email to verify</h2>
@@ -182,6 +207,7 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
             We sent a confirmation link to <span className="font-medium text-ink">{pendingEmail}</span>. Open it on this
             device to finish setting up your account. The link expires after a short while.
           </p>
+          <CaptchaField onToken={setCaptchaToken} resetKey={captchaReset} />
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="secondary" onClick={resend} disabled={busy === "resend" || cooldown > 0}>
               {busy === "resend" ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend email"}
@@ -198,7 +224,7 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
 
   return (
     <AuthShell mode={mode} nextPath={nextPath}>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-md rounded-xl border border-line bg-surface p-lg">
+      <form onSubmit={submit} noValidate className="flex flex-col gap-md">
         {session.user && mode === "sign-in" && (
           <Notice tone="info" title="You are already signed in">
             <Link href="/account" className="underline decoration-line-strong underline-offset-4">
@@ -339,7 +365,7 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
         )}
 
         {mode === "register" && (
-          <div className="flex flex-col gap-3 border-t border-line pt-md">
+          <div className="flex flex-col gap-3 pt-1">
             <CheckboxField
               id="auth-terms"
               label="I agree to the account and store terms."
@@ -357,9 +383,9 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
           </div>
         )}
 
-        <CaptchaField onToken={setCaptchaToken} />
+        <CaptchaField onToken={setCaptchaToken} resetKey={captchaReset} />
 
-        <Button type="submit" fullWidth disabled={busy !== null}>
+        <Button type="submit" fullWidth disabled={busy !== null} className="h-12 rounded-full">
           {busy === "submit" ? "Please wait…" : mode === "register" ? "Create account" : "Sign in"}
           {busy !== "submit" && <ArrowRight className="size-4" aria-hidden />}
         </Button>
@@ -367,7 +393,7 @@ export function AuthPanel({ mode, next }: { mode: Mode; next: string }) {
         {mode === "sign-in" && (
           <>
             {GOOGLE_AUTH_ENABLED && (
-              <Button type="button" variant="secondary" fullWidth onClick={google} disabled={busy !== null}>
+              <Button type="button" variant="secondary" fullWidth onClick={google} disabled={busy !== null} className="h-12 rounded-full">
                 {busy === "google" ? "Opening Google…" : "Continue with Google"}
               </Button>
             )}

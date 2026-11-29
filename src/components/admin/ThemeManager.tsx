@@ -61,12 +61,10 @@ const COLOR_GROUPS: { title: string; fields: ColorFieldSpec[] }[] = [
 
 function ColorField({
   label,
-  hint,
   value,
   onChange
 }: {
   label: string;
-  hint: string;
   value: string;
   onChange: (nextHex: string) => void;
 }) {
@@ -77,8 +75,8 @@ function ColorField({
   }, [value]);
 
   return (
-    <div className="flex min-w-0 items-center gap-2.5 rounded-md border border-line bg-page p-2.5 sm:gap-3">
-      <label className="relative block size-10 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-line-strong">
+    <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-surface p-2.5 sm:gap-3">
+      <label className="relative block size-9 shrink-0 cursor-pointer overflow-hidden rounded-lg">
         <input
           type="color"
           aria-label={`${label} color picker`}
@@ -91,10 +89,7 @@ function ColorField({
           className="absolute -inset-2 size-14 cursor-pointer border-0 bg-transparent p-0"
         />
       </label>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-caption font-semibold text-ink">{label}</p>
-        <p className="truncate text-[0.6875rem] text-muted">{hint}</p>
-      </div>
+      <p className="min-w-0 flex-1 truncate text-caption font-medium text-ink">{label}</p>
       <input
         type="text"
         aria-label={`${label} hex value`}
@@ -108,7 +103,7 @@ function ColorField({
         }}
         onBlur={() => setText(value)}
         maxLength={7}
-        className="h-9 w-20 shrink-0 rounded-sm border border-line-strong bg-surface px-2 font-mono text-caption uppercase text-ink focus:border-primary focus:outline-none sm:w-24"
+        className="h-8 w-20 shrink-0 rounded-lg border-0 bg-subtle/60 px-2 text-center font-mono text-caption uppercase text-ink focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15 sm:w-22"
       />
     </div>
   );
@@ -226,26 +221,25 @@ export function ThemeManager() {
   return (
     <>
       <AdminPageHeader
-        title="Storefront theme"
-        crumbs={[{ label: "Admin", href: "/admin" }, { label: "Storefront theme" }]}
-        lede="Customize Light & Dark storefront color palettes, switch presets, and enable or hide the frontend testing theme toggle button."
+        title="Theme"
+        crumbs={[{ label: "Admin", href: "/admin" }, { label: "Theme" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {dirty && <Pill tone="amber">Unsaved changes</Pill>}
+            {dirty && <Pill tone="amber">Unsaved</Pill>}
             <StorefrontLink
               href="/"
               target="_blank"
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/45 hover:bg-subtle"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-subtle px-3.5 text-caption font-medium text-ink transition-colors hover:bg-hair"
             >
-              Preview storefront
+              Preview
             </StorefrontLink>
-            <Button type="button" size="sm" variant="secondary" onClick={resetToDefault}>
+            <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={resetToDefault}>
               <RotateCcw className="size-3.5" aria-hidden />
-              Reset default
+              Reset
             </Button>
-            <Button type="button" size="sm" loading={saving} disabled={saving} onClick={() => void saveAll()}>
+            <Button type="button" size="sm" className="rounded-full" loading={saving} disabled={saving} onClick={() => void saveAll()}>
               <Save className="size-3.5" aria-hidden />
-              Save &amp; publish theme
+              Publish
             </Button>
           </div>
         }
@@ -253,7 +247,7 @@ export function ThemeManager() {
 
       <div className="flex flex-col gap-5">
         {/* Preset Library */}
-        <Section title="Theme presets (Light + Dark pairs)">
+        <Section title="Presets">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {THEME_PRESETS.map((preset) => {
               const active = draft.presetId === preset.id;
@@ -263,8 +257,8 @@ export function ThemeManager() {
                   type="button"
                   onClick={() => applyPreset(preset.id)}
                   className={classNames(
-                    "flex flex-col justify-between gap-3 rounded-md border p-3 text-left transition-colors",
-                    active ? "border-primary bg-primary/5" : "border-line bg-surface hover:border-line-strong"
+                    "flex flex-col justify-between gap-3 rounded-2xl p-3.5 text-left transition-all",
+                    active ? "bg-surface ring-2 ring-primary/35 shadow-sm" : "bg-surface/75 hover:bg-surface"
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -274,17 +268,17 @@ export function ThemeManager() {
                     </div>
                     {active && <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden />}
                   </div>
-                  <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+                  <div className="flex items-center justify-between gap-2 pt-1">
                     <div className="flex items-center gap-1" title="Light palette swatches">
                       <span className="text-[0.6875rem] text-muted">L</span>
                       {[preset.light.bg, preset.light.primary, preset.light.shell].map((c, idx) => (
-                        <span key={idx} className="size-4 rounded-xs border border-black/10" style={{ backgroundColor: c }} />
+                        <span key={idx} className="size-4 rounded-full" style={{ backgroundColor: c }} />
                       ))}
                     </div>
                     <div className="flex items-center gap-1" title="Dark palette swatches">
                       <span className="text-[0.6875rem] text-muted">D</span>
                       {[preset.dark.bg, preset.dark.primary, preset.dark.shell].map((c, idx) => (
-                        <span key={idx} className="size-4 rounded-xs border border-black/20" style={{ backgroundColor: c }} />
+                        <span key={idx} className="size-4 rounded-full" style={{ backgroundColor: c }} />
                       ))}
                     </div>
                   </div>
@@ -295,29 +289,27 @@ export function ThemeManager() {
         </Section>
 
         {/* Storefront Toggle & Default Mode */}
-        <Section title="Default appearance & frontend testing toggle">
+        <Section title="Header & default mode">
           <div className="grid gap-4 sm:grid-cols-3">
             <Pick
-              label="Default storefront mode"
+              label="Default mode"
               value={draft.defaultMode}
               onChange={(v) => updateDraft((cur) => ({ ...cur, defaultMode: v === "dark" ? "dark" : "light" }))}
               options={[
-                ["light", "Light mode (default for visitors)"],
-                ["dark", "Dark mode (default for visitors)"]
+                ["light", "Light"],
+                ["dark", "Dark"]
               ]}
             />
             <div className="flex items-end pb-1">
               <Check
-                label="Show Light / Dark toggle button in storefront header"
-                hint="Like Gajjar Furnitures Sun/Moon icon toggle"
+                label="Show light / dark switch in header"
                 checked={draft.showFrontendToggle}
                 onChange={(showFrontendToggle) => updateDraft((cur) => ({ ...cur, showFrontendToggle }))}
               />
             </div>
             <div className="flex items-end pb-1">
               <Check
-                label="Show preset quick-tester button in header"
-                hint="Lets you preview every theme preset live on the storefront"
+                label="Show preset switcher in header"
                 checked={draft.showPresetTester}
                 onChange={(showPresetTester) => updateDraft((cur) => ({ ...cur, showPresetTester }))}
               />
@@ -328,36 +320,36 @@ export function ThemeManager() {
         {/* Custom Color Pickers + Live Mini-Preview */}
         <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_26rem]">
           <Section
-            title="Custom color palette editor"
+            title="Colors"
             aside={
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-sm border border-line bg-page p-0.5">
+                <div className="inline-flex rounded-full bg-surface p-0.5">
                   <button
                     type="button"
                     onClick={() => setEditingMode("light")}
                     className={classNames(
-                      "inline-flex min-h-9 items-center gap-1.5 rounded-xs px-2.5 py-1 text-caption font-medium transition-colors sm:min-h-7",
-                      editingMode === "light" ? "bg-primary text-onprimary" : "text-muted hover:text-ink"
+                      "inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-caption font-medium transition-colors",
+                      editingMode === "light" ? "bg-ink text-page" : "text-muted hover:text-ink"
                     )}
                   >
                     <Sun className="size-3.5" aria-hidden />
-                    Light colors
+                    Light
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingMode("dark")}
                     className={classNames(
-                      "inline-flex min-h-9 items-center gap-1.5 rounded-xs px-2.5 py-1 text-caption font-medium transition-colors sm:min-h-7",
-                      editingMode === "dark" ? "bg-primary text-onprimary" : "text-muted hover:text-ink"
+                      "inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-caption font-medium transition-colors",
+                      editingMode === "dark" ? "bg-ink text-page" : "text-muted hover:text-ink"
                     )}
                   >
                     <Moon className="size-3.5" aria-hidden />
-                    Dark colors
+                    Dark
                   </button>
                 </div>
-                <Button type="button" size="sm" variant="secondary" onClick={fixContrastForEditingMode}>
+                <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={fixContrastForEditingMode}>
                   <Sparkles className="size-3.5" aria-hidden />
-                  Auto-contrast text
+                  Auto-contrast
                 </Button>
               </div>
             }
@@ -365,7 +357,7 @@ export function ThemeManager() {
             <div className="flex min-w-0 flex-col gap-5">
               {COLOR_GROUPS.map((group) => (
                 <div key={group.title} className="min-w-0">
-                  <h3 className="mb-2.5 text-caption font-semibold uppercase tracking-[0.08em] text-muted">
+                  <h3 className="mb-2 text-caption font-semibold uppercase tracking-[0.08em] text-muted">
                     {group.title}
                   </h3>
                   <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -373,7 +365,6 @@ export function ThemeManager() {
                       <ColorField
                         key={`${editingMode}-${field.key}`}
                         label={field.label}
-                        hint={field.hint}
                         value={String(activePalette[field.key])}
                         onChange={(hex) => patchPaletteColor(field.key, hex)}
                       />
@@ -385,32 +376,29 @@ export function ThemeManager() {
           </Section>
 
           <div className="flex min-w-0 flex-col gap-4">
-            <Section title={`Live preview (${editingMode} mode)`}>
+            <Section title={`Live preview (${editingMode})`}>
               {/* Live Storefront Mini Preview using exact inline palette values */}
               <div
-                className="overflow-hidden rounded-md border"
+                className="overflow-hidden rounded-2xl shadow-sm"
                 style={{
                   backgroundColor: activePalette.bg,
-                  color: activePalette.text,
-                  borderColor: activePalette.border
+                  color: activePalette.text
                 }}
               >
                 {/* Row 1 Search Header */}
                 <div
-                  className="flex items-center justify-between gap-2 border-b px-3 py-2.5"
+                  className="flex items-center justify-between gap-2 px-3 py-2.5"
                   style={{
-                    backgroundColor: activePalette.surface,
-                    borderColor: activePalette.border
+                    backgroundColor: activePalette.surface
                   }}
                 >
                   <span className="font-display text-body-sm font-extrabold tracking-tight" style={{ color: activePalette.text }}>
                     plusmark
                   </span>
                   <span
-                    className="flex-1 rounded-full border px-2.5 py-1 text-[0.6875rem]"
+                    className="flex-1 rounded-full px-2.5 py-1 text-[0.6875rem]"
                     style={{
-                      backgroundColor: activePalette.bg,
-                      borderColor: activePalette.borderStrong,
+                      backgroundColor: activePalette.surfaceMuted,
                       color: activePalette.textMuted
                     }}
                   >
@@ -447,7 +435,7 @@ export function ThemeManager() {
 
                   <div className="flex flex-wrap gap-2">
                     <span
-                      className="inline-flex h-8 items-center rounded-md px-3 text-caption font-semibold"
+                      className="inline-flex h-8 items-center rounded-full px-3.5 text-caption font-semibold"
                       style={{
                         backgroundColor: activePalette.primary,
                         color: activePalette.onPrimary
@@ -456,10 +444,9 @@ export function ThemeManager() {
                       Explore boards
                     </span>
                     <span
-                      className="inline-flex h-8 items-center rounded-md border px-3 text-caption font-medium"
+                      className="inline-flex h-8 items-center rounded-full px-3.5 text-caption font-medium"
                       style={{
-                        backgroundColor: activePalette.surface,
-                        borderColor: activePalette.borderStrong,
+                        backgroundColor: activePalette.surfaceMuted,
                         color: activePalette.text
                       }}
                     >
@@ -468,10 +455,9 @@ export function ThemeManager() {
                   </div>
 
                   <div
-                    className="rounded-md border p-3"
+                    className="rounded-xl p-3"
                     style={{
-                      backgroundColor: activePalette.surface,
-                      borderColor: activePalette.border
+                      backgroundColor: activePalette.surfaceMuted
                     }}
                   >
                     <div className="flex items-center justify-between gap-2">

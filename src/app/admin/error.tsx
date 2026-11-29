@@ -13,22 +13,19 @@ export default function AdminError({
   return (
     <div className="flex flex-col gap-4">
       <ErrorState
-        title="This admin screen could not be rendered"
-        body="The screen failed before it could display its data. Nothing was changed — these admin pages have no write path in the prototype, so a failure here cannot have altered an order, a price or a stock figure."
-        detail={error.message ? `Reported reason: ${error.message}` : undefined}
+        title="Something went wrong"
+        body="This screen could not be loaded right now."
+        detail={error.message ? error.message : undefined}
         onRetry={reset}
       />
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={reset}>
-          Retry this screen
+        <Button className="rounded-full" variant="secondary" onClick={reset}>
+          Retry
         </Button>
         <ButtonLink href="/admin" variant="quiet" size="md">
-          Back to the dashboard
+          Dashboard
         </ButtonLink>
       </div>
-      <p className="text-[0.6875rem] text-graphite-light">
-        In production this component is replaced by a query error state with a retry against the Supabase service layer.
-      </p>
     </div>
   );
 }

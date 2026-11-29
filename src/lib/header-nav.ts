@@ -1,3 +1,4 @@
+import { kindDisplayLabel } from "@/lib/collection-meta";
 import type { Category, Product, Series } from "@/types";
 
 export interface HeaderNavChildItem {
@@ -381,12 +382,14 @@ function resolveMiddleLinks(
       href: link.href
     }));
   }
-  return seriesList.map((s) => ({
-    id: s.id,
-    label: s.name,
-    subtitle: s.surface,
-    href: `/shop?series=${s.id}`
-  }));
+  return seriesList
+    .filter((s) => s.active !== false)
+    .map((s) => ({
+      id: s.id,
+      label: s.name,
+      subtitle: s.blurb || s.surface || kindDisplayLabel(s.kind),
+      href: `/shop?series=${s.id}`
+    }));
 }
 
 function autoFeaturedProducts(categoryId: string | null, products: Product[]): Product[] {

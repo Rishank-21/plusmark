@@ -100,8 +100,8 @@ export function sortProducts(list: Product[], sort: SortKey): Product[] {
 }
 
 function rank(p: Product): number {
-  const order = ["metallic-premium", "eco-premium", "deluxe-standard", "eco-regular"];
-  const seriesRank = p.seriesId ? order.indexOf(p.seriesId) : order.length;
+  const idx = p.seriesId ? seriesList.findIndex((s) => s.id === p.seriesId) : -1;
+  const seriesRank = idx >= 0 ? idx : seriesList.length;
   return seriesRank * 1000 + p.name.length;
 }
 

@@ -40,7 +40,7 @@ export function SizeSelector({
               const variant = options.find((option) => option.id === event.target.value);
               if (variant) onSelect(variant);
             }}
-            className="h-12 w-full appearance-none rounded-md border border-line-strong bg-surface pl-3 pr-10 text-body-sm text-ink transition-colors hover:border-ink/45 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+            className="h-12 w-full appearance-none rounded-xl border-0 bg-subtle/70 pl-3.5 pr-10 text-body-sm text-ink transition-colors hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
           >
             {options.map((variant) => {
               const price = showPrice && variant.priceInr !== null && DEMO_PRICING_ENABLED ? ` — ${formatInr(variant.priceInr)}` : "";
@@ -80,25 +80,25 @@ export function SizeSelector({
               aria-pressed={selected}
               disabled={!variant.available}
               className={classNames(
-                "flex min-h-[3rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-full border px-4 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                "flex min-h-[3rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-full border-0 px-4 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
                 options.length <= 1 && "min-w-[8rem]",
                 selected
-                  ? "border-ink bg-subtle/40 text-ink ring-1 ring-ink"
-                  : "border-line-strong/80 bg-surface text-ink hover:border-ink/50",
-                !variant.available && "cursor-not-allowed border-line/60 bg-subtle/40 text-muted opacity-50 line-through hover:border-line/60"
+                  ? "bg-ink text-page"
+                  : "bg-subtle/60 text-ink hover:bg-subtle",
+                !variant.available && "cursor-not-allowed bg-subtle/35 text-muted opacity-50 line-through hover:bg-subtle/35"
               )}
             >
-              <span className="flex max-w-full items-center justify-center gap-1 text-[0.875rem] font-medium leading-tight">
+              <span className="flex max-w-full items-center justify-center gap-1 text-[0.8125rem] font-medium leading-tight">
                 <span className="truncate">{variantLabel(variant)}</span>
-                {selected && <Check className="size-3.5 shrink-0 text-ink" strokeWidth={2.5} aria-hidden />}
+                {selected && <Check className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden />}
               </span>
               {showPrice && variant.priceInr !== null && DEMO_PRICING_ENABLED && (
-                <span className={classNames("tabular text-caption leading-tight max-sm:text-[0.75rem]", selected ? "text-ink" : "text-muted")}>
+                <span className={classNames("tabular text-[0.6875rem] leading-tight", selected ? "text-page/80" : "text-muted")}>
                   {formatInr(variant.priceInr)}
                 </span>
               )}
               {(!variant.priceInr || !DEMO_PRICING_ENABLED) && (
-                <span className={classNames("text-caption leading-tight max-sm:text-[0.75rem]", selected ? "text-ink" : "text-muted")}>
+                <span className={classNames("text-[0.6875rem] leading-tight", selected ? "text-page/80" : "text-muted")}>
                   On request
                 </span>
               )}

@@ -61,17 +61,16 @@ function Inventory() {
       <AdminPageHeader
         title="Inventory"
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Inventory" }]}
-        lede="Stock is reserved when an order is placed and returned if it is cancelled. Every change is logged."
-        actions={<Button size="sm" variant="secondary" onClick={() => downloadText("inventory.csv", toCsv(rows.map((v) => ({ product: v.products.name, variant: v.title, sku: v.sku, stock: v.stock, price: v.price_inr, tracked: v.track_inventory, selling: v.available }))))}>Export CSV</Button>}
+        actions={<Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => downloadText("inventory.csv", toCsv(rows.map((v) => ({ product: v.products.name, variant: v.title, sku: v.sku, stock: v.stock, price: v.price_inr, tracked: v.track_inventory, selling: v.available }))))}>Export CSV</Button>}
       />
-      <div className="mb-4 grid gap-3 rounded-md border border-line bg-surface p-4 sm:grid-cols-3">
+      <div className="mb-4 grid gap-3 rounded-2xl bg-subtle/50 p-4 sm:grid-cols-3">
         <Input label="Search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Product, variant or SKU" />
-        <Pick label="Reason for adding stock" value={reason} onChange={setReason} options={[["purchase", "New purchase / production"], ["manual_adjust", "Manual adjustment"], ["damage", "Damaged / lost (use a negative number)"], ["correction", "Stock count correction"]]} />
+        <Pick label="Reason for adding stock" value={reason} onChange={setReason} options={[["purchase", "New purchase / production"], ["manual_adjust", "Manual adjustment"], ["damage", "Damaged / lost (negative)"], ["correction", "Stock count correction"]]} />
         <div className="flex items-end"><Check label="Low or out of stock only" checked={lowOnly} onChange={setLowOnly} /></div>
       </div>
       {q.error && <ErrorLine message={q.error} onRetry={q.reload} />}
       {q.loading && !q.data ? <Loading what="Loading stock" /> : (
-        <div className="rounded-md border border-line bg-surface p-2">
+        <div className="rounded-2xl bg-subtle/50 p-2">
           <SimpleTable
             head={["Product", "Variant", "SKU", "Stock", "Change", ""]}
             empty="Nothing matches."
@@ -84,8 +83,8 @@ function Inventory() {
                 !v.track_inventory ? <Pill key="t">Not tracked</Pill> : <span key="st" className="flex items-center gap-2"><span className="tabular font-medium">{v.stock}</span>{v.stock <= 0 ? <Pill tone="red">Out</Pill> : v.stock <= threshold ? <Pill tone="amber">Low</Pill> : null}</span>,
                 v.track_inventory ? (
                   <div key="c" className="flex items-center gap-2">
-                    <input type="number" aria-label={`Change stock for ${v.sku}`} className="h-9 w-24 rounded-sm border border-line px-2" value={edit[v.id] ?? ""} onChange={(e) => setEdit({ ...edit, [v.id]: e.target.value })} placeholder="qty" />
-                    <Button size="sm" variant="secondary" onClick={() => void apply(v, "add")}>Add / remove</Button>
+                    <input type="number" aria-label={`Change stock for ${v.sku}`} className="h-9 w-24 rounded-xl border-0 bg-subtle/65 px-2.5 text-body-sm" value={edit[v.id] ?? ""} onChange={(e) => setEdit({ ...edit, [v.id]: e.target.value })} placeholder="qty" />
+                    <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => void apply(v, "add")}>Add / remove</Button>
                     <Button size="sm" variant="quiet" onClick={() => void apply(v, "set")}>Set to</Button>
                   </div>
                 ) : null,

@@ -1,21 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, RotateCcw, Save, Search, Trash2 } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Check, ErrorLine, Input, Loading, Pick, Pill, Section } from "@/components/admin/kit";
 import {
   AdminThumb,
+  CatalogDestinationSelect,
   ChildItemAdder,
   ProductLookupPicker,
   type CatalogLookupCategory,
-  type CatalogLookupProduct
+  type CatalogLookupProduct,
+  type CatalogLookupSeries
 } from "@/components/admin/NavLookupControls";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
-import { collections } from "@/components/static/collection-data";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { db, revalidateStorefront, type Json } from "@/lib/backend/admin";
 import { categories as builtinCategories, products as builtinProducts, seriesList as builtinSeries } from "@/lib/catalog";
+import { COLLECTION_META_KEY, kindDisplayLabel, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
 import { classNames } from "@/lib/format";
 import {
   autoMegaCategories,
@@ -24,7 +26,6 @@ import {
   buildStripItemFromCategory,
   makeNavId,
   normalizeHeaderNav,
-  sanitizeNavHref,
   type HeaderNavChildItem,
   type HeaderNavConfig,
   type HeaderNavCustomLink,
@@ -57,14 +58,7 @@ interface DbProductRow {
   product_variants?: { sku: string; price_inr: number | string | null; price_mode: string }[];
 }
 
-interface DbSeriesRow {
-  id: string;
-  name: string;
-  surface: string | null;
-  rank: number;
-}
-
-type StripAddTab = "category" | "collection" | "custom";
+type StripAddTab = "category" | "collection" | "product";
 
 function mapBuiltinCategories(): CatalogLookupCategory[] {
   const rows: CatalogLookupCategory[] = [];
@@ -147,8 +141,9 @@ export function HeaderNavManager() {
   const toast = useToast();
   const q = useAdminQuery(async () => {
     const client = db();
-    const [contentRes, catsRes, prodsRes, seriesRes] = await Promise.all([
+    const [contentRes, metaRes, catsRes, prodsRes, seriesFullRes] = await Promise.all([
       client.from("site_content").select("value").eq("key", "header_nav").maybeSingle(),
+      client.from("site_content").select("value").eq("key", COLLECTION_META_KEY).maybeSingle(),
       client.from("categories").select("id,parent_id,name,description,image,sort_order,active").order("sort_order"),
       client
         .from("products")
@@ -156,9 +151,15 @@ export function HeaderNavManager() {
         .is("deleted_at", null)
         .order("name")
         .limit(1000),
-      client.from("series").select("id,name,surface,rank").order("rank")
+      client.from("series").select("id,name,surface,rank,kind,blurb,image,active").order("rank")
     ]);
     if (contentRes.error) throw new Error(contentRes.error.message);
+
+    let seriesRaw = seriesFullRes.data as Json[] | null;
+    if (seriesFullRes.error) {
+      const serBase = await client.from("series").select("id,name,surface,rank").order("rank");
+      seriesRaw = serBase.data as Json[] | null;
+    }
 
     const dbCats = ((catsRes.data ?? []) as DbCategoryRow[]).map<CatalogLookupCategory>((r) => ({
       id: r.id,
@@ -190,10 +191,30 @@ export function HeaderNavManager() {
       };
     });
 
-    const dbSeries = ((seriesRes.data ?? []) as DbSeriesRow[]).map((s) => ({
+    const metaMap = normalizeCollectionSeriesMeta(metaRes.data?.value);
+    const dbSeries: CatalogLookupSeries[] = (seriesRaw ?? [])
+      .map((s) => {
+        const meta = metaMap[s.id];
+        const active = typeof s.active === "boolean" ? s.active : meta?.active ?? true;
+        return {
+          id: s.id,
+          name: s.name,
+          kind: s.kind === "collection" || s.kind === "series" ? s.kind : meta?.kind ?? "series",
+          blurb: s.blurb ?? meta?.blurb ?? null,
+          surface: s.surface ?? "",
+          image: s.image ?? meta?.image ?? null,
+          active
+        };
+      })
+      .filter((s) => s.active);
+
+    const fallbackSeries: CatalogLookupSeries[] = builtinSeries.map((s) => ({
       id: s.id,
       name: s.name,
-      surface: s.surface ?? ""
+      kind: s.kind ?? "series",
+      blurb: s.blurb ?? null,
+      surface: s.surface,
+      image: s.image ?? null
     }));
 
     return {
@@ -201,7 +222,7 @@ export function HeaderNavManager() {
       categories: dbCats.length ? dbCats : mapBuiltinCategories(),
       products: dbProds.length ? dbProds : mapBuiltinProducts(),
       lightProducts: dbProdsRaw.length ? toLightProducts(dbProdsRaw) : builtinProducts,
-      series: dbSeries.length ? dbSeries : builtinSeries
+      series: dbSeries.length ? dbSeries : fallbackSeries
     };
   });
 
@@ -211,17 +232,11 @@ export function HeaderNavManager() {
   const [saving, setSaving] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string>("mega");
 
-  // Add strip item state
+  // Direct add-to-strip selectors (no manual URL input!)
   const [addTab, setAddTab] = useState<StripAddTab>("category");
   const [pickCatId, setPickCatId] = useState("");
   const [pickCollectionSlug, setPickCollectionSlug] = useState("");
-  const [customTabLabel, setCustomTabLabel] = useState("");
-  const [customTabHref, setCustomTabHref] = useState("");
-
-  // Middle column custom link draft
-  const [midLabel, setMidLabel] = useState("");
-  const [midSubtitle, setMidSubtitle] = useState("");
-  const [midHref, setMidHref] = useState("");
+  const [stripProdSearch, setStripProdSearch] = useState("");
 
   useEffect(() => {
     if (!q.data) return;
@@ -240,15 +255,18 @@ export function HeaderNavManager() {
     return [...base, ...createdCategories.filter((c) => !seen.has(c.id))];
   }, [q.data?.categories, createdCategories]);
 
-  const parentCategories = useMemo(
-    () => allCategories.filter((c) => !c.parentId),
-    [allCategories]
-  );
-  const childCategories = useMemo(
-    () => allCategories.filter((c) => Boolean(c.parentId)),
-    [allCategories]
-  );
+  const parentCategories = useMemo(() => allCategories.filter((c) => !c.parentId), [allCategories]);
+  const childCategories = useMemo(() => allCategories.filter((c) => Boolean(c.parentId)), [allCategories]);
   const categoryTree = useMemo(() => toCategoryTree(allCategories), [allCategories]);
+  const liveSeries = useMemo(() => q.data?.series ?? [], [q.data?.series]);
+  const allProducts = useMemo(() => q.data?.products ?? [], [q.data?.products]);
+
+  const stripProdMatches = useMemo(() => {
+    const qStr = stripProdSearch.trim().toLowerCase();
+    return allProducts
+      .filter((p) => !qStr || p.name.toLowerCase().includes(qStr) || p.slug.toLowerCase().includes(qStr))
+      .slice(0, 12);
+  }, [allProducts, stripProdSearch]);
 
   const mutateDraft = (updater: (cur: HeaderNavConfig) => HeaderNavConfig) => {
     setDraft((cur) => updater(cur));
@@ -300,7 +318,7 @@ export function HeaderNavManager() {
       setDraft(normalized);
       setDirty(false);
       void revalidateStorefront("site-content");
-      toast.push("Header navigation saved to storefront.", "success");
+      toast.push("Header navigation published.", "success");
       q.reload();
     } catch (err) {
       toast.push((err as Error).message, "error");
@@ -310,7 +328,7 @@ export function HeaderNavManager() {
   };
 
   const resetToDefault = () => {
-    if (!window.confirm("Reset the header category strip and dropdowns back to the built-in default configuration?")) return;
+    if (!window.confirm("Reset the header strip back to defaults?")) return;
     const def = buildDefaultHeaderNav();
     setDraft(def);
     setSelectedKey("mega");
@@ -349,6 +367,19 @@ export function HeaderNavManager() {
   };
 
   const handleAddCategoryStrip = () => {
+    const sub = childCategories.find((c) => c.id === pickCatId);
+    if (sub && sub.parentId) {
+      const item = buildStripItemFromCategory({
+        id: ensureUniqueStripId(sub.id),
+        label: sub.name,
+        href: `/shop/${sub.parentId}/${sub.id}`,
+        categoryId: sub.parentId
+      });
+      mutateDraft((cur) => ({ ...cur, items: [...cur.items, item] }));
+      setSelectedKey(item.id);
+      setPickCatId("");
+      return;
+    }
     const cat = parentCategories.find((c) => c.id === pickCatId);
     if (!cat) return;
     const item = buildStripItemFromCategory({
@@ -363,82 +394,83 @@ export function HeaderNavManager() {
   };
 
   const handleAddCollectionStrip = () => {
-    const col = collections.find((c) => c.slug === pickCollectionSlug);
-    if (!col) return;
-    const isCeramic = col.slug === "ceramic-boards";
+    const ser = liveSeries.find((s) => s.id === pickCollectionSlug);
+    if (!ser) return;
     const item: HeaderNavStripItem = {
-      id: ensureUniqueStripId(col.slug),
-      label: col.slug === "ceramic-boards" ? "Ceramic Boards" : col.name,
-      href: `/collections/${col.slug}`,
+      id: ensureUniqueStripId(ser.id),
+      label: ser.name,
+      href: `/collections/${ser.id}`,
       visible: true,
-      categoryId: isCeramic ? "ceramic-boards" : null,
-      rangesHeading: "Product ranges",
-      showRanges: isCeramic,
-      rangesMode: isCeramic ? "auto" : "custom",
-      ranges: [],
-      middleHeading: "By series",
+      categoryId: null,
+      rangesHeading: "Products",
+      showRanges: true,
+      rangesMode: "custom",
+      ranges: allProducts
+        .filter((p) => p.seriesId === ser.id)
+        .slice(0, 6)
+        .map((p) => ({
+          id: p.slug,
+          label: p.name,
+          href: `/product/${p.slug}`,
+          image: p.image ? `product:${p.slug}` : null,
+          subcategoryId: null
+        })),
+      middleHeading: "Collections & Series",
       middleMode: "series",
       middleLinks: [],
-      featuredHeading: "Start here",
+      featuredHeading: "Featured",
       showFeatured: true,
-      featuredSlugs: [],
-      ctaLabel: `Browse ${col.name.toLowerCase()}`,
-      ctaHref: `/collections/${col.slug}`
+      featuredSlugs: allProducts.filter((p) => p.seriesId === ser.id).slice(0, 2).map((p) => p.slug),
+      ctaLabel: `Browse ${ser.name}`,
+      ctaHref: `/collections/${ser.id}`
     };
     mutateDraft((cur) => ({ ...cur, items: [...cur.items, item] }));
     setSelectedKey(item.id);
     setPickCollectionSlug("");
   };
 
-  const handleAddCustomStrip = (e: React.FormEvent) => {
-    e.preventDefault();
-    const label = customTabLabel.trim();
-    if (!label) return;
-    const href = sanitizeNavHref(customTabHref, "/shop");
+  const handleAddProductStrip = (prod: CatalogLookupProduct) => {
     const item: HeaderNavStripItem = {
-      id: ensureUniqueStripId(label),
-      label,
-      href,
+      id: ensureUniqueStripId(prod.slug),
+      label: prod.name,
+      href: `/product/${prod.slug}`,
       visible: true,
-      categoryId: null,
-      rangesHeading: "Quick links",
+      categoryId: prod.categoryId,
+      rangesHeading: "Category products",
       showRanges: true,
       rangesMode: "custom",
       ranges: [],
-      middleHeading: "By series",
+      middleHeading: "Collections & Series",
       middleMode: "hidden",
       middleLinks: [],
-      featuredHeading: "Featured products",
+      featuredHeading: "Selected product",
       showFeatured: true,
-      featuredSlugs: [],
-      ctaLabel: `View ${label.toLowerCase()}`,
-      ctaHref: href
+      featuredSlugs: [prod.slug],
+      ctaLabel: `View ${prod.name}`,
+      ctaHref: `/product/${prod.slug}`
     };
     mutateDraft((cur) => ({ ...cur, items: [...cur.items, item] }));
     setSelectedKey(item.id);
-    setCustomTabLabel("");
-    setCustomTabHref("");
   };
 
   const getAutoRangesForActive = (): HeaderNavChildItem[] => {
-    const products = q.data?.lightProducts ?? builtinProducts;
+    const prods = q.data?.lightProducts ?? builtinProducts;
     if (selectedKey === "mega") {
       return autoMegaCategories(categoryTree);
     }
-    return autoRangesForCategory(selectedStripItem?.categoryId ?? null, categoryTree, products);
+    return autoRangesForCategory(selectedStripItem?.categoryId ?? null, categoryTree, prods);
   };
 
   const importRangesFromCategory = () => {
     const autoList = getAutoRangesForActive();
     if (autoList.length === 0) {
-      toast.push("No child categories found for this linked category yet.", "error");
+      toast.push("No subcategories found for this category.", "error");
       return;
     }
     const existing = activeData?.ranges ?? [];
     const seenHref = new Set(existing.map((r) => r.href));
     const merged = [...existing, ...autoList.filter((a) => !seenHref.has(a.href))];
     patchActive({ rangesMode: "custom", showRanges: true, ranges: merged });
-    toast.push(`Loaded ${autoList.length} child items into editable list.`, "success");
   };
 
   const addChildToActive = (child: HeaderNavChildItem) => {
@@ -473,32 +505,13 @@ export function HeaderNavManager() {
   };
 
   const importSeriesToMiddle = () => {
-    const series = q.data?.series ?? builtinSeries;
-    const links: HeaderNavCustomLink[] = series.map((s) => ({
+    const links: HeaderNavCustomLink[] = liveSeries.map((s) => ({
       id: s.id,
       label: s.name,
-      subtitle: s.surface,
-      href: `/shop?series=${s.id}`
+      subtitle: s.blurb || s.surface || kindDisplayLabel(s.kind),
+      href: `/collections/${s.id}`
     }));
     patchActive({ middleMode: "custom", middleLinks: links });
-  };
-
-  const addCustomMiddleLink = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeData || !midLabel.trim()) return;
-    const next: HeaderNavCustomLink = {
-      id: makeNavId(`${midLabel}-${Date.now().toString(36).slice(-4)}`),
-      label: midLabel.trim(),
-      subtitle: midSubtitle.trim() || null,
-      href: sanitizeNavHref(midHref, "/shop")
-    };
-    patchActive({
-      middleMode: "custom",
-      middleLinks: [...activeData.middleLinks, next]
-    });
-    setMidLabel("");
-    setMidSubtitle("");
-    setMidHref("");
   };
 
   const moveMiddleLink = (index: number, delta: -1 | 1) => {
@@ -516,7 +529,7 @@ export function HeaderNavManager() {
 
   const addTabCls = (active: boolean) =>
     classNames(
-      "rounded-sm px-2.5 py-1 text-caption font-medium transition-colors",
+      "rounded-full px-3 py-1 text-caption font-medium transition-colors",
       active ? "bg-primary text-onprimary" : "bg-subtle text-ink-soft hover:text-ink"
     );
 
@@ -525,43 +538,41 @@ export function HeaderNavManager() {
       <AdminPageHeader
         title="Header navigation"
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Header navigation" }]}
-        lede="Manage categories on the dark storefront header strip, dropdown sub-categories, custom links, and featured lookup products."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {dirty && <Pill tone="amber">Unsaved changes</Pill>}
-            <ButtonLink href="/admin/categories" size="sm" variant="secondary">
-              All categories
+            {dirty && <Pill tone="amber">Unsaved</Pill>}
+            <ButtonLink href="/admin/categories" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">
+              Categories
             </ButtonLink>
-            <Button type="button" size="sm" variant="secondary" onClick={resetToDefault}>
+            <ButtonLink href="/admin/collections" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">
+              Collections & Series
+            </ButtonLink>
+            <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={resetToDefault}>
               <RotateCcw className="size-3.5" aria-hidden />
-              Reset default
+              Reset
             </Button>
-            <Button type="button" size="sm" loading={saving} disabled={saving} onClick={() => void saveAll()}>
+            <Button type="button" size="sm" className="rounded-full" loading={saving} disabled={saving} onClick={() => void saveAll()}>
               <Save className="size-3.5" aria-hidden />
-              Save & publish
+              Publish
             </Button>
           </div>
         }
       />
 
-      {/* Live Preview of the storefront charcoal category strip */}
-      <div className="mb-4 overflow-hidden rounded-md border border-line bg-surface">
-        <div className="flex items-center justify-between border-b border-line px-4 py-2">
-          <span className="text-caption font-medium text-muted">
-            Storefront strip preview — click any tab below to edit its dropdown, child categories & lookup products
-          </span>
-          <span className="text-caption text-muted">
-            {draft.items.filter((i) => i.visible).length} visible items
-          </span>
+      {/* Live Preview of storefront category strip */}
+      <div className="mb-5 overflow-hidden rounded-2xl bg-subtle/50 p-3">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <span className="text-caption font-medium text-muted">Click any tab below to edit</span>
+          <span className="text-caption text-muted">{draft.items.filter((i) => i.visible).length} active tabs</span>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-[#181816] px-4 py-2.5 text-[#FAF9F6]">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-xl bg-[#181816] px-4 py-2.5 text-[#FAF9F6]">
           {draft.megaMenu.enabled && (
             <button
               type="button"
               onClick={() => setSelectedKey("mega")}
               className={classNames(
-                "rounded-xs px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.11em] transition-colors",
-                selectedKey === "mega" ? "bg-white/20 text-white ring-1 ring-white/50" : "text-white/90 hover:bg-white/10"
+                "rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.11em] transition-colors",
+                selectedKey === "mega" ? "bg-white text-ink" : "text-white/90 hover:bg-white/10"
               )}
             >
               {draft.megaMenu.label}
@@ -573,8 +584,8 @@ export function HeaderNavManager() {
               type="button"
               onClick={() => setSelectedKey(item.id)}
               className={classNames(
-                "rounded-xs px-2.5 py-1 text-xs uppercase tracking-[0.11em] transition-colors",
-                selectedKey === item.id ? "bg-white/20 font-semibold text-white ring-1 ring-white/50" : "text-white/80 hover:bg-white/10"
+                "rounded-full px-3 py-1 text-xs uppercase tracking-[0.11em] transition-colors",
+                selectedKey === item.id ? "bg-white font-semibold text-ink" : "text-white/80 hover:bg-white/10"
               )}
             >
               {item.label}
@@ -584,28 +595,21 @@ export function HeaderNavManager() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[21rem_1fr]">
-        {/* Left Sidebar: Strip order + Add controls */}
+        {/* Left Sidebar: Strip order + Direct Catalog Add */}
         <div className="flex flex-col gap-4">
-          <Section title="Header strip items">
+          <Section title="Header strip tabs">
             <div className="flex flex-col gap-2">
               <div
                 className={classNames(
-                  "flex items-center justify-between gap-2 rounded-md border px-3 py-2.5",
-                  selectedKey === "mega" ? "border-primary bg-primary/5" : "border-line bg-surface"
+                  "flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 transition-all",
+                  selectedKey === "mega" ? "bg-surface shadow-sm ring-2 ring-primary/25" : "bg-surface/65 hover:bg-surface"
                 )}
               >
-                <button
-                  type="button"
-                  onClick={() => setSelectedKey("mega")}
-                  className="min-w-0 flex-1 text-left"
-                >
+                <button type="button" onClick={() => setSelectedKey("mega")} className="min-w-0 flex-1 text-left">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-body-sm font-semibold text-ink">{draft.megaMenu.label}</span>
-                    <Pill tone={draft.megaMenu.enabled ? "green" : "grey"}>
-                      {draft.megaMenu.enabled ? "Mega menu" : "Off"}
-                    </Pill>
+                    <Pill tone={draft.megaMenu.enabled ? "green" : "grey"}>{draft.megaMenu.enabled ? "Mega menu" : "Off"}</Pill>
                   </div>
-                  <p className="text-caption text-muted">Leftmost All-Categories menu</p>
                 </button>
                 <Button
                   type="button"
@@ -627,25 +631,17 @@ export function HeaderNavManager() {
                 <div
                   key={item.id}
                   className={classNames(
-                    "flex items-center gap-1.5 rounded-md border px-3 py-2",
-                    selectedKey === item.id ? "border-primary bg-primary/5" : "border-line bg-surface"
+                    "flex items-center gap-1.5 rounded-2xl px-3.5 py-2.5 transition-all",
+                    selectedKey === item.id ? "bg-surface shadow-sm ring-2 ring-primary/25" : "bg-surface/65 hover:bg-surface"
                   )}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setSelectedKey(item.id)}
-                    className="min-w-0 flex-1 text-left"
-                  >
+                  <button type="button" onClick={() => setSelectedKey(item.id)} className="min-w-0 flex-1 text-left">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className={classNames("truncate text-body-sm font-medium", item.visible ? "text-ink" : "text-muted line-through")}>
                         {item.label}
                       </span>
                       {!item.visible && <Pill tone="grey">Hidden</Pill>}
                     </div>
-                    <p className="truncate text-caption text-muted">
-                      {item.href}
-                      {item.featuredSlugs.length > 0 ? ` · ${item.featuredSlugs.length} pinned` : ""}
-                    </p>
                   </button>
                   <div className="flex shrink-0 items-center">
                     <button
@@ -653,7 +649,7 @@ export function HeaderNavManager() {
                       aria-label={`Move ${item.label} left`}
                       disabled={index === 0}
                       onClick={() => moveStripItem(index, -1)}
-                      className="flex size-7 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
+                      className="flex size-7 items-center justify-center rounded-full text-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
                     >
                       <ArrowUp className="size-3.5" aria-hidden />
                     </button>
@@ -662,7 +658,7 @@ export function HeaderNavManager() {
                       aria-label={`Move ${item.label} right`}
                       disabled={index === draft.items.length - 1}
                       onClick={() => moveStripItem(index, 1)}
-                      className="flex size-7 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
+                      className="flex size-7 items-center justify-center rounded-full text-muted hover:bg-subtle hover:text-ink disabled:opacity-30"
                     >
                       <ArrowDown className="size-3.5" aria-hidden />
                     </button>
@@ -675,7 +671,7 @@ export function HeaderNavManager() {
                           items: cur.items.map((x) => (x.id === item.id ? { ...x, visible: !x.visible } : x))
                         }))
                       }
-                      className="flex size-7 items-center justify-center rounded-xs text-muted hover:bg-subtle hover:text-ink"
+                      className="flex size-7 items-center justify-center rounded-full text-muted hover:bg-subtle hover:text-ink"
                     >
                       {item.visible ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
                     </button>
@@ -683,7 +679,7 @@ export function HeaderNavManager() {
                       type="button"
                       aria-label={`Remove ${item.label} from strip`}
                       onClick={() => removeStripItem(item.id)}
-                      className="flex size-7 items-center justify-center rounded-xs text-muted hover:bg-red-50 hover:text-red-700"
+                      className="flex size-7 items-center justify-center rounded-full text-muted hover:text-danger"
                     >
                       <Trash2 className="size-3.5" aria-hidden />
                     </button>
@@ -693,33 +689,34 @@ export function HeaderNavManager() {
             </div>
           </Section>
 
-          <Section title="Add to header strip">
+          <Section title="Add tab to strip">
             <div className="mb-3 flex flex-wrap gap-1.5">
               <button type="button" onClick={() => setAddTab("category")} className={addTabCls(addTab === "category")}>
                 Category
               </button>
               <button type="button" onClick={() => setAddTab("collection")} className={addTabCls(addTab === "collection")}>
-                Collection
+                Collection / Series
               </button>
-              <button type="button" onClick={() => setAddTab("custom")} className={addTabCls(addTab === "custom")}>
-                Custom / Link
+              <button type="button" onClick={() => setAddTab("product")} className={addTabCls(addTab === "product")}>
+                Product
               </button>
             </div>
 
             {addTab === "category" && (
               <div className="flex flex-col gap-3">
                 <Pick
-                  label="Choose a catalogue category"
+                  label="Select category or subcategory"
                   value={pickCatId}
                   onChange={setPickCatId}
                   options={[
-                    ["", "Select category…"],
-                    ...parentCategories.map((c) => [c.id, c.name] as [string, string])
+                    ["", "Choose category…"],
+                    ...parentCategories.map((c) => [c.id, c.name] as [string, string]),
+                    ...childCategories.map((c) => [c.id, `${parentCategories.find((p) => p.id === c.parentId)?.name ?? c.parentId} → ${c.name}`] as [string, string])
                   ]}
                 />
-                <Button type="button" size="sm" variant="secondary" disabled={!pickCatId} onClick={handleAddCategoryStrip}>
+                <Button type="button" size="sm" className="rounded-full" disabled={!pickCatId} onClick={handleAddCategoryStrip}>
                   <Plus className="size-3.5" aria-hidden />
-                  Add category to strip
+                  Add category tab
                 </Button>
               </div>
             )}
@@ -727,53 +724,62 @@ export function HeaderNavManager() {
             {addTab === "collection" && (
               <div className="flex flex-col gap-3">
                 <Pick
-                  label="Choose a collection"
+                  label="Select Collection or Series"
                   value={pickCollectionSlug}
                   onChange={setPickCollectionSlug}
                   options={[
-                    ["", "Select collection…"],
-                    ...collections.map((c) => [c.slug, c.name] as [string, string])
+                    ["", "Choose Collection / Series…"],
+                    ...liveSeries.map((s) => [s.id, `${s.name} (${kindDisplayLabel(s.kind)})`] as [string, string])
                   ]}
                 />
-                <Button type="button" size="sm" variant="secondary" disabled={!pickCollectionSlug} onClick={handleAddCollectionStrip}>
+                <Button type="button" size="sm" className="rounded-full" disabled={!pickCollectionSlug} onClick={handleAddCollectionStrip}>
                   <Plus className="size-3.5" aria-hidden />
-                  Add collection to strip
+                  Add Collection / Series tab
                 </Button>
               </div>
             )}
 
-            {addTab === "custom" && (
-              <form onSubmit={handleAddCustomStrip} className="flex flex-col gap-3">
-                <Input
-                  label="Strip tab label"
-                  value={customTabLabel}
-                  onChange={(e) => setCustomTabLabel(e.target.value)}
-                  placeholder="e.g. Custom Sizes, Benches, School Packs"
-                  required
-                />
-                <Input
-                  label="Target link"
-                  value={customTabHref}
-                  onChange={(e) => setCustomTabHref(e.target.value)}
-                  placeholder="/shop or /contact"
-                  required
-                />
-                <Button type="submit" size="sm" variant="secondary">
-                  <Plus className="size-3.5" aria-hidden />
-                  Add custom strip item
-                </Button>
-              </form>
+            {addTab === "product" && (
+              <div className="flex flex-col gap-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
+                  <input
+                    type="search"
+                    value={stripProdSearch}
+                    onChange={(e) => setStripProdSearch(e.target.value)}
+                    placeholder="Search products…"
+                    className="h-10 w-full rounded-xl border-0 bg-surface pl-9 pr-3 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                  />
+                </div>
+                <ul className="flex max-h-56 flex-col gap-1.5 overflow-y-auto pr-1">
+                  {stripProdMatches.map((p) => (
+                    <li key={p.slug} className="flex items-center gap-2 rounded-xl bg-surface px-2.5 py-2">
+                      <AdminThumb image={p.image} products={allProducts} />
+                      <span className="min-w-0 flex-1 truncate text-caption font-medium text-ink">{p.name}</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+                        onClick={() => handleAddProductStrip(p)}
+                      >
+                        Add
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </Section>
         </div>
 
-        {/* Right Inspector */}
+        {/* Right Inspector — ZERO manual link inputs */}
         {activeData ? (
           <div className="flex flex-col gap-4">
-            <Section title={selectedKey === "mega" ? `Edit "${draft.megaMenu.label}" mega menu` : `Edit "${selectedStripItem?.label}" tab`}>
+            <Section title={selectedKey === "mega" ? `Edit "${draft.megaMenu.label}"` : `Edit "${selectedStripItem?.label}"`}>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input
-                  label="Display label on strip"
+                  label="Tab label"
                   value={activeData.label}
                   onChange={(e) => patchActive({ label: e.target.value })}
                   required
@@ -781,7 +787,7 @@ export function HeaderNavManager() {
                 {selectedKey === "mega" ? (
                   <div className="flex items-end pb-1">
                     <Check
-                      label="Show All Boards mega-menu button on strip"
+                      label="Show mega menu button on strip"
                       checked={draft.megaMenu.enabled}
                       onChange={(enabled) =>
                         mutateDraft((cur) => ({ ...cur, megaMenu: { ...cur.megaMenu, enabled } }))
@@ -790,24 +796,22 @@ export function HeaderNavManager() {
                   </div>
                 ) : (
                   <>
-                    <Input
-                      label="Tab click URL"
-                      value={selectedStripItem?.href ?? ""}
-                      onChange={(e) => patchActive({ href: e.target.value })}
+                    <CatalogDestinationSelect
+                      label="Tab opens"
+                      value={selectedStripItem?.href ?? "/shop"}
+                      categories={allCategories}
+                      series={liveSeries}
+                      products={allProducts}
+                      onSelect={(picked) =>
+                        patchActive({
+                          href: picked.href,
+                          categoryId: picked.categoryId
+                        })
+                      }
                     />
-                    <Pick
-                      label="Linked catalogue category (for auto child ranges)"
-                      value={selectedStripItem?.categoryId ?? ""}
-                      onChange={(val) => patchActive({ categoryId: val || null })}
-                      options={[
-                        ["", "None (custom links only)"],
-                        ["ceramic-boards", "Virtual collection: Ceramic Boards"],
-                        ...parentCategories.map((c) => [c.id, c.name] as [string, string])
-                      ]}
-                    />
-                    <div className="flex items-end pb-1">
+                    <div className="flex items-end pb-1 sm:col-span-2">
                       <Check
-                        label="Visible on storefront header strip"
+                        label="Visible on storefront strip"
                         checked={selectedStripItem?.visible ?? true}
                         onChange={(visible) => patchActive({ visible })}
                       />
@@ -817,15 +821,13 @@ export function HeaderNavManager() {
               </div>
             </Section>
 
-            {/* Dropdown Column 1: Child Categories & Custom Links */}
+            {/* Dropdown Column 1: Subcategories / Categories / Collections / Products */}
             <Section
-              title="Dropdown Column 1 — Child categories & links"
+              title="Dropdown left column"
               aside={
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="secondary" onClick={importRangesFromCategory}>
-                    Import from category
-                  </Button>
-                </div>
+                <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={importRangesFromCategory}>
+                  Load category subcategories
+                </Button>
               }
             >
               <div className="flex flex-col gap-4">
@@ -836,18 +838,18 @@ export function HeaderNavManager() {
                     onChange={(e) => patchActive({ rangesHeading: e.target.value })}
                   />
                   <Pick
-                    label="Source mode"
+                    label="Items source"
                     value={activeData.rangesMode}
                     onChange={(v) => patchActive({ rangesMode: v as HeaderNavRangesMode })}
                     options={[
-                      ["auto", "Auto (linked category subcategories + custom extras)"],
-                      ["custom", "Custom list only (full manual control)"]
+                      ["auto", "Auto from category"],
+                      ["custom", "Selected items below"]
                     ]}
                   />
                   {selectedKey !== "mega" && (
                     <div className="flex items-end pb-1">
                       <Check
-                        label="Show child column"
+                        label="Show left column"
                         checked={selectedStripItem?.showRanges ?? true}
                         onChange={(showRanges) => patchActive({ showRanges })}
                       />
@@ -855,69 +857,34 @@ export function HeaderNavManager() {
                   )}
                 </div>
 
-                {activeData.rangesMode === "auto" && (
-                  <p className="rounded-md border border-line bg-page px-3 py-2 text-caption text-muted">
-                    Auto mode pulls active sub-categories from{" "}
-                    <strong className="font-medium text-ink">
-                      {selectedKey === "mega" ? "all top categories" : selectedStripItem?.categoryId ?? "none"}
-                    </strong>
-                    . Add an item below or click <em>Import from category</em> to customize, edit labels, or reorder them individually.
-                  </p>
-                )}
-
                 {activeData.ranges.length > 0 && (
                   <ul className="flex flex-col gap-2">
                     {activeData.ranges.map((child, idx) => (
                       <li
                         key={`${child.id}-${idx}`}
-                        className="grid items-center gap-2 rounded-md border border-line bg-page p-2.5 sm:grid-cols-[auto_1fr_1fr_1fr_auto]"
+                        className="flex flex-wrap items-center gap-2.5 rounded-2xl bg-page/75 p-2.5"
                       >
-                        <AdminThumb image={child.image} products={q.data?.products ?? []} />
-                        <Input
-                          label={idx === 0 ? "Label" : ""}
-                          aria-label="Child item label"
-                          value={child.label}
-                          onChange={(e) => patchChildItem(idx, { label: e.target.value })}
-                        />
-                        <Input
-                          label={idx === 0 ? "Link URL" : ""}
-                          aria-label="Child item URL"
-                          value={child.href}
-                          onChange={(e) => patchChildItem(idx, { href: e.target.value })}
-                        />
-                        <Input
-                          label={idx === 0 ? "Image ID / URL" : ""}
-                          aria-label="Child item image"
-                          value={child.image ?? ""}
-                          onChange={(e) => patchChildItem(idx, { image: e.target.value || null })}
-                          placeholder="Optional"
-                        />
-                        <div className={classNames("flex items-center gap-1", idx === 0 && "sm:pt-5")}>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="quiet"
-                            aria-label="Move child item up"
-                            disabled={idx === 0}
-                            onClick={() => moveChildItem(idx, -1)}
-                          >
+                        <AdminThumb image={child.image} products={allProducts} />
+                        <div className="min-w-0 flex-1">
+                          <input
+                            aria-label="Dropdown item label"
+                            value={child.label}
+                            onChange={(e) => patchChildItem(idx, { label: e.target.value })}
+                            className="h-9 w-full rounded-xl border-0 bg-surface px-3 text-body-sm font-medium text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button type="button" size="sm" variant="quiet" aria-label="Move up" disabled={idx === 0} onClick={() => moveChildItem(idx, -1)}>
                             <ArrowUp className="size-3.5" aria-hidden />
                           </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="quiet"
-                            aria-label="Move child item down"
-                            disabled={idx === activeData.ranges.length - 1}
-                            onClick={() => moveChildItem(idx, 1)}
-                          >
+                          <Button type="button" size="sm" variant="quiet" aria-label="Move down" disabled={idx === activeData.ranges.length - 1} onClick={() => moveChildItem(idx, 1)}>
                             <ArrowDown className="size-3.5" aria-hidden />
                           </Button>
                           <Button
                             type="button"
                             size="sm"
                             variant="quiet"
-                            aria-label="Remove child item"
+                            aria-label="Remove item"
                             onClick={() =>
                               patchActive({
                                 rangesMode: "custom",
@@ -937,35 +904,34 @@ export function HeaderNavManager() {
                   key={`adder-${selectedKey}`}
                   parentCategories={parentCategories}
                   childCategories={childCategories}
-                  products={q.data?.products ?? []}
-                  defaultParentCategoryId={
-                    selectedKey === "mega" ? null : selectedStripItem?.categoryId ?? null
-                  }
+                  series={liveSeries}
+                  products={allProducts}
+                  defaultParentCategoryId={selectedKey === "mega" ? null : selectedStripItem?.categoryId ?? null}
                   onAddChildItem={addChildToActive}
                   onCategoryCreated={(created) => setCreatedCategories((cur) => [...cur, created])}
                 />
               </div>
             </Section>
 
-            {/* Dropdown Column 2: Series or Custom Links */}
+            {/* Dropdown Column 2: Collections / Series */}
             <Section
-              title="Dropdown Column 2 — Series or custom links"
+              title="Dropdown middle column — Collections & Series"
               aside={
-                <Button type="button" size="sm" variant="secondary" onClick={importSeriesToMiddle}>
-                  Load series links
+                <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={importSeriesToMiddle}>
+                  Load all Collections & Series
                 </Button>
               }
             >
               <div className="flex flex-col gap-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Pick
-                    label="Column mode"
+                    label="Display"
                     value={activeData.middleMode}
                     onChange={(v) => patchActive({ middleMode: v as HeaderNavMiddleMode })}
                     options={[
-                      ["series", "Auto: By Series (Metallic, Eco, Deluxe…)"],
-                      ["custom", "Custom links (add any items)"],
-                      ["hidden", "Hide middle column"]
+                      ["series", "Auto: Active Collections & Series"],
+                      ["custom", "Custom picked items"],
+                      ["hidden", "Hidden"]
                     ]}
                   />
                   <Input
@@ -979,43 +945,24 @@ export function HeaderNavManager() {
                 {activeData.middleMode === "custom" && (
                   <div className="flex flex-col gap-3">
                     {activeData.middleLinks.map((lnk, idx) => (
-                      <div
-                        key={lnk.id}
-                        className="grid items-center gap-2 rounded-md border border-line bg-page p-2.5 sm:grid-cols-[1fr_1fr_1fr_auto]"
-                      >
+                      <div key={lnk.id} className="grid items-center gap-2 rounded-2xl bg-page/75 p-2.5 sm:grid-cols-[1fr_1fr_auto]">
                         <Input
-                          label={idx === 0 ? "Title" : ""}
-                          aria-label="Link title"
+                          label={idx === 0 ? "Label" : ""}
+                          aria-label="Middle link label"
                           value={lnk.label}
                           onChange={(e) =>
                             patchActive({
-                              middleLinks: activeData.middleLinks.map((x, j) =>
-                                j === idx ? { ...x, label: e.target.value } : x
-                              )
+                              middleLinks: activeData.middleLinks.map((x, j) => (j === idx ? { ...x, label: e.target.value } : x))
                             })
                           }
                         />
                         <Input
-                          label={idx === 0 ? "Subtitle" : ""}
-                          aria-label="Link subtitle"
+                          label={idx === 0 ? "Subtitle (optional)" : ""}
+                          aria-label="Middle link subtitle"
                           value={lnk.subtitle ?? ""}
                           onChange={(e) =>
                             patchActive({
-                              middleLinks: activeData.middleLinks.map((x, j) =>
-                                j === idx ? { ...x, subtitle: e.target.value || null } : x
-                              )
-                            })
-                          }
-                        />
-                        <Input
-                          label={idx === 0 ? "URL" : ""}
-                          aria-label="Link URL"
-                          value={lnk.href}
-                          onChange={(e) =>
-                            patchActive({
-                              middleLinks: activeData.middleLinks.map((x, j) =>
-                                j === idx ? { ...x, href: e.target.value } : x
-                              )
+                              middleLinks: activeData.middleLinks.map((x, j) => (j === idx ? { ...x, subtitle: e.target.value || null } : x))
                             })
                           }
                         />
@@ -1023,13 +970,7 @@ export function HeaderNavManager() {
                           <Button type="button" size="sm" variant="quiet" disabled={idx === 0} onClick={() => moveMiddleLink(idx, -1)}>
                             <ArrowUp className="size-3.5" aria-hidden />
                           </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="quiet"
-                            disabled={idx === activeData.middleLinks.length - 1}
-                            onClick={() => moveMiddleLink(idx, 1)}
-                          >
+                          <Button type="button" size="sm" variant="quiet" disabled={idx === activeData.middleLinks.length - 1} onClick={() => moveMiddleLink(idx, 1)}>
                             <ArrowDown className="size-3.5" aria-hidden />
                           </Button>
                           <Button
@@ -1048,43 +989,36 @@ export function HeaderNavManager() {
                       </div>
                     ))}
 
-                    <form
-                      onSubmit={addCustomMiddleLink}
-                      className="grid gap-2 rounded-md border border-line bg-subtle/40 p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
-                    >
-                      <Input
-                        label="Add custom link label"
-                        value={midLabel}
-                        onChange={(e) => setMidLabel(e.target.value)}
-                        placeholder="e.g. Custom Cut Quote"
-                        required
+                    <div className="rounded-2xl bg-page/65 p-3.5">
+                      <CatalogDestinationSelect
+                        label="Add a Collection / Series, Category, or Product"
+                        value="/shop"
+                        categories={allCategories}
+                        series={liveSeries}
+                        products={allProducts}
+                        onSelect={(picked) => {
+                          patchActive({
+                            middleMode: "custom",
+                            middleLinks: [
+                              ...activeData.middleLinks,
+                              {
+                                id: makeNavId(`${picked.label}-${Date.now().toString(36).slice(-4)}`),
+                                label: picked.label,
+                                subtitle: null,
+                                href: picked.href
+                              }
+                            ]
+                          });
+                        }}
                       />
-                      <Input
-                        label="Subtitle (optional)"
-                        value={midSubtitle}
-                        onChange={(e) => setMidSubtitle(e.target.value)}
-                        placeholder="Non-standard sizes"
-                      />
-                      <Input
-                        label="Link URL"
-                        value={midHref}
-                        onChange={(e) => setMidHref(e.target.value)}
-                        placeholder="/contact"
-                        required
-                      />
-                      <div className="flex items-end">
-                        <Button type="submit" size="sm" variant="secondary">
-                          Add
-                        </Button>
-                      </div>
-                    </form>
+                    </div>
                   </div>
                 )}
               </div>
             </Section>
 
-            {/* Dropdown Column 3: Lookup / Featured Products + CTA */}
-            <Section title="Dropdown Column 3 — Lookup featured products & button">
+            {/* Dropdown Column 3: Products + Bottom CTA */}
+            <Section title="Dropdown right column — Featured products & button">
               <div className="flex flex-col gap-4">
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Input
@@ -1093,20 +1027,28 @@ export function HeaderNavManager() {
                     onChange={(e) => patchActive({ featuredHeading: e.target.value })}
                   />
                   <Input
-                    label="Bottom button label"
+                    label="Button label"
                     value={activeData.ctaLabel}
                     onChange={(e) => patchActive({ ctaLabel: e.target.value })}
-                    placeholder="Leave empty to hide button"
+                    placeholder="Optional"
                   />
-                  <Input
-                    label="Bottom button URL"
+                  <CatalogDestinationSelect
+                    label="Button opens"
                     value={activeData.ctaHref}
-                    onChange={(e) => patchActive({ ctaHref: e.target.value })}
+                    categories={allCategories}
+                    series={liveSeries}
+                    products={allProducts}
+                    onSelect={(picked) =>
+                      patchActive({
+                        ctaHref: picked.href,
+                        ctaLabel: activeData.ctaLabel || `Browse ${picked.label}`
+                      })
+                    }
                   />
                 </div>
 
                 <Check
-                  label="Show featured product cards in this dropdown"
+                  label="Show product cards in dropdown"
                   checked={activeData.showFeatured}
                   onChange={(showFeatured) => patchActive({ showFeatured })}
                 />
@@ -1114,7 +1056,7 @@ export function HeaderNavManager() {
                 {activeData.showFeatured && (
                   <ProductLookupPicker
                     key={`lookup-${selectedKey}`}
-                    products={q.data?.products ?? []}
+                    products={allProducts}
                     categories={allCategories}
                     selectedSlugs={activeData.featuredSlugs}
                     onChange={(featuredSlugs) => patchActive({ featuredSlugs })}
@@ -1124,8 +1066,8 @@ export function HeaderNavManager() {
             </Section>
           </div>
         ) : (
-          <Section title="Select an item">
-            <p className="text-body-sm text-muted">Pick an item on the left strip list or add a category to edit its dropdown.</p>
+          <Section title="Select a tab">
+            <p className="text-body-sm text-muted">Click any tab above or on the left to configure it.</p>
           </Section>
         )}
       </div>

@@ -213,9 +213,9 @@ export function AdminProductCard({
   const extraSizes = Math.max(0, variants.length - quickSizes.length);
 
   return (
-    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-shadow hover:shadow-md">
-      {/* Storefront-style square/landscape product image frame */}
-      <div className="relative aspect-[4/3] overflow-hidden border-b border-line bg-white p-4">
+    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl bg-subtle/45 transition-colors hover:bg-subtle/70">
+      {/* Storefront-style borderless product image frame */}
+      <div className="relative aspect-[4/3] overflow-hidden bg-surface p-4">
         <Link href={`/admin/products/${product.slug}/edit`} className="block h-full w-full">
           {imgSrc ? (
             /* eslint-disable-next-line @next/next/no-img-element */
@@ -226,10 +226,9 @@ export function AdminProductCard({
               className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
             />
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-subtle/40 px-3 text-center">
+            <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-xl bg-subtle/50 px-3 text-center">
               <ImageOff className="size-5 text-muted" aria-hidden />
-              <span className="text-caption font-medium text-muted">No product photo yet</span>
-              <span className="text-[0.6875rem] text-muted/80">Open Studio to add cover</span>
+              <span className="text-caption font-medium text-muted">No photo</span>
             </div>
           )}
         </Link>
@@ -259,13 +258,11 @@ export function AdminProductCard({
                   rpc("admin_upsert_product", { p: { id: product.id, featured: !product.featured } })
                 )
               }
-              title={product.featured ? "Featured on storefront (click to toggle)" : "Mark as featured"}
+              title={product.featured ? "Featured on storefront" : "Mark as featured"}
               aria-label="Toggle featured"
               className={classNames(
-                "flex size-8 items-center justify-center rounded-full border bg-surface/95 backdrop-blur transition-colors",
-                product.featured
-                  ? "border-amber-300 text-amber-500"
-                  : "border-line text-muted hover:text-ink"
+                "flex size-8 items-center justify-center rounded-full bg-subtle/85 backdrop-blur transition-colors",
+                product.featured ? "text-amber-500" : "text-muted hover:text-ink"
               )}
             >
               <Star className={classNames("size-4", product.featured && "fill-current")} aria-hidden />
@@ -275,7 +272,7 @@ export function AdminProductCard({
               target="_blank"
               title="Open live storefront page"
               aria-label={`View ${product.name} live`}
-              className="flex size-8 items-center justify-center rounded-full border border-line bg-surface/95 text-muted backdrop-blur transition-colors hover:text-ink"
+              className="flex size-8 items-center justify-center rounded-full bg-subtle/85 text-muted backdrop-blur transition-colors hover:text-ink"
             >
               <ExternalLink className="size-3.5" aria-hidden />
             </StorefrontLink>
@@ -308,10 +305,10 @@ export function AdminProductCard({
                   type="button"
                   onClick={() => setSelectedVariantId(v.id)}
                   className={classNames(
-                    "inline-flex min-h-7 items-center rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium transition-colors",
+                    "inline-flex min-h-7 items-center rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium transition-colors",
                     selected
-                      ? "border-primary bg-primary text-onprimary"
-                      : "border-line bg-page text-ink-soft hover:border-ink/40 hover:text-ink"
+                      ? "bg-ink text-page"
+                      : "bg-surface text-ink-soft hover:bg-hair hover:text-ink"
                   )}
                 >
                   {compactSizeChip(v.title)}
@@ -321,7 +318,7 @@ export function AdminProductCard({
             {extraSizes > 0 && (
               <Link
                 href={`/admin/products/${product.slug}/edit`}
-                className="inline-flex min-h-7 items-center rounded-full border border-line px-2 py-0.5 text-[0.6875rem] font-medium text-muted hover:text-ink"
+                className="inline-flex min-h-7 items-center rounded-full bg-surface px-2.5 py-0.5 text-[0.6875rem] font-medium text-muted hover:text-ink"
               >
                 +{extraSizes}
               </Link>
@@ -367,7 +364,7 @@ export function AdminProductCard({
 
         {/* Inline Quick Edit Accordion */}
         {quickOpen && !archived && (
-          <div className="mt-1 flex flex-col gap-3 rounded-xl border border-line bg-subtle/50 p-3">
+          <div className="mt-1 flex flex-col gap-3 rounded-2xl bg-surface p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-caption font-semibold text-ink">
                 Quick edit {activeVariant ? `· ${compactSizeChip(activeVariant.title)}` : ""}
@@ -387,7 +384,7 @@ export function AdminProductCard({
               <input
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                className="h-8 rounded-lg border-0 bg-subtle/65 px-2.5 text-caption text-ink focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
               />
             </label>
 
@@ -401,7 +398,7 @@ export function AdminProductCard({
                     value={priceInput}
                     onChange={(e) => setPriceInput(e.target.value)}
                     placeholder="On req"
-                    className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-caption text-ink focus:border-primary focus:outline-none"
+                    className="h-8 rounded-lg border-0 bg-subtle/65 px-2 text-caption text-ink focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
                   />
                 </label>
                 <label className="flex flex-col gap-1">
@@ -412,7 +409,7 @@ export function AdminProductCard({
                     value={mrpInput}
                     onChange={(e) => setMrpInput(e.target.value)}
                     placeholder="None"
-                    className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-caption text-ink focus:border-primary focus:outline-none"
+                    className="h-8 rounded-lg border-0 bg-subtle/65 px-2 text-caption text-ink focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
                   />
                 </label>
                 <label className="flex flex-col gap-1">
@@ -422,7 +419,7 @@ export function AdminProductCard({
                     value={stockInput}
                     onChange={(e) => setStockInput(e.target.value)}
                     disabled={!activeVariant.track_inventory}
-                    className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-caption text-ink disabled:opacity-50 focus:border-primary focus:outline-none"
+                    className="h-8 rounded-lg border-0 bg-subtle/65 px-2 text-caption text-ink disabled:opacity-50 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
                   />
                 </label>
               </div>
@@ -431,7 +428,7 @@ export function AdminProductCard({
             <div className="flex flex-wrap items-center gap-1.5">
               <Button size="sm" loading={busy} onClick={() => void saveVariantInline()} className="h-8 rounded-full px-3 text-caption">
                 <Check className="size-3.5" aria-hidden />
-                Save quick changes
+                Save
               </Button>
               <Button
                 size="sm"
@@ -442,17 +439,17 @@ export function AdminProductCard({
                     rpc("admin_upsert_product", { p: { id: product.id, published: !product.published } })
                   )
                 }
-                className="h-8 rounded-full px-3 text-caption"
+                className="h-8 rounded-full !border-0 !bg-subtle px-3 text-caption !text-ink hover:!bg-hair"
               >
-                {product.published ? "Make Draft" : "Publish"}
+                {product.published ? "Draft" : "Publish"}
               </Button>
             </div>
 
             {!product.enquiry_only && variants.some((v) => v.price_mode === "fixed" && v.price_inr !== null) && (
-              <div className="border-t border-line pt-2.5">
+              <div className="pt-1">
                 <p className="mb-1.5 flex items-center gap-1 text-[0.6875rem] font-medium text-muted">
                   <Percent className="size-3" aria-hidden />
-                  Instant discount (all sizes)
+                  Instant discount
                 </p>
                 <div className="flex flex-wrap items-center gap-1">
                   {[10, 15, 20, 25].map((pct) => (
@@ -461,7 +458,7 @@ export function AdminProductCard({
                       type="button"
                       disabled={busy}
                       onClick={() => void applyAllVariantDiscount(pct)}
-                      className="rounded-full border border-line-strong bg-surface px-2 py-1 text-[0.6875rem] font-semibold text-ink hover:border-primary hover:text-primary"
+                      className="rounded-full bg-subtle px-2.5 py-1 text-[0.6875rem] font-semibold text-ink hover:bg-hair"
                     >
                       -{pct}%
                     </button>
@@ -471,7 +468,7 @@ export function AdminProductCard({
                       type="button"
                       disabled={busy}
                       onClick={() => void applyAllVariantDiscount(0)}
-                      className="rounded-full border border-line bg-surface px-2 py-1 text-[0.6875rem] font-medium text-muted hover:text-danger"
+                      className="rounded-full bg-subtle px-2.5 py-1 text-[0.6875rem] font-medium text-muted hover:text-danger"
                     >
                       Clear
                     </button>
@@ -485,7 +482,7 @@ export function AdminProductCard({
                       onChange={(e) => setDiscountInput(e.target.value)}
                       placeholder="%"
                       aria-label="Custom discount percent"
-                      className="h-7 w-12 rounded-full border border-line-strong bg-surface px-2 text-center text-[0.6875rem]"
+                      className="h-7 w-12 rounded-full border-0 bg-subtle/70 px-2 text-center text-[0.6875rem] focus:outline-none focus:ring-2 focus:ring-ink/15"
                     />
                     <button
                       type="button"
@@ -510,7 +507,7 @@ export function AdminProductCard({
         )}
 
         {/* Footer actions */}
-        <div className="mt-auto flex items-center gap-1.5 border-t border-line pt-3">
+        <div className="mt-auto flex items-center gap-1.5 pt-2">
           {archived ? (
             <Button
               size="sm"
@@ -521,7 +518,7 @@ export function AdminProductCard({
                   rpc("admin_restore_product", { p_product_id: product.id, p_publish: false })
                 )
               }
-              className="w-full rounded-full"
+              className="w-full rounded-full !border-0 !bg-surface"
             >
               Restore to products
             </Button>
@@ -538,14 +535,14 @@ export function AdminProductCard({
                 type="button"
                 onClick={() => setQuickOpen((v) => !v)}
                 className={classNames(
-                  "inline-flex h-9 items-center gap-1 rounded-full border px-3 text-caption font-medium transition-colors",
+                  "inline-flex h-9 items-center gap-1 rounded-full px-3 text-caption font-medium transition-colors",
                   quickOpen
-                    ? "border-primary bg-primary-soft text-primary-strong"
-                    : "border-line-strong bg-surface text-ink hover:bg-subtle"
+                    ? "bg-ink text-page"
+                    : "bg-surface text-ink hover:bg-hair"
                 )}
               >
                 <Pencil className="size-3.5" aria-hidden />
-                Quick edit
+                Quick
               </button>
               <button
                 type="button"
@@ -557,7 +554,7 @@ export function AdminProductCard({
                 }}
                 aria-label={`Archive ${product.name}`}
                 title="Archive product"
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line text-muted transition-colors hover:border-danger/40 hover:text-danger"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-surface text-muted transition-colors hover:bg-red-50 hover:text-danger"
               >
                 <Trash2 className="size-3.5" aria-hidden />
               </button>

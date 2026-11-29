@@ -25,7 +25,7 @@ function Shell({ title, lede, children }: { title: string; lede: string; childre
           <h1 className="font-display text-h1 font-extrabold text-ink">{title}</h1>
           <p className="max-w-reading text-body leading-relaxed text-muted">{lede}</p>
         </div>
-        <div className="rounded-xl border border-line bg-surface p-lg">{children}</div>
+        <div>{children}</div>
       </div>
     </div>
   );
@@ -45,13 +45,16 @@ export function ForgotPasswordPanel({ next }: { next: string }) {
   const nextPath = safeNextPath(next, "/account");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy) return;
+    setFormError(null);
     const emailError = validateEmail(email);
     setError(emailError);
     if (emailError) return;
@@ -59,9 +62,13 @@ export function ForgotPasswordPanel({ next }: { next: string }) {
     setBusy(true);
     try {
       const result = await sendPasswordReset(email, captchaToken ?? undefined);
-      /* The same confirmation either way, so this cannot probe for accounts. */
-      if (!result.ok && result.field === "email") {
-        setError(result.message);
+      if (!result.ok) {
+        if (result.field === "email") {
+          setError(result.message);
+        } else {
+          setFormError(result.message);
+        }
+        setCaptchaReset((value) => value + 1);
         return;
       }
       setSent(true);
@@ -85,6 +92,8 @@ export function ForgotPasswordPanel({ next }: { next: string }) {
               onClick={() => {
                 setSent(false);
                 setEmail("");
+                setFormError(null);
+                setCaptchaReset((value) => value + 1);
               }}
             >
               Try another email
@@ -104,6 +113,11 @@ export function ForgotPasswordPanel({ next }: { next: string }) {
       lede="Enter the email on your Plusmark account. We will send a link that lets you choose a new password."
     >
       <form onSubmit={submit} noValidate className="flex flex-col gap-md">
+        {formError && (
+          <Notice tone="danger" title="Could not send reset email">
+            {formError}
+          </Notice>
+        )}
         <TextField
           id="forgot-email"
           label="Email"
@@ -115,8 +129,8 @@ export function ForgotPasswordPanel({ next }: { next: string }) {
           onChange={(event) => setEmail(event.target.value)}
           error={error}
         />
-        <CaptchaField onToken={setCaptchaToken} />
-        <Button type="submit" fullWidth disabled={busy}>
+        <CaptchaField onToken={setCaptchaToken} resetKey={captchaReset} />
+        <Button type="submit" fullWidth disabled={busy} className="h-12 rounded-full">
           {busy ? "Sending…" : "Send reset link"}
           {!busy && <ArrowRight className="size-4" aria-hidden />}
         </Button>
@@ -254,7 +268,7 @@ export function ResetPasswordPanel() {
             </p>
           </div>
         )}
-        <Button type="submit" fullWidth disabled={busy}>
+        <Button type="submit" fullWidth disabled={busy} className="h-12 rounded-full">
           {busy ? "Updating…" : "Update password"}
         </Button>
       </form>
@@ -266,6 +280,8 @@ export function VerifyEmailPanel({ email: initialEmail, verified }: { email: str
   const [email, setEmail] = useState(initialEmail);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [cooldown, startCooldown] = useCooldown();
   const toast = useToast();
 
@@ -276,12 +292,14 @@ export function VerifyEmailPanel({ email: initialEmail, verified }: { email: str
     if (emailError) return;
     setBusy(true);
     try {
-      const result = await resendVerification(email);
+      const result = await resendVerification(email, captchaToken ?? undefined);
       if (!result.ok) {
         setError(result.message);
+        setCaptchaReset((value) => value + 1);
         return;
       }
       startCooldown();
+      setCaptchaReset((value) => value + 1);
       toast.push("Verification email sent.", "success");
     } finally {
       setBusy(false);
@@ -319,7 +337,8 @@ export function VerifyEmailPanel({ email: initialEmail, verified }: { email: str
           onChange={(event) => setEmail(event.target.value)}
           error={error}
         />
-        <Button onClick={resend} disabled={busy || cooldown > 0} fullWidth>
+        <CaptchaField onToken={setCaptchaToken} resetKey={captchaReset} />
+        <Button onClick={resend} disabled={busy || cooldown > 0} fullWidth className="h-12 rounded-full">
           {busy ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend verification email"}
         </Button>
         <p className="text-center text-caption text-muted">

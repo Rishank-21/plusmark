@@ -138,24 +138,23 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
         ]}
         lede={`Placed ${formatDateTime(order.placedAt)} · ${order.email}`}
         actions={
-          <ButtonLink href="/admin/orders" variant="secondary">
+          <ButtonLink href="/admin/orders" variant="secondary" size="sm" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">
             All orders
           </ButtonLink>
         }
       />
 
       <div className="flex flex-wrap items-center gap-3">
-        {isLocalOnly && <Badge tone="demo">Placed on this device</Badge>}
+        {isLocalOnly && <Badge tone="demo">Local preview</Badge>}
         <StatusBadge status={order.status} />
         <StatusBadge status={order.paymentStatus} />
         <Badge tone="demo">{order.paymentMethod.replace(/_/g, " ")}</Badge>
-        <span className="text-caption text-graphite">{formatDate(order.placedAt)}</span>
+        <span className="text-caption text-muted">{formatDate(order.placedAt)}</span>
       </div>
 
       {isLocalOnly && (
-        <p className="rounded-xs border border-warning/30 bg-warning-wash px-3 py-2 text-caption text-ink">
-          This order exists only in this browser. A status change here is saved locally, and the customer sees it only on
-          this device. Guest orders are not written to Supabase.
+        <p className="rounded-xl bg-warning-wash px-3.5 py-2.5 text-caption text-ink">
+          Local device order only.
         </p>
       )}
 
@@ -172,37 +171,37 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(20rem,0.8fr)] xl:items-start">
         <div className="flex min-w-0 flex-col gap-6">
-          <AdminPanel title="Order lines" description="Recorded line items, prices and quantities." padded={false}>
-            <div className="overflow-x-auto">
+          <AdminPanel title="Items" padded={false}>
+            <div className="overflow-x-auto p-1.5">
               <table className="w-full min-w-[40rem] border-collapse text-left">
-                <thead className="bg-sand/45">
+                <thead>
                   <tr>
                     {["Product", "Size / SKU", "Qty", "Unit", "Line total"].map((label, index) => (
                       <th
                         key={label}
                         scope="col"
-                        className={`px-4 py-3 text-label font-medium uppercase tracking-[0.1em] text-graphite ${index > 2 ? "text-right" : ""}`}
+                        className={`px-3.5 py-2.5 text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-muted ${index > 2 ? "text-right" : ""}`}
                       >
                         {label}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-hair">
+                <tbody>
                   {order.lines.map((line) => (
-                    <tr key={line.id}>
-                      <th scope="row" className="px-4 py-3 text-body-sm font-medium text-ink">
+                    <tr key={line.id} className="transition-colors hover:bg-subtle/45">
+                      <th scope="row" className="px-3.5 py-3 text-body-sm font-medium text-ink">
                         <Link href={`/product/${line.slug}`} className="underline decoration-hair-strong underline-offset-4 hover:decoration-ink">
                           {line.name}
                         </Link>
                       </th>
-                      <td className="px-4 py-3 text-caption text-graphite">
+                      <td className="px-3.5 py-3 text-caption text-muted">
                         {line.variantLabel}
                         <span className="block tabular">{line.sku}</span>
                       </td>
-                      <td className="tabular px-4 py-3 text-right text-body-sm">{line.quantity}</td>
-                      <td className="tabular px-4 py-3 text-right text-body-sm">{formatInr(line.unitPriceInr)}</td>
-                      <td className="tabular px-4 py-3 text-right text-body-sm font-medium">{formatInr(line.lineTotalInr)}</td>
+                      <td className="tabular px-3.5 py-3 text-right text-body-sm">{line.quantity}</td>
+                      <td className="tabular px-3.5 py-3 text-right text-body-sm">{formatInr(line.unitPriceInr)}</td>
+                      <td className="tabular px-3.5 py-3 text-right text-body-sm font-medium">{formatInr(line.lineTotalInr)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -211,16 +210,13 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
           </AdminPanel>
 
           <AdminPanel
-            title="Dispatch record"
-            description={order.shipment ? `${order.shipment.carrier ?? "Carrier not set"} · AWB ${order.shipment.awb ?? "not assigned"}` : "No shipment events are recorded for this order."}
+            title="Dispatch"
+            description={order.shipment ? `${order.shipment.carrier ?? "Carrier unset"} · ${order.shipment.awb ?? "No AWB"}` : undefined}
           >
             <StatusTimeline events={order.shipment?.events ?? []} currentStatus={order.status} />
           </AdminPanel>
 
-          <AdminPanel
-            title="Change fulfilment status"
-            description="The new status is written to the order and shown in the customer's account."
-          >
+          <AdminPanel title="Fulfilment status">
             {transitions.length ? (
               <div className="flex flex-wrap gap-2">
                 {transitions.map((next) => (
@@ -228,6 +224,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                     key={next}
                     variant={next === "cancelled" ? "secondary" : "primary"}
                     size="sm"
+                    className={next === "cancelled" ? "rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" : "rounded-full"}
                     disabled={saving}
                     onClick={() => setPendingMove(next)}
                   >
@@ -237,12 +234,8 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                 ))}
               </div>
             ) : (
-              <p className="text-body-sm text-graphite">This status has no forward transition.</p>
+              <p className="text-body-sm text-muted">No further status transitions.</p>
             )}
-            <p className="pt-3 text-caption leading-relaxed text-graphite">
-              Status changes do not alter the payment record. A payment is only marked paid by a verified server-side
-              gateway confirmation.
-            </p>
           </AdminPanel>
         </div>
 
@@ -285,6 +278,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                 <TextField
                   id="order-courier"
                   label="Courier"
+                  inputClassName="!border-0 !bg-surface !rounded-xl focus-visible:!ring-ink/15"
                   value={tracking.courierName}
                   onChange={(event) => setTracking((current) => ({ ...current, courierName: event.target.value }))}
                   placeholder="e.g. Delhivery"
@@ -292,6 +286,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                 <TextField
                   id="order-awb"
                   label="Tracking / AWB number"
+                  inputClassName="!border-0 !bg-surface !rounded-xl focus-visible:!ring-ink/15"
                   value={tracking.trackingNumber}
                   onChange={(event) => setTracking((current) => ({ ...current, trackingNumber: event.target.value }))}
                 />
@@ -299,16 +294,14 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                   id="order-tracking-url"
                   label="Tracking link"
                   optional
+                  inputClassName="!border-0 !bg-surface !rounded-xl focus-visible:!ring-ink/15"
                   value={tracking.trackingUrl}
                   onChange={(event) => setTracking((current) => ({ ...current, trackingUrl: event.target.value }))}
                   placeholder="https://…"
                 />
-                <Button size="sm" onClick={() => void saveTracking()} loading={trackingSaving} disabled={trackingSaving}>
+                <Button size="sm" className="rounded-full" onClick={() => void saveTracking()} loading={trackingSaving} disabled={trackingSaving}>
                   Save tracking
                 </Button>
-                <p className="text-caption leading-relaxed text-graphite">
-                  Saved tracking appears on the customer&apos;s order page. It does not change the order status.
-                </p>
               </div>
             )}
           </AdminPanel>
@@ -316,21 +309,18 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
           <AdminPanel title="Payment">
             <dl className="flex flex-col gap-2 text-body-sm">
               <div className="flex justify-between gap-3">
-                <dt className="text-graphite">Status</dt>
+                <dt className="text-muted">Status</dt>
                 <dd><StatusBadge status={order.paymentStatus} /></dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-graphite">Method</dt>
+                <dt className="text-muted">Method</dt>
                 <dd className="text-ink">{order.paymentMethod.replace(/_/g, " ")}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-graphite">Total</dt>
+                <dt className="text-muted">Total</dt>
                 <dd className="tabular font-medium">{order.totals.totalInr === null ? "To confirm" : formatInr(order.totals.totalInr)}</dd>
               </div>
             </dl>
-            <p className="mt-4 border-t border-hair pt-3 text-caption leading-relaxed text-graphite">
-              Payment state is read-only here. It changes only when a server-verified gateway event arrives.
-            </p>
           </AdminPanel>
         </div>
       </div>

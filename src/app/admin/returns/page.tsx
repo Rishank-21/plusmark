@@ -22,13 +22,13 @@ export default function AdminReturnsPage() {
   const rows = (q.data ?? []).filter((r) => status === "all" || (status === "open" ? open.includes(r.status) : r.status === status));
   return (
     <>
-      <AdminPageHeader title="Returns" crumbs={[{ label: "Admin", href: "/admin" }, { label: "Returns" }]} lede="Open an order to approve, receive and refund a return." />
-      <div className="mb-4 max-w-xs">
-        <Pick label="Show" value={status} onChange={setStatus} options={[["open", "Open"], ["requested", "Waiting for a decision"], ["received", "Received, refund due"], ["refunded", "Refunded"], ["rejected", "Rejected"], ["all", "All"]]} />
+      <AdminPageHeader title="Returns" crumbs={[{ label: "Admin", href: "/admin" }, { label: "Returns" }]} />
+      <div className="mb-4 max-w-xs rounded-2xl bg-subtle/50 p-3.5">
+        <Pick label="Filter" value={status} onChange={setStatus} options={[["open", "Open"], ["requested", "Requested"], ["received", "Received"], ["refunded", "Refunded"], ["rejected", "Rejected"], ["all", "All"]]} />
       </div>
       {q.error && <ErrorLine message={q.error} onRetry={q.reload} />}
       {q.loading && !q.data ? <Loading what="Loading returns" /> : (
-        <div className="rounded-md border border-line bg-surface p-2">
+        <div className="rounded-2xl bg-subtle/50 p-2">
           <SimpleTable
             head={["Return", "Order", "Customer", "Reason", "Units", "Resolution", "Status", "Refund"]}
             empty="No returns in this list."

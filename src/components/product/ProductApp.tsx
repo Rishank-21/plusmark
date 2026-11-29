@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, MessageCircle, Ruler, Star } from "lucide-react";
 import { Gallery } from "@/components/product/Gallery";
+import { MarketplaceChips } from "@/components/product/MarketplaceChips";
 import { Amount, DeliveryLocationLine, PincodeModal, PurchasePanel } from "@/components/product/PurchasePanel";
 import { ProductDetailSections, ProductSizeGuideTable } from "@/components/product/ProductDetailSections";
 import { ProductReviews } from "@/components/product/ProductReviews";
@@ -213,6 +214,88 @@ export function ProductApp({
     ...(companions ? [{ id: "companions" as const, label: "Completes the Setup" }] : [])
   ];
 
+  const detailPanels: Record<DetailSectionId, ReactNode> = {
+    details: (
+      <ProductDetailSections
+        product={product}
+        selectedVariant={variant}
+        onOpenSizeGuide={() => setSizeGuideOpen(true)}
+        layout="wide"
+      />
+    ),
+    delivery: (
+      <div className="grid gap-5 text-body-sm sm:gap-8 lg:grid-cols-2 lg:gap-12">
+        <div className="flex flex-col gap-3">
+          <DeliveryLocationLine pincode={pincode} onOpen={openPincode} />
+          <p className="leading-relaxed text-muted">
+            <strong className="font-semibold text-ink">Pan-India dispatch:</strong> Transport method and delivery
+            estimate are confirmed against your PIN code when the invoice is raised.{" "}
+            <Link href="/policies/shipping" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+              Shipping details
+            </Link>
+          </p>
+          <p className="leading-relaxed text-muted">
+            <strong className="font-semibold text-ink">Free Ahmedabad pickup:</strong> Collect your order directly
+            from our Narolgam works with zero transport charge.
+          </p>
+        </div>
+        <div className="flex flex-col gap-3">
+          <p className="leading-relaxed text-muted">
+            <strong className="font-semibold text-ink">GST invoice with HSN:</strong> Raised on every order
+            {product.hsnCode ? ` (HSN ${product.hsnCode})` : ""}. Eligible businesses can claim input tax credit.
+          </p>
+          <p className="leading-relaxed text-muted">
+            <strong className="font-semibold text-ink">Retail & bulk pricing:</strong> Order a single board online
+            or request institutional bulk rates via{" "}
+            <Link href={`/contact?product=${encodeURIComponent(product.slug)}`} className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+              the order desk
+            </Link>
+            .
+          </p>
+        </div>
+      </div>
+    ),
+    care: (
+      <div className="grid gap-5 text-body-sm leading-relaxed text-muted sm:gap-6 lg:grid-cols-3 lg:gap-10">
+        <div>
+          <h3 className="pb-1.5 text-body-sm font-semibold text-ink">Wall mounting</h3>
+          <p>
+            Boards up to 4 × 3 ft mount cleanly with standard anchors and a level; larger spans should be fixed
+            into studs or with two fixings per edge using the frame channel.
+          </p>
+        </div>
+        <div>
+          <h3 className="pb-1.5 text-body-sm font-semibold text-ink">Surface care</h3>
+          <p>
+            Wipe dry-erase boards with a dry eraser first, then a soft cloth. Avoid solvent cleaners on printed
+            faces. Chalk boards wipe with a damp cloth; let dry before reuse.
+          </p>
+        </div>
+        <div>
+          <h3 className="pb-1.5 text-body-sm font-semibold text-ink">Custom layouts</h3>
+          <p>
+            Non-standard dimensions, split notice/marker panels, ruled grids and double-sided builds are
+            manufactured to order after price confirmation.
+          </p>
+        </div>
+      </div>
+    ),
+    reviews: (
+      <ProductReviews
+        productName={product.name}
+        productSlug={product.slug}
+        onSummaryChange={setReviewSummary}
+        embedded
+        embeddedLayout="wide"
+      />
+    ),
+    showcase: hasShowcase ? (
+      <ProductStory slug={product.slug} name={product.name} media={product.aPlusMedia} embedded />
+    ) : null,
+    compare: comparison ?? null,
+    companions: companions ?? null
+  };
+
   return (
     <>
       <div className="product-page-shell">
@@ -226,21 +309,21 @@ export function ProductApp({
           />
         </div>
 
-        <div className="pm-shell pb-6 lg:pb-12">
+        <div className="pm-shell pb-8 lg:pb-12">
           <div
             id="pdp-main"
-            className="grid min-w-0 gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.28fr)_minmax(21rem,28rem)] lg:items-start lg:gap-12 xl:gap-16"
+            className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.22fr)_minmax(21rem,28rem)] lg:items-start lg:gap-10 xl:gap-12"
           >
             <div className="min-w-0 lg:sticky lg:top-[calc(var(--pm-header-h)+1.25rem)] lg:self-start">
               <Gallery key={product.slug} product={product} />
             </div>
 
-            <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-              <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-5">
+              <div className="flex flex-col gap-1.5">
                 {series && (
                   <p className="text-caption font-semibold text-primary-strong">{series.name}</p>
                 )}
-                <h1 className="font-display text-[1.375rem] font-bold leading-[1.22] tracking-[-0.015em] text-ink sm:text-[1.75rem]">
+                <h1 className="font-display text-[1.5rem] font-bold leading-[1.2] tracking-[-0.015em] text-ink sm:text-[1.75rem]">
                   {product.name}
                 </h1>
                 {subtitle && (
@@ -293,6 +376,12 @@ export function ProductApp({
                     Quoted for your size & quantity · Custom sizes available
                   </p>
                 )}
+                <MarketplaceChips
+                  amazonUrl={product.amazonUrl}
+                  amazonPriceInr={product.amazonPriceInr}
+                  flipkartUrl={product.flipkartUrl}
+                  flipkartPriceInr={product.flipkartPriceInr}
+                />
               </div>
 
               <div ref={sizeRef} className="scroll-mt-56 pt-1">
@@ -305,7 +394,7 @@ export function ProductApp({
                     <button
                       type="button"
                       onClick={() => setSizeGuideOpen(true)}
-                      className="inline-flex items-center gap-1.5 text-caption font-medium text-ink transition-colors hover:text-muted"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-subtle px-3 py-1 text-[0.75rem] font-medium text-ink transition-colors hover:bg-hair"
                     >
                       <Ruler className="size-3.5" aria-hidden />
                       Size Guide
@@ -361,177 +450,52 @@ export function ProductApp({
         <section
           id="pdp-details-menu"
           aria-label="Product specifications, delivery, care, reviews and comparisons"
-          className="pm-shell scroll-mt-24 border-t border-line lg:scroll-mt-32"
+          className="pm-shell scroll-mt-24 pt-2 lg:scroll-mt-32 lg:pt-4"
         >
-          <div className="max-lg:-mx-md max-lg:px-md flex items-center gap-2 overflow-x-auto py-3 no-scrollbar lg:mx-0 lg:flex-wrap lg:justify-between lg:gap-x-2 lg:gap-y-1.5 lg:overflow-visible lg:px-0 lg:py-4">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2 lg:py-3">
             {horizontalSections.map((section) => {
               const isOpen = activeSection === section.id;
               return (
-                <button
-                  key={section.id}
-                  id={`pdp-tab-${section.id}`}
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-controls={`${menuPanelId}-${section.id}`}
-                  onClick={() => toggleSection(section.id)}
-                  className={classNames(
-                    "group inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[0.8125rem] font-semibold transition-colors lg:px-3 lg:py-1.5 lg:text-[0.875rem]",
-                    isOpen
-                      ? "bg-ink text-onprimary lg:bg-subtle lg:text-ink"
-                      : "bg-subtle/70 text-ink/80 hover:bg-subtle hover:text-ink lg:bg-transparent lg:text-muted lg:hover:bg-subtle/50 lg:hover:text-ink"
-                  )}
-                >
-                  <span>{section.label}</span>
-                  {section.trailing}
-                  <ChevronDown
+                <Fragment key={section.id}>
+                  <button
+                    id={`pdp-tab-${section.id}`}
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={`${menuPanelId}-${section.id}`}
+                    onClick={() => toggleSection(section.id)}
                     className={classNames(
-                      "size-4 transition-transform duration-200",
-                      isOpen ? "rotate-180 text-current" : "text-muted group-hover:text-ink"
+                      "group flex w-full items-center justify-between gap-2 rounded-2xl px-4 py-3.5 text-left text-[0.9375rem] font-semibold transition-colors lg:order-1 lg:inline-flex lg:w-auto lg:shrink-0 lg:justify-start lg:gap-1.5 lg:whitespace-nowrap lg:rounded-full lg:px-4 lg:py-2 lg:text-[0.875rem]",
+                      isOpen
+                        ? "bg-ink text-page"
+                        : "bg-subtle/50 text-ink/85 hover:bg-subtle hover:text-ink"
                     )}
-                    aria-hidden
-                  />
-                </button>
+                  >
+                    <span className="flex items-center gap-2 lg:gap-1.5">
+                      <span>{section.label}</span>
+                      {section.trailing}
+                    </span>
+                    <ChevronDown
+                      className={classNames(
+                        "size-4 shrink-0 transition-transform duration-200",
+                        isOpen ? "rotate-180 text-page" : "text-muted group-hover:text-ink"
+                      )}
+                      aria-hidden
+                    />
+                  </button>
+
+                  <div
+                    id={`${menuPanelId}-${section.id}`}
+                    role="region"
+                    aria-labelledby={`pdp-tab-${section.id}`}
+                    hidden={!isOpen}
+                    className="rounded-2xl bg-subtle/35 p-4 sm:p-6 lg:order-2 lg:mt-2 lg:w-full lg:basis-full"
+                  >
+                    {detailPanels[section.id]}
+                  </div>
+                </Fragment>
               );
             })}
           </div>
-
-          <div
-            id={`${menuPanelId}-details`}
-            role="region"
-            aria-labelledby="pdp-tab-details"
-            hidden={activeSection !== "details"}
-            className="pb-6 pt-3 sm:pb-8 sm:pt-4 lg:pb-10"
-          >
-            <ProductDetailSections
-              product={product}
-              selectedVariant={variant}
-              onOpenSizeGuide={() => setSizeGuideOpen(true)}
-              layout="wide"
-            />
-          </div>
-
-          <div
-            id={`${menuPanelId}-delivery`}
-            role="region"
-            aria-labelledby="pdp-tab-delivery"
-            hidden={activeSection !== "delivery"}
-            className="pb-6 pt-3 sm:pb-8 sm:pt-4 lg:pb-10"
-          >
-            <div className="grid gap-5 text-body-sm sm:gap-8 lg:grid-cols-2 lg:gap-12">
-              <div className="flex flex-col gap-3">
-                <DeliveryLocationLine pincode={pincode} onOpen={openPincode} />
-                <p className="leading-relaxed text-muted">
-                  <strong className="font-semibold text-ink">Pan-India dispatch:</strong> Transport method and delivery
-                  estimate are confirmed against your PIN code when the invoice is raised.{" "}
-                  <Link href="/policies/shipping" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
-                    Shipping details
-                  </Link>
-                </p>
-                <p className="leading-relaxed text-muted">
-                  <strong className="font-semibold text-ink">Free Ahmedabad pickup:</strong> Collect your order directly
-                  from our Narolgam works with zero transport charge.
-                </p>
-              </div>
-              <div className="flex flex-col gap-3">
-                <p className="leading-relaxed text-muted">
-                  <strong className="font-semibold text-ink">GST invoice with HSN:</strong> Raised on every order
-                  {product.hsnCode ? ` (HSN ${product.hsnCode})` : ""}. Eligible businesses can claim input tax credit.
-                </p>
-                <p className="leading-relaxed text-muted">
-                  <strong className="font-semibold text-ink">Retail & bulk pricing:</strong> Order a single board online
-                  or request institutional bulk rates via{" "}
-                  <Link href={`/contact?product=${encodeURIComponent(product.slug)}`} className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
-                    the order desk
-                  </Link>
-                  .
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div
-            id={`${menuPanelId}-care`}
-            role="region"
-            aria-labelledby="pdp-tab-care"
-            hidden={activeSection !== "care"}
-            className="pb-8 pt-4 lg:pb-10"
-          >
-            <div className="grid gap-6 text-body-sm leading-relaxed text-muted lg:grid-cols-3 lg:gap-10">
-              <div>
-                <h3 className="pb-1.5 text-body-sm font-semibold text-ink">Wall mounting</h3>
-                <p>
-                  Boards up to 4 × 3 ft mount cleanly with standard anchors and a level; larger spans should be fixed
-                  into studs or with two fixings per edge using the frame channel.
-                </p>
-              </div>
-              <div>
-                <h3 className="pb-1.5 text-body-sm font-semibold text-ink">Surface care</h3>
-                <p>
-                  Wipe dry-erase boards with a dry eraser first, then a soft cloth. Avoid solvent cleaners on printed
-                  faces. Chalk boards wipe with a damp cloth; let dry before reuse.
-                </p>
-              </div>
-              <div>
-                <h3 className="pb-1.5 text-body-sm font-semibold text-ink">Custom layouts</h3>
-                <p>
-                  Non-standard dimensions, split notice/marker panels, ruled grids and double-sided builds are
-                  manufactured to order after price confirmation.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div
-            id={`${menuPanelId}-reviews`}
-            role="region"
-            aria-labelledby="pdp-tab-reviews"
-            hidden={activeSection !== "reviews"}
-            className="pb-8 pt-4 lg:pb-10"
-          >
-            <ProductReviews
-              productName={product.name}
-              productSlug={product.slug}
-              onSummaryChange={setReviewSummary}
-              embedded
-              embeddedLayout="wide"
-            />
-          </div>
-
-          {hasShowcase && (
-            <div
-              id={`${menuPanelId}-showcase`}
-              role="region"
-              aria-labelledby="pdp-tab-showcase"
-              hidden={activeSection !== "showcase"}
-              className="pb-8 pt-4 lg:pb-10"
-            >
-              <ProductStory slug={product.slug} name={product.name} media={product.aPlusMedia} embedded />
-            </div>
-          )}
-
-          {comparison && (
-            <div
-              id={`${menuPanelId}-compare`}
-              role="region"
-              aria-labelledby="pdp-tab-compare"
-              hidden={activeSection !== "compare"}
-              className="pb-8 pt-4 lg:pb-10"
-            >
-              {comparison}
-            </div>
-          )}
-
-          {companions && (
-            <div
-              id={`${menuPanelId}-companions`}
-              role="region"
-              aria-labelledby="pdp-tab-companions"
-              hidden={activeSection !== "companions"}
-              className="pb-8 pt-4 lg:pb-10"
-            >
-              {companions}
-            </div>
-          )}
         </section>
 
         <RelatedProducts products={related} title="You May Also Like" />
@@ -643,7 +607,7 @@ function StickyBuyBar({
   return (
     <div
       className={classNames(
-        "fixed inset-x-0 bottom-[calc(var(--pm-nav-h)+env(safe-area-inset-bottom))] z-[210] border-t border-line bg-surface px-4 pt-2.5 shadow-[0_-8px_24px_-10px_rgb(var(--c-shadow)/0.14)] transition-transform duration-200 lg:hidden",
+        "fixed inset-x-0 bottom-[calc(var(--pm-nav-h)+env(safe-area-inset-bottom))] z-[210] bg-surface/95 px-4 pt-2.5 shadow-[0_-12px_32px_-12px_rgb(var(--c-shadow)/0.14)] backdrop-blur transition-transform duration-200 lg:hidden",
         visible ? "translate-y-0" : "translate-y-full invisible pointer-events-none"
       )}
       aria-hidden={!visible}
@@ -670,7 +634,7 @@ function StickyBuyBar({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-[0.8125rem] font-semibold text-ink hover:bg-subtle"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border-0 bg-subtle px-3.5 text-[0.8125rem] font-semibold text-ink hover:bg-hair"
             >
               <MessageCircle className="size-4" aria-hidden />
               WhatsApp
@@ -687,7 +651,7 @@ function StickyBuyBar({
             <button
               type="button"
               onClick={onAdd}
-              className="h-10 shrink-0 rounded-full border border-line-strong bg-surface px-3.5 text-[0.8125rem] font-semibold text-ink hover:bg-subtle"
+              className="h-10 shrink-0 rounded-full border-0 bg-subtle px-3.5 text-[0.8125rem] font-semibold text-ink hover:bg-hair"
             >
               Add to cart
             </button>

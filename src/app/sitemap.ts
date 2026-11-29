@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { collections } from "@/components/static/collection-data";
+import { getLiveCollections } from "@/components/static/collection-data";
 import { policies } from "@/components/static/policy-data";
 import { categories, products } from "@/lib/catalog";
 import { SITE_URL } from "@/lib/config";
@@ -18,7 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
         priority: 0.6
       }))
     ),
-    ...collections.map((collection) => ({ url: `${base}/collections/${collection.slug}`, changeFrequency: "monthly" as const, priority: 0.7 })),
+    ...getLiveCollections().map((collection) => ({ url: `${base}/collections/${collection.slug}`, changeFrequency: "monthly" as const, priority: 0.7 })),
     ...policies.map((policy) => ({ url: `${base}/policies/${policy.slug}`, changeFrequency: "yearly" as const, priority: 0.3 }))
   ];
 }

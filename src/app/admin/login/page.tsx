@@ -25,6 +25,7 @@ function AdminLogin() {
   const [factorId, setFactorId] = useState("");
   const [enroll, setEnroll] = useState<{ secret: string; qr: string } | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const proceeding = useRef<Promise<void> | null>(null);
@@ -114,6 +115,7 @@ function AdminLogin() {
       });
       if (signError) {
         setError("Those details did not match an account.");
+        setCaptchaReset((v) => v + 1);
         return;
       }
       await proceedAfterPassword();
@@ -151,8 +153,8 @@ function AdminLogin() {
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
-      <div className="flex flex-col gap-4 rounded-md border border-line bg-surface p-6 shadow-card">
+    <div className="mx-auto max-w-md px-4 py-12 sm:px-6 sm:py-16">
+      <div className="flex flex-col gap-5 rounded-3xl bg-subtle/50 p-6 sm:p-8">
         <div className="flex items-center gap-3">
           {step === "password" ? <KeyRound className="size-6 text-primary" aria-hidden /> : <ShieldCheck className="size-6 text-primary" aria-hidden />}
           <h1 className="font-display text-h2 font-extrabold text-ink">Admin sign in</h1>
@@ -165,37 +167,36 @@ function AdminLogin() {
         )}
 
         {step === "password" && (
-          <form onSubmit={signIn} noValidate className="flex flex-col gap-3">
-            <TextField label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            <CaptchaField onToken={setCaptchaToken} />
+          <form onSubmit={signIn} noValidate className="flex flex-col gap-3.5">
+            <TextField label="Email" type="email" autoComplete="username" inputClassName="!border-0 !bg-surface !rounded-xl focus-visible:!ring-ink/15" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <TextField label="Password" type="password" autoComplete="current-password" inputClassName="!border-0 !bg-surface !rounded-xl focus-visible:!ring-ink/15" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <CaptchaField onToken={setCaptchaToken} resetKey={captchaReset} />
             {error && <p role="alert" className="text-body-sm font-medium text-danger">{error}</p>}
-            <Button type="submit" loading={busy} disabled={busy}>Continue</Button>
-            <p className="text-caption text-muted">Next you will be asked for the 6 digit code from your authenticator app.</p>
+            <Button type="submit" className="rounded-full" loading={busy} disabled={busy}>Continue</Button>
           </form>
         )}
 
         {step === "enroll" && enroll && (
-          <form onSubmit={verify} noValidate className="flex flex-col gap-3">
+          <form onSubmit={verify} noValidate className="flex flex-col gap-3.5">
             <p className="text-body-sm text-ink">
-              Set up your authenticator app once. Scan this code with Google Authenticator, Authy or 1Password, or type the key in.
+              Scan this code with your authenticator app, or copy the key below.
             </p>
             {/* The QR image comes from Supabase as an SVG data URL. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={enroll.qr} alt="Authenticator QR code" className="mx-auto size-44 rounded-sm border border-line bg-white p-2" />
-            <p className="break-all rounded-sm bg-subtle p-2 text-center font-mono text-caption text-ink">{enroll.secret}</p>
-            <TextField label="6 digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+            <img src={enroll.qr} alt="Authenticator QR code" className="mx-auto size-44 rounded-2xl bg-white p-3" />
+            <p className="break-all rounded-xl bg-surface p-2.5 text-center font-mono text-caption text-ink">{enroll.secret}</p>
+            <TextField label="6 digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} inputClassName="!border-0 !bg-surface !rounded-xl focus-visible:!ring-ink/15" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
             {error && <p role="alert" className="text-body-sm font-medium text-danger">{error}</p>}
-            <Button type="submit" loading={busy} disabled={busy}>Finish setup</Button>
+            <Button type="submit" className="rounded-full" loading={busy} disabled={busy}>Finish setup</Button>
           </form>
         )}
 
         {step === "code" && (
-          <form onSubmit={verify} noValidate className="flex flex-col gap-3">
-            <p className="text-body-sm text-ink">Enter the 6 digit code from your authenticator app.</p>
-            <TextField label="6 digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          <form onSubmit={verify} noValidate className="flex flex-col gap-3.5">
+            <p className="text-body-sm text-ink">Enter your 6-digit authenticator code.</p>
+            <TextField label="6 digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus inputClassName="!border-0 !bg-surface !rounded-xl focus-visible:!ring-ink/15" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
             {error && <p role="alert" className="text-body-sm font-medium text-danger">{error}</p>}
-            <Button type="submit" loading={busy} disabled={busy}>Verify and open admin</Button>
+            <Button type="submit" className="rounded-full" loading={busy} disabled={busy}>Verify & open</Button>
           </form>
         )}
       </div>

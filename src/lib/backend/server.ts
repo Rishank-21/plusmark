@@ -5,7 +5,10 @@
  * Every function degrades cleanly to cached/built-in data if the backend is unreachable.
  */
 import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/config";
-import { applyLiveCatalog, buildLiveCatalog, type LiveCatalog, type LiveCategoryRow, type LiveRow } from "@/lib/catalog";
+import { applyLiveCatalog, buildLiveCatalog, type LiveCatalog, type LiveCategoryRow, type LiveRow, type LiveSeriesRow } from "@/lib/catalog";
+import { COLLECTION_META_KEY, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
+import { COMPARE_CURATION_KEY, normalizeCompareCurationMap } from "@/lib/compare-meta";
+import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { normalizeHeaderNav, type HeaderNavConfig } from "@/lib/header-nav";
 import {
   normalizeHeroConfig,
@@ -71,6 +74,10 @@ const PRODUCT_COLUMNS =
   "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,blurb,description,specs,video_id,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,created_at," +
   "product_media(public_id,alt,width,height,source,sort_order)," +
   "product_variants(id,sku,external_ref,title,options,price_mode,price_inr,compare_at_inr,stock,track_inventory,allow_backorder,available,lead_time_days,pack_qty,sort_order)";
+const PRODUCT_COLUMNS_WITH_MP =
+  "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,blurb,description,specs,video_id,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,amazon_url,amazon_price_inr,flipkart_url,flipkart_price_inr,created_at," +
+  "product_media(public_id,alt,width,height,source,sort_order)," +
+  "product_variants(id,sku,external_ref,title,options,price_mode,price_inr,compare_at_inr,stock,track_inventory,allow_backorder,available,lead_time_days,pack_qty,sort_order)";
 
 let liveCache: { at: number; live: LiveCatalog | null } | null = null;
 let liveInflight: Promise<LiveCatalog | null> | null = null;
@@ -100,20 +107,53 @@ export async function ensureLiveCatalog(): Promise<LiveCatalog | null> {
   liveInflight = (async () => {
     try {
       const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` };
-      const [productsRes, categoriesRes] = await Promise.all([
+      const [productsFullRes, categoriesRes, seriesFullRes, siteMap] = await Promise.all([
         fetch(
-          `${SUPABASE_URL}/rest/v1/products?select=${PRODUCT_COLUMNS}&published=eq.true&deleted_at=is.null&limit=1000`,
+          `${SUPABASE_URL}/rest/v1/products?select=${PRODUCT_COLUMNS_WITH_MP}&published=eq.true&deleted_at=is.null&limit=1000`,
           { headers, next: { revalidate: REVALIDATE_SECONDS, tags: ["catalog"] }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
         ),
         fetch(
           `${SUPABASE_URL}/rest/v1/categories?select=id,parent_id,name,description,subject,image,sort_order,active&active=eq.true&order=sort_order.asc&limit=500`,
           { headers, next: { revalidate: REVALIDATE_SECONDS, tags: ["catalog"] }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
-        ).catch(() => null)
+        ).catch(() => null),
+        fetch(
+          `${SUPABASE_URL}/rest/v1/series?select=id,name,rank,surface,frame,corners,sizes,kind,blurb,image,active&order=rank.asc&limit=200`,
+          { headers, next: { revalidate: REVALIDATE_SECONDS, tags: ["catalog"] }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
+        ).catch(() => null),
+        fetchSiteContentMap()
       ]);
+      let productsRes = productsFullRes;
+      if (!productsRes.ok) {
+        productsRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/products?select=${PRODUCT_COLUMNS}&published=eq.true&deleted_at=is.null&limit=1000`,
+          { headers, next: { revalidate: REVALIDATE_SECONDS, tags: ["catalog"] }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
+        );
+      }
       if (!productsRes.ok) return liveCache?.live ?? null;
+      let seriesRes = seriesFullRes;
+      if (!seriesRes || !seriesRes.ok) {
+        seriesRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/series?select=id,name,rank,surface,frame,corners,sizes&order=rank.asc&limit=200`,
+          { headers, next: { revalidate: REVALIDATE_SECONDS, tags: ["catalog"] }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
+        ).catch(() => null);
+      }
       const productRows = (await productsRes.json()) as LiveRow[];
       const categoryRows = categoriesRes && categoriesRes.ok ? ((await categoriesRes.json()) as LiveCategoryRow[]) : undefined;
-      const live = buildLiveCatalog(productRows, categoryRows);
+      const rawSeriesRows = seriesRes && seriesRes.ok ? ((await seriesRes.json()) as LiveSeriesRow[]) : undefined;
+      const metaMap = normalizeCollectionSeriesMeta(siteMap?.get(COLLECTION_META_KEY));
+      const marketplaceMap = normalizeMarketplacePricesMap(siteMap?.get(MARKETPLACE_PRICES_KEY));
+      const compareCurationMap = normalizeCompareCurationMap(siteMap?.get(COMPARE_CURATION_KEY));
+      const seriesRows = rawSeriesRows?.map((row) => {
+        const meta = metaMap[row.id];
+        return {
+          ...row,
+          kind: row.kind ?? meta?.kind ?? "series",
+          blurb: row.blurb ?? meta?.blurb ?? null,
+          image: row.image ?? meta?.image ?? null,
+          active: row.active ?? meta?.active ?? true
+        };
+      });
+      const live = buildLiveCatalog(productRows, categoryRows, seriesRows, marketplaceMap, compareCurationMap);
       applyLiveCatalog(live);
       liveCache = { at: Date.now(), live };
       return live;
@@ -139,7 +179,7 @@ async function fetchSiteContentMap(): Promise<SiteContentMap | null> {
   siteContentInflight = (async () => {
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=in.(header_nav,storefront_theme,hero_config,mid_banner_config)`,
+        `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=in.(header_nav,storefront_theme,hero_config,mid_banner_config,${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY})`,
         {
           headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
           next: { revalidate: REVALIDATE_SECONDS, tags: ["site-content"] },

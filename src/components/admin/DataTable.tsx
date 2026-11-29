@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ArrowUpDown, MoveHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { classNames } from "@/lib/format";
 import { EmptyState, TableSkeleton } from "@/components/ui/States";
 import { Pagination } from "@/components/ui/Nav";
@@ -84,7 +84,7 @@ export function DataTable<T>({
 
   if (loading) {
     return (
-      <div className="rounded-sm border border-hair bg-surface">
+      <div className="rounded-2xl bg-subtle/50 p-2">
         <TableSkeleton rows={8} cols={Math.min(columns.length, 6)} />
       </div>
     );
@@ -104,26 +104,16 @@ export function DataTable<T>({
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3 border-t border-hair" aria-hidden>
-        <span className="flex items-center gap-1.5 py-1 text-[0.6875rem] text-graphite-light xl:hidden">
-          <MoveHorizontal className="size-3.5" aria-hidden />
-          Table scrolls sideways — every column is reachable with the keyboard
-        </span>
-        <span className="hidden py-1 text-[0.6875rem] tabular text-graphite-light xl:inline">
-          {sorted.length.toLocaleString("en-IN")} rows
-        </span>
-      </div>
-
       <div
-        className="relative overflow-x-auto rounded-sm border border-hair bg-surface"
+        className="relative overflow-x-auto rounded-2xl bg-subtle/50 p-2"
         role="region"
         aria-label={`${caption} — scrollable table`}
         tabIndex={0}
       >
-        <table className="w-full min-w-max border-collapse text-left">
+        <table className="w-full min-w-max border-collapse rounded-xl bg-surface text-left">
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr className="border-b border-hair-strong bg-sand/45">
+            <tr className="text-muted">
               {columns.map((column) => {
                 const active = sort?.id === column.id;
                 const ariaSort = column.sortValue ? (active ? (sort?.dir === "asc" ? "ascending" : "descending") : "none") : undefined;
@@ -173,7 +163,7 @@ export function DataTable<T>({
           </thead>
           <tbody>
             {visible.map((row) => (
-              <tr key={keyFor(row)} className={classNames("border-b border-hair last:border-b-0", rowClassName?.(row))}>
+              <tr key={keyFor(row)} className={classNames("transition-colors hover:bg-subtle/45", rowClassName?.(row))}>
                 {columns.map((column) => (
                   <td
                     key={column.id}

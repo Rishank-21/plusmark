@@ -113,10 +113,10 @@ export function AdminQuotationDetail({ quotationId }: { quotationId: string }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(20rem,0.8fr)] xl:items-start">
         <div className="flex min-w-0 flex-col gap-6">
-          <AdminPanel title="Quoted lines" description="Larger quantities use a prototype bulk rate; none of these figures are Plusmark prices." padded={false}>
-            <div className="overflow-x-auto">
+          <AdminPanel title="Quoted lines" padded={false}>
+            <div className="overflow-x-auto rounded-xl bg-surface">
               <table className="w-full min-w-[36rem] border-collapse text-left">
-                <thead className="bg-sand/45">
+                <thead className="bg-subtle/60">
                   <tr>
                     {["Item", "Qty", "Unit", "Line total"].map((label, index) => (
                       <th key={label} scope="col" className={`px-4 py-3 text-label font-medium uppercase tracking-[0.1em] text-graphite ${index > 1 ? "text-right" : ""}`}>
@@ -125,9 +125,9 @@ export function AdminQuotationDetail({ quotationId }: { quotationId: string }) {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-hair">
+                <tbody>
                   {quotation.lines.map((line) => (
-                    <tr key={line.id}>
+                    <tr key={line.id} className="hover:bg-subtle/35">
                       <th scope="row" className="px-4 py-3 text-body-sm font-medium text-ink">{line.label}</th>
                       <td className="tabular px-4 py-3 text-right text-body-sm">{line.quantity.toLocaleString("en-IN")}</td>
                       <td className="tabular px-4 py-3 text-right text-body-sm">{formatInr(line.unitPriceInr)}</td>
@@ -137,12 +137,12 @@ export function AdminQuotationDetail({ quotationId }: { quotationId: string }) {
                 </tbody>
               </table>
             </div>
-            <dl className="flex flex-col gap-2 border-t border-hair px-4 py-4 text-body-sm">
+            <dl className="flex flex-col gap-2 px-4 py-4 text-body-sm">
               <div className="flex justify-between gap-4"><dt className="text-graphite">Goods value</dt><dd className="tabular text-ink">{formatInr(gross)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-graphite">Discount</dt><dd className="tabular text-ink">− {formatInr(quotation.discountInr)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-graphite">GST at {quotation.gstPercent}%</dt><dd className="tabular text-ink">{formatInr(gst)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-graphite">Freight</dt><dd className="tabular text-ink">{formatInr(quotation.shippingInr)}</dd></div>
-              <div className="flex justify-between gap-4 border-t border-hair pt-2 text-price"><dt className="font-medium text-ink">Quoted total</dt><dd className="tabular font-medium text-ink">{formatInr(quotation.totalInr)}</dd></div>
+              <div className="flex justify-between gap-4 pt-2 text-price"><dt className="font-medium text-ink">Quoted total</dt><dd className="tabular font-medium text-ink">{formatInr(quotation.totalInr)}</dd></div>
             </dl>
           </AdminPanel>
 

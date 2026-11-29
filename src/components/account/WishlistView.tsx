@@ -15,7 +15,7 @@ import { useWishlist } from "@/state/wishlist";
 import { useState } from "react";
 import type { Product } from "@/types";
 
-const CARD = "rounded-md border border-line bg-surface";
+const CARD = "rounded-2xl bg-subtle/40 transition-colors hover:bg-subtle/65";
 
 export function WishlistView({ inAccount = false }: { inAccount?: boolean }) {
   const wishlist = useWishlist();
@@ -54,26 +54,26 @@ export function WishlistView({ inAccount = false }: { inAccount?: boolean }) {
             ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-[12px] border border-dashed border-line-strong bg-surface px-6 py-10 text-center sm:py-12">
-            <span className="grid size-12 place-items-center rounded-full bg-primary-soft text-brand">
+          <div className="flex flex-col items-center gap-3 rounded-2xl bg-subtle/40 px-6 py-12 text-center">
+            <span className="grid size-12 place-items-center rounded-full bg-surface text-ink">
               <Heart className="size-5" aria-hidden />
             </span>
             <h3 className="text-h4 font-semibold text-ink">Nothing saved yet</h3>
             <p className="max-w-[38ch] text-body-sm leading-relaxed text-muted">
               Use the heart on any product to keep it here. Saving a board does not reserve stock or send anything to Plusmark.
             </p>
-            <ButtonLink href="/shop" size="sm" className="mt-1 h-11 rounded-lg px-4">Browse the catalogue</ButtonLink>
+            <ButtonLink href="/shop" size="sm" className="mt-1 h-11 rounded-full px-5">Browse the catalogue</ButtonLink>
           </div>
         ) : (
           <>
             {!signedIn && (
-              <div className="rounded-[12px] border border-primary/10 bg-primary-soft/70 px-4 py-3 text-caption leading-relaxed text-muted">
+              <div className="rounded-2xl bg-subtle/50 px-4 py-3 text-caption leading-relaxed text-muted">
                 Saved in this browser only. Sign in and these boards move onto your account.
               </div>
             )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {products.map((product) => (
-                <article key={product.slug} className={`${CARD} group flex flex-col overflow-hidden transition-colors hover:border-line-strong`}>
+                <article key={product.slug} className={`${CARD} group flex flex-col overflow-hidden`}>
                   <LinkCardImage product={product} />
                   <div className="flex flex-1 flex-col gap-1 px-4 pb-3 pt-3">
                     <LinkCardName product={product} />
@@ -83,14 +83,14 @@ export function WishlistView({ inAccount = false }: { inAccount?: boolean }) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-11 rounded-lg px-3 text-caption text-muted hover:text-danger sm:h-10"
+                      className="h-10 rounded-full px-3 text-caption text-muted hover:text-danger"
                       onClick={() => wishlist.toggle(product.slug)}
                       aria-label={`Remove ${product.name} from saved boards`}
                     >
                       <Trash2 className="size-4" aria-hidden />
                       Remove
                     </Button>
-                    <ButtonLink href={`/product/${product.slug}`} variant="secondary" size="sm" className="h-11 rounded-lg sm:h-10">
+                    <ButtonLink href={`/product/${product.slug}`} variant="secondary" size="sm" className="h-10 rounded-full border-0 bg-surface px-4 hover:bg-hair">
                       View product <ArrowUpRight className="size-4" aria-hidden />
                     </ButtonLink>
                   </div>

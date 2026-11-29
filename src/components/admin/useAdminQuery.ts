@@ -45,6 +45,12 @@ export function useAdminQuery<T>(loader: () => Promise<T>): AdminQueryState<T> {
 
   const reload = useCallback(() => setNonce((value) => value + 1), []);
 
+  useEffect(() => {
+    const onMutated = () => setNonce((value) => value + 1);
+    window.addEventListener("pm-admin-mutated", onMutated);
+    return () => window.removeEventListener("pm-admin-mutated", onMutated);
+  }, []);
+
   return { data, loading, error, reload, setData };
 }
 

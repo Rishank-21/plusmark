@@ -21,7 +21,7 @@ import { computeTotals, gstBreakdownByRate, SHIPPING_METHODS } from "@/lib/prici
 import { lookupPincode, type PincodePlace } from "@/lib/pincode";
 import { validateEmail, validateName, validatePhone, validatePincode } from "@/lib/validation";
 import { startRazorpayCheckout } from "@/lib/payments/razorpay-checkout";
-import { getOrderByReference, guestTokenFor, saveOrder } from "@/lib/supabase/account";
+import { getOrderByReference, guestTokenFor, readGuestAddress, rememberGuestAddress, saveOrder } from "@/lib/supabase/account";
 import { useServerQuote } from "@/components/checkout/useServerQuote";
 import { CouponControl } from "@/components/checkout/CouponControl";
 import { quoteCart, quoteLinesFrom } from "@/lib/backend/storefront";
@@ -135,14 +135,22 @@ export function CheckoutFlow() {
     initialised.current = true;
 
     const stored = readFieldsDraft();
+    const guestSaved = !session.account ? readGuestAddress() : null;
     const account = session.account;
     const preferred = account ? account.addresses.find((a) => a.isDefaultShipping) ?? account.addresses[0] ?? null : null;
 
     if (stored) {
-      setFields({ ...stored, email: account ? account.email : stored.email });
-      if (stored.landmark) setLandmarkOpen(true);
-      const untouched = !stored.phone && !stored.fullName && !stored.line1 && !stored.pincode;
-      if (untouched && preferred) setUseSaved(true);
+      const hasTyped = Boolean(stored.phone || stored.fullName || stored.line1 || stored.pincode);
+      if (hasTyped || !guestSaved) {
+        setFields({ ...stored, email: account ? account.email : stored.email });
+        if (stored.landmark) setLandmarkOpen(true);
+        if (!hasTyped && preferred) setUseSaved(true);
+        return;
+      }
+    }
+    if (guestSaved) {
+      setFields({ ...EMPTY_FIELDS, ...guestSaved });
+      if (guestSaved.landmark) setLandmarkOpen(true);
       return;
     }
     if (preferred) {
@@ -445,6 +453,17 @@ export function CheckoutFlow() {
         } catch {
           /* The order is already recorded; the address can still be added later. */
         }
+      } else if (!session.account && keepAddress) {
+        rememberGuestAddress({
+          fullName: fields.fullName.trim(),
+          phone: fields.phone.trim(),
+          email: fields.email.trim().toLowerCase(),
+          pincode: fields.pincode.trim(),
+          line1: fields.line1.trim(),
+          landmark: fields.landmark.trim(),
+          city: fields.city.trim(),
+          state: fields.state.trim()
+        });
       }
 
       clearDraft();
@@ -502,7 +521,7 @@ export function CheckoutFlow() {
 
   if (!cart.hydrated) return <CheckoutSkeleton />;
 
-  if (placedReference) return <PlacedPanel reference={placedReference} signedIn={signedIn} />;
+  if (placedReference) return <PlacedPanel reference={placedReference} signedIn={signedIn} email={fields.email.trim().toLowerCase()} />;
 
   if (openingPayment) return <OpeningPaymentPanel order={openingPayment} />;
 
@@ -837,23 +856,29 @@ export function CheckoutFlow() {
                   )}
                 </div>
 
-                {signedIn && (
-                  <CheckboxField
-                    id="checkout-keep-address"
-                    label="Save this address"
-                    hint="Saved to your account for the next order."
-                    checked={keepAddress}
-                    onChange={(event) => setKeepAddress(event.target.checked)}
-                  />
-                )}
+                <CheckboxField
+                  id="checkout-keep-address"
+                  label={signedIn ? "Save this address" : "Save my delivery details for faster checkout & account setup"}
+                  hint={
+                    signedIn
+                      ? "Saved to your account for the next order."
+                      : "Saved in this browser and automatically added to your account if you register later."
+                  }
+                  checked={keepAddress}
+                  onChange={(event) => setKeepAddress(event.target.checked)}
+                />
 
                 {!signedIn && (
                   <p className="text-caption leading-relaxed text-muted">
-                    Checking out as a guest.{" "}
-                    <Link href="/login?next=/checkout" className="underline decoration-line-strong underline-offset-4 hover:text-ink">
-                      Sign in
+                    Checking out as a guest. Your order &amp; delivery address automatically link to your account if you{" "}
+                    <Link href={`/register?next=/account${fields.email.trim() ? `&email=${encodeURIComponent(fields.email.trim().toLowerCase())}` : ""}`} className="underline decoration-line-strong underline-offset-4 hover:text-ink">
+                      create an account
                     </Link>{" "}
-                    to use a saved address and see all your orders in one place.
+                    or{" "}
+                    <Link href="/login?next=/checkout" className="underline decoration-line-strong underline-offset-4 hover:text-ink">
+                      sign in
+                    </Link>{" "}
+                    with this email later.
                   </p>
                 )}
               </>
@@ -1028,7 +1053,10 @@ function OpeningPaymentPanel({ order }: { order: { reference: string; id: string
   );
 }
 
-function PlacedPanel({ reference, signedIn }: { reference: string; signedIn: boolean }) {
+function PlacedPanel({ reference, signedIn, email }: { reference: string; signedIn: boolean; email?: string }) {
+  const registerHref = email
+    ? `/register?next=/account/orders&email=${encodeURIComponent(email)}`
+    : "/register?next=/account/orders";
   return (
     <div className="pm-shell py-3xl" role="status" aria-live="polite">
       <div className="mx-auto flex max-w-reading flex-col items-start gap-4">
@@ -1043,13 +1071,13 @@ function PlacedPanel({ reference, signedIn }: { reference: string; signedIn: boo
         </p>
         {!signedIn && (
           <p className="text-caption leading-relaxed text-muted">
-            Create an account to keep this order and track future ones from any device.
+            Create an account to keep this order, saved address, and future orders across any device.
           </p>
         )}
         <div className="flex flex-wrap gap-2">
           <ButtonLink href={`/order-confirmation?ref=${encodeURIComponent(reference)}`}>Open the confirmation</ButtonLink>
           {!signedIn && (
-            <ButtonLink href="/register?next=/account" variant="secondary">
+            <ButtonLink href={registerHref} variant="secondary">
               Create an account
             </ButtonLink>
           )}

@@ -101,6 +101,10 @@ export interface Product {
   needsData: boolean;
   published: boolean;
   featured: boolean;
+  amazonUrl?: string | null;
+  amazonPriceInr?: number | null;
+  flipkartUrl?: string | null;
+  flipkartPriceInr?: number | null;
   createdAt: IsoDate;
 }
 
@@ -120,9 +124,16 @@ export interface Category {
   subcategories: Subcategory[];
 }
 
+export type CollectionGroupKind = "collection" | "series";
+
 export interface Series {
   id: string;
   name: string;
+  /** Whether admin chooses to display/label this grouping as "Collection" or "Series". */
+  kind?: CollectionGroupKind;
+  blurb?: string | null;
+  image?: PublicId | null;
+  active?: boolean;
   rank: number;
   surface: string;
   frame: string;

@@ -6,12 +6,13 @@ import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider"
 import { ProductImage } from "@/components/ui/ProductImage";
 import { products, seriesList } from "@/lib/catalog";
 import { buildCollectionSeriesCards, type CollectionSeriesCard } from "@/lib/collection-cards";
-import { collections } from "@/components/static/collection-data";
 import { classNames, formatCount, formatInr } from "@/lib/format";
 
 export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) {
   const { mode } = useStorefrontTheme();
   const cards = items ?? buildCollectionSeriesCards(seriesList, products);
+
+  if (cards.length === 0) return null;
 
   return (
     <section className="border-b border-line bg-surface py-10 sm:py-12 lg:py-16" aria-labelledby="collections-heading">
@@ -21,13 +22,13 @@ export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) 
             id="collections-heading"
             className="font-display text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-ink sm:text-[1.4375rem]"
           >
-            Shop by Collection
+            Shop by Collection & Series
           </h2>
           <Link
             href="/collections"
             className="-my-1.5 inline-flex min-h-11 items-center gap-1.5 text-body-sm font-medium text-ink underline-offset-4 hover:underline lg:my-0 lg:min-h-0"
           >
-            View all {collections.length} collections
+            View all {cards.length}
             <ArrowRight className="size-4" aria-hidden />
           </Link>
         </header>
@@ -58,7 +59,10 @@ export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) 
               </div>
 
               <div className="flex flex-1 flex-col items-center pt-3 sm:pt-4">
-                <h3 className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-ink underline-offset-4 group-hover:underline sm:text-[0.75rem]">
+                <span className="text-[0.625rem] font-medium uppercase tracking-[0.12em] text-muted">
+                  {card.kindLabel}
+                </span>
+                <h3 className="mt-1 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-ink underline-offset-4 group-hover:underline sm:text-[0.75rem]">
                   {card.name}
                 </h3>
 

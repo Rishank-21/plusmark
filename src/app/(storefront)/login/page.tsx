@@ -11,5 +11,6 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const next = safeNextPath(typeof params.next === "string" ? params.next : null);
-  return <AuthPanel mode="sign-in" next={next} />;
+  const initialEmail = typeof params.email === "string" ? params.email.trim() : "";
+  return <AuthPanel mode="sign-in" next={next} initialEmail={initialEmail} />;
 }

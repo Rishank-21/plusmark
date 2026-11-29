@@ -52,7 +52,14 @@ export async function middleware(request: NextRequest) {
       }
       return new NextResponse("Not Found", { status: 404 });
     }
-    if (pathname.startsWith("/api/media") || pathname.startsWith("/api/admin/hero")) {
+    if (
+      pathname.startsWith("/api/media") ||
+      pathname.startsWith("/api/admin/agent") ||
+      pathname.startsWith("/api/admin/hero") ||
+      pathname.startsWith("/api/admin/marketplace-price") ||
+      pathname.startsWith("/api/admin/team") ||
+      pathname.startsWith("/api/internal")
+    ) {
       return NextResponse.json({ error: "Not available on storefront server." }, { status: 404 });
     }
   } else if (surface === "admin") {

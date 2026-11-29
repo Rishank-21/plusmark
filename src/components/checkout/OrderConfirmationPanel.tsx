@@ -253,9 +253,19 @@ export function OrderConfirmationPanel({ reference }: { reference: string | null
                 View in my account
               </ButtonLink>
             ) : (
-              <p className="pt-1 text-center text-caption text-muted">
-                Track anytime using reference {order.reference} &amp; {order.email}.
-              </p>
+              <div className="flex flex-col gap-2 pt-1 text-center">
+                <ButtonLink
+                  href={`/register?next=${encodeURIComponent(`/account/orders/${order.id}`)}&email=${encodeURIComponent(order.email)}`}
+                  variant="quiet"
+                  size="sm"
+                  className="justify-center underline decoration-line-strong underline-offset-4"
+                >
+                  Create account to save order &amp; address
+                </ButtonLink>
+                <p className="text-caption text-muted">
+                  Track anytime using reference {order.reference} &amp; {order.email}.
+                </p>
+              </div>
             )}
           </nav>
         </aside>

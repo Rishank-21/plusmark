@@ -77,7 +77,7 @@ export default function AdminOrderPage() {
             <Pill tone={statusTone(o.status)}>{o.status.replace(/_/g, " ")}</Pill>
             <Pill tone={statusTone(o.payment_status)}>{o.payment_status.replace(/_/g, " ")}</Pill>
             {o.invoice_number && (
-              <Button variant="secondary" size="sm" onClick={() => void openInvoiceAsAdmin(o.id).catch((e: Error) => toast.push(e.message, "error"))}>
+              <Button variant="secondary" size="sm" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => void openInvoiceAsAdmin(o.id).catch((e: Error) => toast.push(e.message, "error"))}>
                 GST invoice PDF
               </Button>
             )}
@@ -85,9 +85,9 @@ export default function AdminOrderPage() {
         }
       />
       {o.needs_attention && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-body-sm text-amber-900">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-body-sm text-amber-900">
           <span>⚠ {o.needs_attention}</span>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run("Marked as handled", () => rpc("admin_resolve_attention", { p_order_id: o.id }))}>
+          <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink" disabled={busy} onClick={() => void run("Marked as handled", () => rpc("admin_resolve_attention", { p_order_id: o.id }))}>
             Mark handled
           </Button>
         </div>
@@ -120,7 +120,7 @@ export default function AdminOrderPage() {
             </dl>
           </Section>
 
-          <Section title="Shipping and tracking" aside={<span className="text-caption text-muted">You ship it yourself and enter the tracking here</span>}>
+          <Section title="Shipping and tracking">
             <SimpleTable
               head={["Courier", "Tracking", "Status", "Dates", ""]}
               empty="No shipment added yet."
@@ -130,14 +130,14 @@ export default function AdminOrderPage() {
                 <Pill key="s" tone={statusTone(s.status)}>{s.status.replace(/_/g, " ")}</Pill>,
                 <span key="d" className="text-caption">{s.shipped_at ? `Shipped ${when(s.shipped_at)}` : ""}{s.eta_from ? ` · ETA ${s.eta_from}${s.eta_to ? ` to ${s.eta_to}` : ""}` : ""}</span>,
                 <div key="a" className="flex gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => setShip({ id: s.id, carrier_id: s.carrier_id ?? "other", carrier_name: s.carrier_name ?? "", tracking_number: s.tracking_number ?? "", tracking_url: s.tracking_url ?? "", status: s.status, eta_from: s.eta_from ?? "", eta_to: s.eta_to ?? "", note: s.note ?? "" })}>Edit</Button>
+                  <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => setShip({ id: s.id, carrier_id: s.carrier_id ?? "other", carrier_name: s.carrier_name ?? "", tracking_number: s.tracking_number ?? "", tracking_url: s.tracking_url ?? "", status: s.status, eta_from: s.eta_from ?? "", eta_to: s.eta_to ?? "", note: s.note ?? "" })}>Edit</Button>
                   <Button size="sm" variant="quiet" disabled={busy} onClick={() => void run("Shipment removed", () => rpc("admin_delete_shipment", { p_shipment_id: s.id }))}>Delete</Button>
                 </div>
               ])}
             />
             {["confirmed", "processing", "dispatched"].includes(o.status) && (
               <form
-                className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2"
+                className="mt-4 grid gap-3 rounded-2xl bg-surface p-4 sm:grid-cols-2"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run(ship.id ? "Shipment updated" : "Shipment added and customer emailed", async () => {
@@ -157,18 +157,18 @@ export default function AdminOrderPage() {
                   });
                 }}
               >
-                <h3 className="font-semibold text-ink sm:col-span-2">{ship.id ? "Edit shipment" : "Add a shipment"}</h3>
+                <h3 className="font-semibold text-ink sm:col-span-2">{ship.id ? "Edit shipment" : "Add shipment"}</h3>
                 <Pick label="Courier" value={ship.carrier_id} onChange={(v) => setShip({ ...ship, carrier_id: v })} options={(carriers.data ?? []).map((c) => [c.id, c.name] as [string, string])} />
-                <Input label="Courier name (if different)" value={ship.carrier_name} onChange={(e) => setShip({ ...ship, carrier_name: e.target.value })} />
+                <Input label="Custom courier" value={ship.carrier_name} onChange={(e) => setShip({ ...ship, carrier_name: e.target.value })} />
                 <Input label="Tracking number" value={ship.tracking_number} onChange={(e) => setShip({ ...ship, tracking_number: e.target.value })} />
-                <Input label="Tracking link" hint="Leave empty to use the courier's standard link" value={ship.tracking_url} onChange={(e) => setShip({ ...ship, tracking_url: e.target.value })} placeholder="https://" />
+                <Input label="Tracking link" value={ship.tracking_url} onChange={(e) => setShip({ ...ship, tracking_url: e.target.value })} placeholder="https://" />
                 <Pick label="Status" value={ship.status} onChange={(v) => setShip({ ...ship, status: v })} options={SHIP_STATUS.map((s) => [s, s.replace(/_/g, " ")] as [string, string])} />
-                <Input label="Note for the customer" value={ship.note} onChange={(e) => setShip({ ...ship, note: e.target.value })} />
+                <Input label="Customer note" value={ship.note} onChange={(e) => setShip({ ...ship, note: e.target.value })} />
                 <Input label="Expected from" type="date" value={ship.eta_from} onChange={(e) => setShip({ ...ship, eta_from: e.target.value })} />
                 <Input label="Expected by" type="date" value={ship.eta_to} onChange={(e) => setShip({ ...ship, eta_to: e.target.value })} />
                 <div className="flex gap-2 sm:col-span-2">
-                  <Button type="submit" disabled={busy}>{ship.id ? "Save shipment" : "Save and mark dispatched"}</Button>
-                  {ship.id && <Button type="button" variant="secondary" onClick={() => setShip({ ...blank })}>Cancel edit</Button>}
+                  <Button type="submit" disabled={busy} className="rounded-full px-5">{ship.id ? "Save shipment" : "Save & dispatch"}</Button>
+                  {ship.id && <Button type="button" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => setShip({ ...blank })}>Cancel</Button>}
                 </div>
               </form>
             )}
@@ -209,8 +209,8 @@ export default function AdminOrderPage() {
                     <div key="s"><Pill tone={statusTone(r.status)}>{r.status}</Pill>{r.error && <div className="text-caption text-red-700">{r.error}</div>}</div>,
                     r.status !== "processed" ? (
                       <div key="a" className="flex flex-wrap gap-2">
-                        <Button size="sm" disabled={busy} onClick={() => void run("Refund sent to Razorpay", () => callFunction("admin-refund", { refund_id: r.id }))}>Refund via Razorpay</Button>
-                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => { const ref = window.prompt("Reference of the refund you paid (UPI / bank)", "manual"); if (ref !== null) void run("Refund marked as done", () => rpc("admin_mark_refund_done", { p_refund_id: r.id, p_reference: ref })); }}>Paid manually</Button>
+                        <Button size="sm" className="rounded-full" disabled={busy} onClick={() => void run("Refund sent to Razorpay", () => callFunction("admin-refund", { refund_id: r.id }))}>Refund via Razorpay</Button>
+                        <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={busy} onClick={() => { const ref = window.prompt("Reference of the refund you paid (UPI / bank)", "manual"); if (ref !== null) void run("Refund marked as done", () => rpc("admin_mark_refund_done", { p_refund_id: r.id, p_reference: ref })); }}>Paid manually</Button>
                       </div>
                     ) : null
                   ])}
@@ -219,7 +219,7 @@ export default function AdminOrderPage() {
             )}
             {paid && refundable > 0 && (
               <form
-                className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-[10rem_1fr_auto]"
+                className="mt-4 grid gap-3 rounded-2xl bg-surface p-4 sm:grid-cols-[10rem_1fr_auto]"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run("Refund created. Process it with the buttons above.", async () => {
@@ -230,22 +230,22 @@ export default function AdminOrderPage() {
               >
                 <Input label={`Refund amount (max ${inr(refundable)})`} type="number" step="0.01" min="0.01" value={refund.amount} onChange={(e) => setRefund({ ...refund, amount: e.target.value })} required />
                 <Input label="Reason" value={refund.reason} onChange={(e) => setRefund({ ...refund, reason: e.target.value })} required />
-                <div className="flex items-end"><Button type="submit" variant="secondary" disabled={busy}>Create refund</Button></div>
+                <div className="flex items-end"><Button type="submit" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={busy}>Create refund</Button></div>
               </form>
             )}
             {!paid && o.payment_status !== "refunded" && (
               <form
-                className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-4"
+                className="mt-4 grid gap-3 rounded-2xl bg-surface p-4 sm:grid-cols-4"
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run("Payment recorded", () => rpc("admin_record_payment", { p_order_id: o.id, p_amount_inr: Number(manual.amount), p_method: manual.method, p_reference: manual.reference || null }));
                 }}
               >
-                <h3 className="font-semibold text-ink sm:col-span-4">Record a payment received outside Razorpay</h3>
+                <h3 className="font-semibold text-ink sm:col-span-4">Record manual payment</h3>
                 <Input label="Amount" type="number" step="0.01" value={manual.amount} onChange={(e) => setManual({ ...manual, amount: e.target.value })} placeholder={String(o.total_inr)} required />
                 <Pick label="Method" value={manual.method} onChange={(v) => setManual({ ...manual, method: v })} options={[["cod", "Cash on delivery"], ["upi", "UPI"], ["bank", "Bank transfer"], ["cash", "Cash"]]} />
                 <Input label="Reference" value={manual.reference} onChange={(e) => setManual({ ...manual, reference: e.target.value })} />
-                <div className="flex items-end"><Button type="submit" variant="secondary" disabled={busy}>Record payment</Button></div>
+                <div className="flex items-end"><Button type="submit" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={busy}>Record payment</Button></div>
               </form>
             )}
           </Section>
@@ -289,7 +289,7 @@ export default function AdminOrderPage() {
                 <Input label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
                 <Check label="Email the customer" checked={notify} onChange={setNotify} />
                 {status === "cancelled" && paid && <p className="text-caption text-amber-800">A full refund will be queued automatically.</p>}
-                <Button type="submit" disabled={busy || !status}>Update</Button>
+                <Button type="submit" disabled={busy || !status} className="rounded-full">Update</Button>
               </form>
             )}
           </Section>
@@ -309,8 +309,8 @@ export default function AdminOrderPage() {
           </Section>
 
           <Section title="Internal notes">
-            <Area label="Only your team sees this" value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)} />
-            <div className="pt-2"><Button size="sm" variant="secondary" disabled={busy} onClick={() => void run("Notes saved", () => rpc("admin_set_order_notes", { p_order_id: o.id, p_admin_notes: adminNotes }))}>Save notes</Button></div>
+            <Area label="Team notes" value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)} />
+            <div className="pt-2"><Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" disabled={busy} onClick={() => void run("Notes saved", () => rpc("admin_set_order_notes", { p_order_id: o.id, p_admin_notes: adminNotes }))}>Save notes</Button></div>
           </Section>
         </div>
       </div>
@@ -330,7 +330,7 @@ function ReturnCard({ data, busy, run }: { data: Json; busy: boolean; run: (labe
   const act = (action: string, extra: Record<string, unknown> = {}) =>
     void run(`Return ${action}`, () => rpc("admin_decide_return", { p_return_id: r.id, p_action: action, p_note: note || null, ...extra }));
   return (
-    <div className="rounded-md border border-line p-3">
+    <div className="rounded-2xl bg-surface p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">{r.return_number}</span>
         <Pill tone={statusTone(r.status)}>{r.status.replace(/_/g, " ")}</Pill>
@@ -341,11 +341,11 @@ function ReturnCard({ data, busy, run }: { data: Json; busy: boolean; run: (labe
       {!["refunded", "closed", "rejected"].includes(r.status) && (
         <div className="mt-2 flex flex-col gap-2">
           <Input label="Note to customer" value={note} onChange={(e) => setNote(e.target.value)} />
-          {r.status === "received" && <Input label="Refund amount (blank = value of returned items)" type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />}
+          {r.status === "received" && <Input label="Refund amount (blank = item value)" type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />}
           <div className="flex flex-wrap gap-2">
-            {r.status === "requested" && (<><Button size="sm" disabled={busy} onClick={() => act("approve")}>Approve</Button><Button size="sm" variant="danger" disabled={busy} onClick={() => act("reject")}>Reject</Button></>)}
-            {["approved", "pickup_scheduled"].includes(r.status) && (<Button size="sm" disabled={busy} onClick={() => act("receive")}>Received and restock</Button>)}
-            {r.status === "received" && r.resolution === "refund" && (<Button size="sm" disabled={busy} onClick={() => act("refund", amount ? { p_refund_inr: Number(amount) } : {})}>Create refund</Button>)}
+            {r.status === "requested" && (<><Button size="sm" className="rounded-full" disabled={busy} onClick={() => act("approve")}>Approve</Button><Button size="sm" variant="danger" className="rounded-full" disabled={busy} onClick={() => act("reject")}>Reject</Button></>)}
+            {["approved", "pickup_scheduled"].includes(r.status) && (<Button size="sm" className="rounded-full" disabled={busy} onClick={() => act("receive")}>Received & restock</Button>)}
+            {r.status === "received" && r.resolution === "refund" && (<Button size="sm" className="rounded-full" disabled={busy} onClick={() => act("refund", amount ? { p_refund_inr: Number(amount) } : {})}>Create refund</Button>)}
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => act("close")}>Close</Button>
           </div>
         </div>

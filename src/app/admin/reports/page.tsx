@@ -70,21 +70,21 @@ export default function AdminReportsPage() {
 
   return (
     <>
-      <AdminPageHeader title="Reports" crumbs={[{ label: "Admin", href: "/admin" }, { label: "Reports" }]} lede="Counts only real sales: cancelled, unpaid and failed orders are left out. Dates use Indian time." />
-      <div className="mb-4 grid gap-3 rounded-md border border-line bg-surface p-4 sm:grid-cols-[1fr_10rem_10rem_auto]">
+      <AdminPageHeader title="Reports" crumbs={[{ label: "Admin", href: "/admin" }, { label: "Reports" }]} />
+      <div className="mb-4 grid gap-3 rounded-2xl bg-subtle/50 p-4 sm:grid-cols-[1fr_10rem_10rem_auto]">
         <Pick label="Report" value={id} onChange={(v) => { setId(v); setData(null); }} options={REPORTS.map((r) => [r.id, r.label] as [string, string])} hint={def.note} />
         <Input label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} disabled={!def.dates} />
         <Input label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} disabled={!def.dates} />
-        <div className="flex items-end gap-2"><Button onClick={() => void run()} disabled={loading}>Run report</Button><Button variant="secondary" onClick={csv} disabled={!data}>CSV</Button></div>
+        <div className="flex items-end gap-2"><Button className="rounded-full" onClick={() => void run()} disabled={loading}>Run</Button><Button variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={csv} disabled={!data}>CSV</Button></div>
       </div>
       {error && <ErrorLine message={error} />}
       {loading && <Loading what="Running report" />}
       {!loading && data !== null && (
-        isRows(data) ? <div className="rounded-md border border-line bg-surface p-2"><Table rows={data} /></div> : (
+        isRows(data) ? <div className="rounded-2xl bg-subtle/50 p-2"><Table rows={data} /></div> : (
           <div className="flex flex-col gap-4">
             {Object.entries(data as Json).map(([key, value]) => (
               <Section key={key} title={label(key)}>
-                {isRows(value) ? <Table rows={value} /> : value && typeof value === "object" ? <dl className="grid gap-1 text-body-sm sm:grid-cols-2">{Object.entries(value as Json).map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-b border-line/60 py-1"><dt className="text-muted">{label(k)}</dt><dd className="tabular font-medium">{show(v)}</dd></div>)}</dl> : <p className="tabular text-h3 font-bold">{show(value) || "—"}</p>}
+                {isRows(value) ? <Table rows={value} /> : value && typeof value === "object" ? <dl className="grid gap-2 text-body-sm sm:grid-cols-2">{Object.entries(value as Json).map(([k, v]) => <div key={k} className="flex justify-between gap-4 rounded-xl bg-surface px-3 py-2"><dt className="text-muted">{label(k)}</dt><dd className="tabular font-medium">{show(v)}</dd></div>)}</dl> : <p className="tabular text-h3 font-bold">{show(value) || "—"}</p>}
               </Section>
             ))}
           </div>

@@ -18,55 +18,58 @@ export type BrowseCollection = {
   categoryId?: string;
 };
 
-const KINDS = ["All", "Series", "Board type", "Use", "Format"] as const;
+const KINDS = ["All", "Collection", "Series"] as const;
 type Kind = (typeof KINDS)[number];
 
 export function CollectionBrowser({ items }: { items: BrowseCollection[] }) {
   const [kind, setKind] = useState<Kind>("All");
 
   const counts = useMemo(() => {
-    const map = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
-    map.All = items.length;
+    const map: Record<Kind, number> = { All: items.length, Collection: 0, Series: 0 };
     for (const item of items) {
-      if (item.kind in map) map[item.kind as Kind] += 1;
+      if (item.kind === "Collection") map.Collection += 1;
+      else map.Series += 1;
     }
     return map;
   }, [items]);
 
+  const showFilterTabs = counts.Collection > 0 && counts.Series > 0;
   const visible = kind === "All" ? items : items.filter((item) => item.kind === kind);
 
   return (
     <>
-      <div className="sticky top-[var(--pm-header-h)] z-30 border-b border-line bg-page lg:border-0">
-        <div className="pm-shell">
-          <div className="no-scrollbar flex flex-nowrap gap-x-4 overflow-x-auto text-[0.8125rem] sm:gap-x-6 sm:text-body-sm" role="group" aria-label="Filter collections by kind">
-            {KINDS.map((option) => {
-              const active = option === kind;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setKind(option)}
-                  aria-pressed={active}
-                  className={classNames(
-                    "relative -mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:h-auto sm:py-4",
-                    active ? "border-navy font-medium text-ink" : "border-transparent text-muted hover:text-ink"
-                  )}
-                >
-                  {option}
-                  <span className="tabular text-caption text-muted">{counts[option]}</span>
-                </button>
-              );
-            })}
+      {showFilterTabs && (
+        <div className="sticky top-[var(--pm-header-h)] z-30 border-b border-line bg-page lg:border-0">
+          <div className="pm-shell">
+            <div className="no-scrollbar flex flex-nowrap gap-x-4 overflow-x-auto text-[0.8125rem] sm:gap-x-6 sm:text-body-sm" role="group" aria-label="Filter by Collection or Series">
+              {KINDS.map((option) => {
+                const active = option === kind;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setKind(option)}
+                    aria-pressed={active}
+                    className={classNames(
+                      "relative -mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:h-auto sm:py-4",
+                      active ? "border-navy font-medium text-ink" : "border-transparent text-muted hover:text-ink"
+                    )}
+                  >
+                    {option}
+                    <span className="tabular text-caption text-muted">{counts[option]}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <section className="bg-page py-8 lg:py-16" aria-labelledby="collections-list-heading">
         <div className="pm-shell">
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3 sm:mb-8">
             <h2 id="collections-list-heading" className="font-display text-[1.375rem] font-extrabold leading-7 text-ink sm:text-h2 sm:leading-[1.15]">
-              {kind === "All" ? "All collections" : `${kind} collections`}
+              {kind === "All" ? "Collections & Series" : `${kind}s`}
             </h2>
             <p aria-live="polite" className="tabular text-caption text-muted">
               {visible.length} of {items.length}

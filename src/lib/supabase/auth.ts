@@ -132,15 +132,18 @@ export async function signUpWithEmail(input: SignUpInput): Promise<AuthResult<{ 
   return { ok: true, data: { needsVerification: !data.session } };
 }
 
-export async function resendVerification(email: string): Promise<AuthResult> {
+export async function resendVerification(email: string, captchaToken?: string): Promise<AuthResult> {
+  const emailError = validateEmail(email);
+  if (emailError) return fail(emailError, "email");
+
   try {
     const supabase = requireSupabaseBrowserClient();
     const { error } = await supabase.auth.resend({
       type: "signup",
       email: email.trim().toLowerCase(),
-      options: { emailRedirectTo: authCallbackUrl("/account") }
+      options: { emailRedirectTo: authCallbackUrl("/account"), captchaToken }
     });
-    if (error) return fail(authErrorMessage(error));
+    if (error) return fail(authErrorMessage(error), error.code === "captcha_failed" ? "form" : "email");
     return { ok: true, data: undefined };
   } catch (error) {
     return fail(
@@ -193,8 +196,8 @@ export async function signOut(): Promise<void> {
 }
 
 /**
- * Always resolves the same way, whether or not the address exists, so the screen
- * cannot be used to probe for registered emails.
+ * Resolves identically whether or not the email has an account, while still
+ * reporting real gateway errors (such as captcha expiry or email rate limits).
  */
 export async function sendPasswordReset(email: string, captchaToken?: string): Promise<AuthResult> {
   const emailError = validateEmail(email);
@@ -202,13 +205,16 @@ export async function sendPasswordReset(email: string, captchaToken?: string): P
 
   try {
     const supabase = requireSupabaseBrowserClient();
-    await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: authCallbackUrl("/reset-password"),
       captchaToken
     });
+    if (error) {
+      return fail(authErrorMessage(error), "form");
+    }
     return { ok: true, data: undefined };
   } catch {
-    return fail("The reset email could not be sent right now. Try again in a minute.");
+    return fail("The reset email could not be sent right now. Try again in a minute.", "form");
   }
 }
 

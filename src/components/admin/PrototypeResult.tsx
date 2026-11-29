@@ -24,20 +24,16 @@ export function PrototypeResult({
 }) {
   return (
     <div
-      className={classNames("flex flex-col gap-2.5 rounded-sm border border-warning/35 bg-warning-wash p-4", className)}
+      className={classNames("flex flex-col gap-2.5 rounded-2xl bg-warning-wash p-4", className)}
       role="status"
       aria-live="polite"
     >
       <div className="flex flex-wrap items-center gap-2">
         <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
-        <p className="text-body-sm font-medium text-ink">{action} — prototype only, nothing was written</p>
+        <p className="text-body-sm font-medium text-ink">{action} — preview mode</p>
         <DemoBadge label="No server call" />
       </div>
-      <p className="text-caption leading-relaxed text-graphite">
-        This action needs the Supabase / PostgreSQL service layer (an authenticated RPC plus a row-level-policy check on
-        the admin role). No API was called, no record changed, and the figures above are demonstration data.
-      </p>
-      <ul className="flex flex-col gap-1 border-t border-warning/25 pt-2.5">
+      <ul className="flex flex-col gap-1 pt-1">
         {details.map((detail) => (
           <li key={detail} className="flex gap-2 text-caption leading-relaxed text-ink">
             <Database className="mt-0.5 size-3.5 shrink-0 text-graphite" aria-hidden />
@@ -80,7 +76,7 @@ export function DisabledAction({
         disabled
         aria-disabled="true"
         title={reason}
-        className="inline-flex h-11 items-center justify-center gap-2 rounded-xs border border-hair bg-sand/50 px-4 text-body-sm font-medium text-graphite"
+        className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-subtle px-4 text-body-sm font-medium text-graphite"
       >
         <PenLine className="size-4" aria-hidden />
         {label}

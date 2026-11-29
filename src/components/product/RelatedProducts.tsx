@@ -84,7 +84,7 @@ export function RelatedProducts({
   }
 
   return (
-    <section aria-labelledby={headingId} className="pm-shell border-t border-line py-8 lg:py-14">
+    <section aria-labelledby={headingId} className="pm-shell py-8 lg:py-12">
       <h2 id={headingId} className="font-display text-[1.25rem] font-bold leading-7 text-ink sm:text-h2 sm:leading-[1.15]">
         {title}
       </h2>

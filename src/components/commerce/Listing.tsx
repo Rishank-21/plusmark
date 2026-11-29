@@ -15,8 +15,6 @@ import { EMPTY_FILTERS, PRICE_BANDS, SORT_OPTIONS } from "@/lib/filters";
 import { filtersToQuery } from "@/lib/listing-query";
 import type { Product, ProductFilterState, SortKey } from "@/types";
 
-const SIZE_LABELS = new Map(allSizes().map((size) => [size.id, size.label]));
-const SERIES_LABELS = new Map(seriesList.map((series) => [series.id, series.name]));
 const BAND_LABELS = new Map<string, string>([
   ...PRICE_BANDS.map((band): [string, string] => [band.value, band.label]),
   ["on_request", "Price on request"]
@@ -238,16 +236,19 @@ function filterChips(
     )}`;
   };
 
+  const seriesLabels = new Map(seriesList.map((series) => [series.id, series.name]));
+  const sizeLabels = new Map(allSizes().map((size) => [size.id, size.label]));
+
   if (filters.query) chips.push({ label: `“${filters.query}”`, href: href({ query: "" }) });
   for (const id of filters.seriesIds) {
     chips.push({
-      label: SERIES_LABELS.get(id) ?? id,
+      label: seriesLabels.get(id) ?? id,
       href: href({ seriesIds: filters.seriesIds.filter((item) => item !== id) })
     });
   }
   for (const id of filters.sizeIds) {
     chips.push({
-      label: SIZE_LABELS.get(id) ?? id,
+      label: sizeLabels.get(id) ?? id,
       href: href({ sizeIds: filters.sizeIds.filter((item) => item !== id) })
     });
   }

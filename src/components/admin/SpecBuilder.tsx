@@ -178,11 +178,11 @@ export function SpecBuilder({
       </datalist>
 
       {/* Reusable Templates Bar */}
-      <div className="flex flex-col gap-2 rounded-xl border border-line bg-subtle/40 p-3">
+      <div className="flex flex-col gap-2 rounded-2xl bg-subtle/55 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-caption font-semibold text-ink">
             <Layers className="size-3.5 text-primary" aria-hidden />
-            Reusable Spec Presets
+            Spec Presets
           </span>
           <button
             type="button"
@@ -198,7 +198,7 @@ export function SpecBuilder({
             value={selectedTplId}
             onChange={(e) => setSelectedTplId(e.target.value)}
             aria-label="Choose reusable spec template"
-            className="h-9 min-w-[12rem] flex-1 rounded-lg border border-line-strong bg-surface px-2.5 text-caption text-ink"
+            className="h-9 min-w-[12rem] flex-1 rounded-xl border-0 bg-surface px-3 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
           >
             {presets.templates.length === 0 && <option value="">No templates saved</option>}
             {presets.templates.map((t) => (
@@ -213,7 +213,7 @@ export function SpecBuilder({
             variant="secondary"
             disabled={!selectedTplId}
             onClick={() => applyTemplate(false)}
-            className="h-9 rounded-full px-3 text-caption"
+            className="h-9 rounded-full !border-0 !bg-surface px-3 text-caption hover:!bg-hair"
           >
             <Sparkles className="size-3.5 text-primary" aria-hidden />
             Add template
@@ -226,24 +226,24 @@ export function SpecBuilder({
             onClick={() => void deleteSelectedTemplate()}
             title="Remove this saved preset"
           >
-            Delete preset
+            Delete
           </Button>
         </div>
 
         {newTplOpen && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
+          <div className="flex flex-wrap items-center gap-2 pt-1.5">
             <input
               value={newTplName}
               onChange={(e) => setNewTplName(e.target.value)}
-              placeholder="Preset name (e.g. Institutional Chalk Board)"
-              className="h-9 min-w-[13rem] flex-1 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
+              placeholder="Preset name (e.g. Chalk Board)"
+              className="h-9 min-w-[13rem] flex-1 rounded-xl border-0 bg-surface px-3 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
             />
             <Button
               type="button"
               size="sm"
               loading={savingPreset}
               onClick={() => void saveCurrentAsTemplate()}
-              className="h-9 rounded-full"
+              className="h-9 rounded-full px-4"
             >
               Save preset
             </Button>
@@ -255,14 +255,14 @@ export function SpecBuilder({
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.07em] text-muted">
-            One-click reusable specs
+            Quick-add chips
           </span>
           <button
             type="button"
             onClick={() => setNewChipOpen((v) => !v)}
             className="text-caption font-medium text-primary hover:underline"
           >
-            {newChipOpen ? "Close" : "+ Create reusable chip"}
+            {newChipOpen ? "Close" : "+ New chip"}
           </button>
         </div>
 
@@ -277,10 +277,10 @@ export function SpecBuilder({
               <span
                 key={chip.id}
                 className={classNames(
-                  "inline-flex items-center gap-1 rounded-full border pl-2.5 pr-1.5 py-1 text-[0.6875rem] transition-colors",
+                  "inline-flex items-center gap-1 rounded-full pl-3 pr-1.5 py-1 text-[0.6875rem] transition-colors",
                   added
-                    ? "border-primary bg-primary-soft text-primary-strong"
-                    : "border-line-strong bg-surface text-ink hover:border-primary/50"
+                    ? "bg-primary text-onprimary"
+                    : "bg-subtle text-ink hover:bg-hair"
                 )}
               >
                 <button
@@ -297,7 +297,10 @@ export function SpecBuilder({
                   type="button"
                   onClick={() => void deleteReusableChip(chip.id)}
                   aria-label={`Remove ${chip.label} chip`}
-                  className="ml-0.5 rounded-full p-0.5 text-muted hover:bg-subtle hover:text-danger"
+                  className={classNames(
+                    "ml-0.5 rounded-full p-0.5 transition-colors",
+                    added ? "text-onprimary/80 hover:bg-onprimary/20 hover:text-onprimary" : "text-muted hover:bg-surface hover:text-danger"
+                  )}
                 >
                   <X className="size-2.5" aria-hidden />
                 </button>
@@ -307,19 +310,19 @@ export function SpecBuilder({
         </div>
 
         {newChipOpen && (
-          <div className="mt-1 grid gap-2 rounded-xl border border-line bg-subtle/40 p-2.5 sm:grid-cols-[10rem_1fr_auto]">
+          <div className="mt-1 grid gap-2 rounded-2xl bg-subtle/55 p-2.5 sm:grid-cols-[10rem_1fr_auto]">
             <input
               list={DATALIST_ID}
               value={newChipLabel}
               onChange={(e) => setNewChipLabel(e.target.value)}
-              placeholder="Label (e.g. Core)"
-              className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
+              placeholder="Label"
+              className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
             />
             <input
               value={newChipValue}
               onChange={(e) => setNewChipValue(e.target.value)}
-              placeholder="Value (e.g. High-density pin-friendly core)"
-              className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
+              placeholder="Value"
+              className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
             />
             <Button
               type="button"
@@ -337,18 +340,15 @@ export function SpecBuilder({
       {/* Visual Row List */}
       <div className="flex flex-col gap-2">
         {specs.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line-strong bg-page/70 px-4 py-4 text-center">
-            <p className="text-caption font-medium text-ink">No custom specification rows yet</p>
-            <p className="mt-0.5 text-[0.6875rem] text-muted">
-              Click a reusable spec chip above, apply a preset, or add a custom specification row below.
-            </p>
+          <div className="rounded-2xl bg-subtle/40 px-4 py-4 text-center">
+            <p className="text-caption font-medium text-ink">No specs added yet</p>
           </div>
         ) : (
           specs.map((row, index) => (
             <div
               key={index}
               className={classNames(
-                "grid items-center gap-2 rounded-xl border border-line bg-surface p-2",
+                "grid items-center gap-2 rounded-2xl bg-subtle/55 p-2",
                 compact ? "sm:grid-cols-[8.5rem_1fr_auto]" : "sm:grid-cols-[12rem_1fr_auto]"
               )}
             >
@@ -356,25 +356,25 @@ export function SpecBuilder({
                 list={DATALIST_ID}
                 value={row.label}
                 onChange={(e) => patchRow(index, { label: e.target.value })}
-                placeholder="Spec label (e.g. Core)"
+                placeholder="Label"
                 aria-label={`Specification ${index + 1} label`}
-                className="h-9 rounded-lg border border-line bg-page px-2.5 text-caption font-semibold text-ink focus:border-primary focus:bg-surface focus:outline-none"
+                className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
               />
               <input
                 value={row.value}
                 onChange={(e) => patchRow(index, { value: e.target.value })}
-                placeholder="Value shown to buyers (e.g. Soft pin-friendly core)"
+                placeholder="Value"
                 aria-label={`Specification ${index + 1} value`}
-                className="h-9 rounded-lg border border-line bg-page px-2.5 text-caption text-ink focus:border-primary focus:bg-surface focus:outline-none"
+                className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
               />
               <div className="flex items-center justify-end gap-1">
                 <button
                   type="button"
                   disabled={!row.label.trim() || !row.value.trim() || savingPreset}
                   onClick={() => void saveReusableChip(row.label, row.value)}
-                  title="Save row as reusable quick-add chip"
+                  title="Save as reusable chip"
                   aria-label="Save row as reusable chip"
-                  className="inline-flex size-8 items-center justify-center rounded-lg border border-line text-muted transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-30"
+                  className="inline-flex size-8 items-center justify-center rounded-full bg-surface text-muted transition-colors hover:text-primary disabled:opacity-30"
                 >
                   <BookmarkPlus className="size-3.5" aria-hidden />
                 </button>
@@ -383,7 +383,7 @@ export function SpecBuilder({
                   disabled={index === 0}
                   onClick={() => moveRow(index, -1)}
                   aria-label="Move up"
-                  className="inline-flex size-8 items-center justify-center rounded-lg border border-line text-muted hover:text-ink disabled:opacity-30"
+                  className="inline-flex size-8 items-center justify-center rounded-full bg-surface text-muted hover:text-ink disabled:opacity-30"
                 >
                   <ArrowUp className="size-3.5" aria-hidden />
                 </button>
@@ -392,7 +392,7 @@ export function SpecBuilder({
                   disabled={index === specs.length - 1}
                   onClick={() => moveRow(index, 1)}
                   aria-label="Move down"
-                  className="inline-flex size-8 items-center justify-center rounded-lg border border-line text-muted hover:text-ink disabled:opacity-30"
+                  className="inline-flex size-8 items-center justify-center rounded-full bg-surface text-muted hover:text-ink disabled:opacity-30"
                 >
                   <ArrowDown className="size-3.5" aria-hidden />
                 </button>
@@ -400,7 +400,7 @@ export function SpecBuilder({
                   type="button"
                   onClick={() => removeRow(index)}
                   aria-label={`Delete specification ${row.label || index + 1}`}
-                  className="inline-flex size-8 items-center justify-center rounded-lg border border-line text-muted hover:border-danger/40 hover:text-danger"
+                  className="inline-flex size-8 items-center justify-center rounded-full bg-surface text-muted hover:text-danger"
                 >
                   <Trash2 className="size-3.5" aria-hidden />
                 </button>
@@ -411,9 +411,9 @@ export function SpecBuilder({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="secondary" onClick={addEmptyRow} className="rounded-full">
+        <Button type="button" size="sm" variant="secondary" onClick={addEmptyRow} className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">
           <Plus className="size-3.5" aria-hidden />
-          Add specification row
+          Add spec row
         </Button>
       </div>
     </div>

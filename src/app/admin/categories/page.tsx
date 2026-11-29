@@ -42,7 +42,12 @@ export default function AdminCategoriesPage() {
       <AdminPageHeader
         title="Categories"
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Categories" }]}
-        actions={<ButtonLink href="/admin/navigation" size="sm" variant="secondary">Edit header strip</ButtonLink>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/admin/collections" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">Collections & Series</ButtonLink>
+            <ButtonLink href="/admin/navigation" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">Header strip</ButtonLink>
+          </div>
+        }
       />
       {q.error && <ErrorLine message={q.error} onRetry={q.reload} />}
       {!q.data ? <Loading what="Loading categories" /> : (
@@ -51,20 +56,20 @@ export default function AdminCategoriesPage() {
             <SimpleTable
               head={["Name", "Id", "Parent", "Order", "GST %", ""]}
               rows={q.data.map((c) => [<span key="n" className={c.parent_id ? "pl-4" : "font-medium"}>{c.name}{c.active ? "" : " (hidden)"}</span>, c.id, c.parent_id ?? "", c.sort_order, c.default_gst_rate ?? "",
-                <div key="a" className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => setForm({ id: c.id, parent_id: c.parent_id ?? "", name: c.name, description: c.description ?? "", subject: c.subject ?? "", image: c.image ?? "", sort_order: String(c.sort_order), default_gst_rate: c.default_gst_rate ?? "", active: c.active, isNew: false })}>Edit</Button><Button size="sm" variant="quiet" onClick={() => void remove(c)}>Delete</Button></div>])}
+                <div key="a" className="flex gap-2"><Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => setForm({ id: c.id, parent_id: c.parent_id ?? "", name: c.name, description: c.description ?? "", subject: c.subject ?? "", image: c.image ?? "", sort_order: String(c.sort_order), default_gst_rate: c.default_gst_rate ?? "", active: c.active, isNew: false })}>Edit</Button><Button size="sm" variant="quiet" onClick={() => void remove(c)}>Delete</Button></div>])}
             />
           </Section>
-          <Section title={form.isNew ? "Add a category" : `Edit ${form.name}`}>
+          <Section title={form.isNew ? "New category" : `Edit ${form.name}`}>
             <form onSubmit={save} className="flex flex-col gap-3">
               <Input label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, id: form.isNew ? slug(e.target.value) : form.id })} required />
-              <Input label="Id (address)" value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} disabled={!form.isNew} required />
+              <Input label="Slug ID" value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} disabled={!form.isNew} required />
               <Pick label="Parent" value={form.parent_id} onChange={(v) => setForm({ ...form, parent_id: v })} options={[["", "None (top level)"], ...tops.filter((t) => t.id !== form.id).map((t) => [t.id, t.name] as [string, string])]} />
               <Input label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-              <Input label="Image id or link" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} />
-              <Input label="Display order" type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} />
+              <Input label="Image URL / ID" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} />
+              <Input label="Order" type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} />
               <Input label="Default GST %" type="number" value={String(form.default_gst_rate)} onChange={(e) => setForm({ ...form, default_gst_rate: e.target.value })} />
-              <Check label="Visible in the shop" checked={form.active} onChange={(v) => setForm({ ...form, active: v })} />
-              <div className="flex gap-2"><Button type="submit">Save</Button>{!form.isNew && <Button type="button" variant="secondary" onClick={() => setForm({ ...BLANK })}>Cancel</Button>}</div>
+              <Check label="Visible in shop" checked={form.active} onChange={(v) => setForm({ ...form, active: v })} />
+              <div className="flex gap-2 pt-1"><Button type="submit" className="rounded-full px-5">Save</Button>{!form.isNew && <Button type="button" variant="secondary" className="rounded-full !border-0 !bg-surface" onClick={() => setForm({ ...BLANK })}>Cancel</Button>}</div>
             </form>
           </Section>
         </div>

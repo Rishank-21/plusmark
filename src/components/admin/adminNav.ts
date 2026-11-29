@@ -6,12 +6,14 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   LayoutList,
+  Layers,
   Package,
   Palette,
   ShoppingBag,
   Star,
   Ticket,
   Settings,
+  Sparkles,
   Undo2,
   Users,
   type LucideIcon
@@ -36,6 +38,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     title: "Overview",
     items: [
       { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/admin/agent", label: "AI Copilot", icon: Sparkles },
       { href: "/admin/reports", label: "Reports", icon: BarChart3 }
     ]
   },
@@ -44,6 +47,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     items: [
       { href: "/admin/products", label: "Products", icon: Package },
       { href: "/admin/categories", label: "Categories", icon: FolderTree },
+      { href: "/admin/collections", label: "Collections & Series", icon: Layers },
       { href: "/admin/navigation", label: "Header strip", icon: LayoutList },
       { href: "/admin/inventory", label: "Inventory", icon: Boxes },
       { href: "/admin/reviews", label: "Reviews", icon: Star }
@@ -77,8 +81,10 @@ export const ADMIN_NAV: AdminNavSection[] = [
 export const ADMIN_AREA_LABELS: Record<string, string> = {
   "": "Dashboard",
   login: "Sign in",
+  agent: "AI Copilot",
   products: "Products",
   categories: "Categories",
+  collections: "Collections & Series",
   navigation: "Header Navigation",
   inventory: "Inventory",
   orders: "Orders",

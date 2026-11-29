@@ -27,7 +27,10 @@ import {
   type ReusableSpecTemplate
 } from "@/lib/admin-presets";
 import { db, revalidateStorefront, rpc, type Json } from "@/lib/backend/admin";
+import { COLLECTION_META_KEY, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
+import { COMPARE_CURATION_KEY, normalizeCompareCurationMap, type ProductCompareMeta } from "@/lib/compare-meta";
 import { calculateDiscountedPrice, computeDiscountPercent } from "@/lib/discount";
+import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { classNames } from "@/lib/format";
 import { imageUrl } from "@/lib/media";
 import { useToast } from "@/state/toast";
@@ -59,7 +62,12 @@ const EMPTY_FORM: ProductFormState = {
   enquiry_only: false,
   needs_data: false,
   published: false,
-  featured: false
+  featured: false,
+  amazon_url: "",
+  amazon_price_inr: "",
+  flipkart_url: "",
+  flipkart_price_inr: "",
+  marketplace_updated_at: ""
 };
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -85,26 +93,52 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const [presets, setPresets] = useState<AdminProductPresetsConfig>(() => buildDefaultAdminPresets());
   const [compare, setCompare] = useState<string[]>([]);
   const [alsoBought, setAlsoBought] = useState<string[]>([]);
+  const [compareMeta, setCompareMeta] = useState<ProductCompareMeta>({});
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [basePrice, setBasePrice] = useState("");
   const [baseStock, setBaseStock] = useState("0");
   const [bulkDiscount, setBulkDiscount] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadingAPlus, setUploadingAPlus] = useState(false);
+  const [fetchingMarketplace, setFetchingMarketplace] = useState<"amazon" | "flipkart" | null>(null);
+
+  useEffect(() => {
+    const onMutated = (event: Event) => {
+      const detail = (event as CustomEvent<{ slug?: string } | undefined>).detail;
+      if (!slug || !detail?.slug || detail.slug === slug) {
+        setReloadNonce((n) => n + 1);
+      }
+    };
+    window.addEventListener("pm-admin-mutated", onMutated);
+    return () => window.removeEventListener("pm-admin-mutated", onMutated);
+  }, [slug]);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const client = db();
-        const [cats, ser, prods, presetRow] = await Promise.all([
+        const [cats, serFull, metaRow, prods, presetRow] = await Promise.all([
           client.from("categories").select("id,name,parent_id,default_gst_rate").order("sort_order"),
-          client.from("series").select("id,name,surface,frame,corners,sizes").order("rank"),
+          client.from("series").select("id,name,surface,frame,corners,sizes,kind").order("rank"),
+          client.from("site_content").select("value").eq("key", COLLECTION_META_KEY).maybeSingle(),
           client.from("products").select("id,name,slug").is("deleted_at", null).order("name").limit(1000),
           client.from("site_content").select("value").eq("key", ADMIN_PRESETS_KEY).maybeSingle()
         ]);
+        let serData = serFull.data as Json[] | null;
+        if (serFull.error) {
+          const serBase = await client.from("series").select("id,name,surface,frame,corners,sizes").order("rank");
+          serData = serBase.data as Json[] | null;
+        }
+        const metaMap = normalizeCollectionSeriesMeta(metaRow.data?.value);
         if (!alive) return;
         setCategories((cats.data ?? []) as CategoryRecord[]);
-        setSeriesList((ser.data ?? []) as SeriesRecord[]);
+        setSeriesList(
+          ((serData ?? []) as SeriesRecord[]).map((s) => ({
+            ...s,
+            kind: s.kind ?? metaMap[s.id]?.kind ?? "series"
+          }))
+        );
         setProducts(prods.data ?? []);
         if (presetRow.data?.value) {
           setPresets(normalizeAdminPresets(presetRow.data.value));
@@ -117,16 +151,41 @@ export function ProductEditor({ slug }: { slug?: string }) {
           .eq("slug", slug)
           .maybeSingle();
         if (e || !p) throw new Error(e?.message ?? "That product was not found.");
-        const costs = await client
-          .from("variant_costs")
-          .select("variant_id,cost_inr")
-          .in("variant_id", (p.product_variants ?? []).map((v: Json) => v.id));
-        const rel = await client
-          .from("product_relations")
-          .select("related_product_id,kind,sort_order")
-          .eq("product_id", p.id)
-          .order("sort_order");
+        const [costs, rel, mpRow, cmpRow] = await Promise.all([
+          client
+            .from("variant_costs")
+            .select("variant_id,cost_inr")
+            .in("variant_id", (p.product_variants ?? []).map((v: Json) => v.id)),
+          client
+            .from("product_relations")
+            .select("related_product_id,kind,sort_order")
+            .eq("product_id", p.id)
+            .order("sort_order"),
+          client.from("site_content").select("value").eq("key", MARKETPLACE_PRICES_KEY).maybeSingle(),
+          client.from("site_content").select("value").eq("key", COMPARE_CURATION_KEY).maybeSingle()
+        ]);
         if (!alive) return;
+
+        const cmpMap = normalizeCompareCurationMap(cmpRow.data?.value);
+        setCompareMeta(cmpMap[p.slug] ?? {});
+
+        const mpMap = normalizeMarketplacePricesMap(mpRow.data?.value);
+        const mpEntry = mpMap[p.slug];
+        const amazonUrl = p.amazon_url ?? mpEntry?.amazonUrl ?? "";
+        const amazonPrice =
+          p.amazon_price_inr !== null && p.amazon_price_inr !== undefined
+            ? String(p.amazon_price_inr)
+            : mpEntry?.amazonPriceInr != null
+              ? String(mpEntry.amazonPriceInr)
+              : "";
+        const flipkartUrl = p.flipkart_url ?? mpEntry?.flipkartUrl ?? "";
+        const flipkartPrice =
+          p.flipkart_price_inr !== null && p.flipkart_price_inr !== undefined
+            ? String(p.flipkart_price_inr)
+            : mpEntry?.flipkartPriceInr != null
+              ? String(mpEntry.flipkartPriceInr)
+              : "";
+        const mpUpdated = p.marketplace_updated_at ?? mpEntry?.updatedAt ?? "";
 
         setId(p.id);
         setForm({
@@ -155,7 +214,12 @@ export function ProductEditor({ slug }: { slug?: string }) {
           enquiry_only: Boolean(p.enquiry_only),
           needs_data: Boolean(p.needs_data),
           published: Boolean(p.published),
-          featured: Boolean(p.featured)
+          featured: Boolean(p.featured),
+          amazon_url: amazonUrl,
+          amazon_price_inr: amazonPrice,
+          flipkart_url: flipkartUrl,
+          flipkart_price_inr: flipkartPrice,
+          marketplace_updated_at: mpUpdated
         });
 
         setSpecs(
@@ -220,7 +284,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
     return () => {
       alive = false;
     };
-  }, [slug]);
+  }, [slug, reloadNonce]);
 
   const set = <K extends keyof ProductFormState>(key: K, value: ProductFormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -468,6 +532,85 @@ export function ProductEditor({ slug }: { slug?: string }) {
     }
   };
 
+  /* --------------------------------- marketplace fetch --------------------------------- */
+  const fetchMarketplacePrice = async (
+    kind: "amazon" | "flipkart",
+    overrideUrl?: string,
+    opts?: { silent?: boolean; persist?: boolean }
+  ): Promise<number | null> => {
+    const rawUrl = (overrideUrl ?? (kind === "amazon" ? form.amazon_url : form.flipkart_url)).trim();
+    if (!/^https:\/\/(www\.)?(amazon\.in|amzn\.in|a\.co|flipkart\.com|dl\.flipkart\.com)/i.test(rawUrl)) {
+      if (!opts?.silent && rawUrl) {
+        toast.push(
+          kind === "amazon" ? "Enter a valid https://amazon.in link." : "Enter a valid https://flipkart.com link.",
+          "error"
+        );
+      }
+      return null;
+    }
+
+    setFetchingMarketplace(kind);
+    try {
+      const { data: sess } = await db().auth.getSession();
+      const token = sess.session?.access_token;
+      if (!token) {
+        if (!opts?.silent) toast.push("Sign in again to fetch marketplace prices.", "error");
+        return null;
+      }
+      const res = await fetch("/api/admin/marketplace-price", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          url: rawUrl,
+          ...(id ? { productId: id } : {}),
+          ...(form.slug ? { slug: form.slug } : {}),
+          persist: Boolean(opts?.persist && (id || form.slug))
+        })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        priceInr?: number | null;
+        finalUrl?: string | null;
+        fetchedAt?: string;
+        error?: string;
+      };
+      if (json.ok && json.priceInr) {
+        setForm((prev) => ({
+          ...prev,
+          ...(kind === "amazon"
+            ? {
+                amazon_url: json.finalUrl || rawUrl,
+                amazon_price_inr: String(json.priceInr)
+              }
+            : {
+                flipkart_url: json.finalUrl || rawUrl,
+                flipkart_price_inr: String(json.priceInr)
+              }),
+          marketplace_updated_at: json.fetchedAt || new Date().toISOString()
+        }));
+        if (!opts?.silent) {
+          toast.push(
+            `${kind === "amazon" ? "Amazon" : "Flipkart"} price updated: ₹${Number(json.priceInr).toLocaleString("en-IN")}`,
+            "success"
+          );
+        }
+        return Number(json.priceInr);
+      }
+      if (!opts?.silent) {
+        toast.push(json.error ?? `Could not read price from ${kind}.`, "error");
+      }
+      return null;
+    } catch {
+      if (!opts?.silent) toast.push("Network error while fetching price.", "error");
+      return null;
+    } finally {
+      setFetchingMarketplace(null);
+    }
+  };
+
   /* --------------------------------- uploads --------------------------------- */
   const uploadImages = async (files: FileList | null, target: "product" | "a_plus") => {
     if (!files?.length) return;
@@ -528,6 +671,11 @@ export function ProductEditor({ slug }: { slug?: string }) {
       needs_data: form.needs_data,
       published: form.published,
       featured: form.featured,
+      amazon_url: form.amazon_url.trim() || null,
+      amazon_price_inr: num(form.amazon_price_inr),
+      flipkart_url: form.flipkart_url.trim() || null,
+      flipkart_price_inr: num(form.flipkart_price_inr),
+      marketplace_updated_at: form.marketplace_updated_at.trim() || null,
       media: [
         ...media.filter((m) => m.public_id.trim()).map((m) => ({ public_id: m.public_id.trim(), alt: m.alt.trim() || form.name, source: m.source || "product" })),
         ...aPlusMedia.filter((m) => m.public_id.trim()).map((m) => ({ public_id: m.public_id.trim(), alt: m.alt.trim() || `${form.name} A+ showcase`, source: "a_plus" }))
@@ -575,10 +723,100 @@ export function ProductEditor({ slug }: { slug?: string }) {
     }
     setSaving(true);
     try {
-      const productId = await rpc<string>("admin_upsert_product", { p: payload });
+      let nextAmazonPrice = payload.amazon_price_inr;
+      const nextAmazonUrl = payload.amazon_url;
+      let nextFlipkartPrice = payload.flipkart_price_inr;
+      const nextFlipkartUrl = payload.flipkart_url;
+      let nextMpUpdated = payload.marketplace_updated_at;
+
+      // Auto-fetch any marketplace URL whose price hasn't been populated yet
+      if (nextAmazonUrl && nextAmazonPrice === null) {
+        const fetched = await fetchMarketplacePrice("amazon", nextAmazonUrl, { silent: true });
+        if (fetched !== null) {
+          nextAmazonPrice = fetched;
+          nextMpUpdated = new Date().toISOString();
+        }
+      }
+      if (nextFlipkartUrl && nextFlipkartPrice === null) {
+        const fetched = await fetchMarketplacePrice("flipkart", nextFlipkartUrl, { silent: true });
+        if (fetched !== null) {
+          nextFlipkartPrice = fetched;
+          nextMpUpdated = new Date().toISOString();
+        }
+      }
+
+      const fullPayload = {
+        ...payload,
+        amazon_url: nextAmazonUrl,
+        amazon_price_inr: nextAmazonPrice,
+        flipkart_url: nextFlipkartUrl,
+        flipkart_price_inr: nextFlipkartPrice,
+        marketplace_updated_at: nextMpUpdated
+      };
+
+      let productId: string;
+      try {
+        productId = await rpc<string>("admin_upsert_product", { p: fullPayload });
+      } catch (err) {
+        const msg = (err as Error)?.message ?? "";
+        if (/amazon_url|flipkart_url|marketplace_updated_at/i.test(msg)) {
+          const {
+            amazon_url: _au,
+            amazon_price_inr: _ap,
+            flipkart_url: _fu,
+            flipkart_price_inr: _fp,
+            marketplace_updated_at: _mu,
+            ...basePayload
+          } = fullPayload;
+          void _au; void _ap; void _fu; void _fp; void _mu;
+          productId = await rpc<string>("admin_upsert_product", { p: basePayload });
+        } else {
+          throw err;
+        }
+      }
+
+      // Always sync marketplace prices mirror in site_content so storefront displays chips immediately
+      const { data: mpRow } = await db()
+        .from("site_content")
+        .select("value")
+        .eq("key", MARKETPLACE_PRICES_KEY)
+        .maybeSingle();
+      const mpMap = normalizeMarketplacePricesMap(mpRow?.value);
+      if (nextAmazonUrl || nextAmazonPrice !== null || nextFlipkartUrl || nextFlipkartPrice !== null) {
+        mpMap[payload.slug] = {
+          amazonUrl: nextAmazonUrl,
+          amazonPriceInr: nextAmazonPrice,
+          flipkartUrl: nextFlipkartUrl,
+          flipkartPriceInr: nextFlipkartPrice,
+          updatedAt: nextMpUpdated || new Date().toISOString()
+        };
+      } else {
+        delete mpMap[payload.slug];
+      }
+      await db()
+        .from("site_content")
+        .upsert({ key: MARKETPLACE_PRICES_KEY, value: mpMap as unknown as Json, updated_at: new Date().toISOString() }, { onConflict: "key" });
+
+      // Persist comparison curation attributes (Best For, Usage Level, Lockable, custom rows)
+      const { data: cmpRow } = await db()
+        .from("site_content")
+        .select("value")
+        .eq("key", COMPARE_CURATION_KEY)
+        .maybeSingle();
+      const cmpMap = normalizeCompareCurationMap(cmpRow?.value);
+      const nextCmpEntry = normalizeCompareCurationMap({ [payload.slug]: compareMeta })[payload.slug];
+      if (nextCmpEntry) {
+        cmpMap[payload.slug] = nextCmpEntry;
+      } else {
+        delete cmpMap[payload.slug];
+      }
+      await db()
+        .from("site_content")
+        .upsert({ key: COMPARE_CURATION_KEY, value: cmpMap as unknown as Json, updated_at: new Date().toISOString() }, { onConflict: "key" });
+
       await rpc("admin_set_relations", { p_product_id: productId, p_kind: "compare", p_related: compare });
       await rpc("admin_set_relations", { p_product_id: productId, p_kind: "also_bought", p_related: alsoBought });
-      void revalidateStorefront("catalog", payload.slug);
+      void revalidateStorefront("all", payload.slug);
       toast.push("Product saved.", "success");
       if (!slug) router.replace(`/admin/products/${payload.slug}/edit`);
       else router.refresh();
@@ -601,11 +839,11 @@ export function ProductEditor({ slug }: { slug?: string }) {
     <div className="flex flex-col gap-2">
       <h3 className="font-semibold text-ink">{label}</h3>
       <p className="text-caption text-muted">{hint}</p>
-      <ol className="flex flex-col gap-1">
+      <ol className="flex flex-col gap-1.5">
         {selected.map((pid, i) => {
           const p = products.find((x) => x.id === pid);
           return (
-            <li key={pid} className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-1.5 text-body-sm">
+            <li key={pid} className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2 text-body-sm">
               <span>{i + 1}. {p?.name ?? pid}</span>
               <span className="flex gap-2">
                 <button type="button" className="px-1 text-muted hover:text-ink" onClick={() => i > 0 && setSelected(selected.map((x, j) => (j === i - 1 ? selected[i] : j === i ? selected[i - 1] : x)))}>↑</button>
@@ -615,7 +853,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
           );
         })}
       </ol>
-      <select className="h-10 rounded-lg border border-line-strong bg-surface px-2.5 text-body-sm" value="" onChange={(e) => e.target.value && selected.length < 12 && setSelected([...selected, e.target.value])}>
+      <select className="h-10 rounded-xl border-0 bg-surface px-3 text-body-sm focus:outline-none focus:ring-2 focus:ring-ink/15" value="" onChange={(e) => e.target.value && selected.length < 12 && setSelected([...selected, e.target.value])}>
         <option value="">Add a product…</option>
         {otherProducts.filter((p) => !selected.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
@@ -626,7 +864,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
     <div className="flex flex-col gap-5">
       {/* Top Workspace Switcher Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-full border border-line bg-surface p-1 shadow-sm">
+        <div className="inline-flex rounded-full bg-subtle/70 p-1">
           <button
             type="button"
             onClick={() => setEditorMode("studio")}
@@ -636,7 +874,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
             )}
           >
             <LayoutTemplate className="size-3.5" aria-hidden />
-            Storefront Studio (Visual PDP)
+            Visual Studio
           </button>
           <button
             type="button"
@@ -647,7 +885,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
             )}
           >
             <ListChecks className="size-3.5" aria-hidden />
-            Classic Form View
+            Quick Form
           </button>
         </div>
 
@@ -656,14 +894,14 @@ export function ProductEditor({ slug }: { slug?: string }) {
             <StorefrontLink
               href={`/product/${form.slug}`}
               target="_blank"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-caption font-medium text-ink hover:bg-subtle"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-subtle px-3.5 text-caption font-medium text-ink hover:bg-hair"
             >
-              View live PDP
+              View live
               <ExternalLink className="size-3.5 text-muted" aria-hidden />
             </StorefrontLink>
           )}
-          <Button size="sm" onClick={() => void save()} loading={saving} disabled={saving} className="rounded-full">
-            Save product
+          <Button size="sm" onClick={() => void save()} loading={saving} disabled={saving} className="rounded-full px-5">
+            Save
           </Button>
         </div>
       </div>
@@ -691,6 +929,8 @@ export function ProductEditor({ slug }: { slug?: string }) {
           setCompare={setCompare}
           alsoBought={alsoBought}
           setAlsoBought={setAlsoBought}
+          compareMeta={compareMeta}
+          setCompareMeta={setCompareMeta}
           basePrice={basePrice}
           setBasePrice={setBasePrice}
           baseStock={baseStock}
@@ -699,9 +939,11 @@ export function ProductEditor({ slug }: { slug?: string }) {
           setBulkDiscount={setBulkDiscount}
           uploading={uploading}
           uploadingAPlus={uploadingAPlus}
+          fetchingMarketplace={fetchingMarketplace}
           presets={presets}
           onSavePresets={savePresets}
           onUploadImages={uploadImages}
+          onFetchMarketplacePrice={fetchMarketplacePrice}
           onApplySeriesDefaults={applySeriesDefaults}
           onToggleStandardSize={toggleStandardSize}
           onAddOption={addOption}
@@ -749,10 +991,16 @@ export function ProductEditor({ slug }: { slug?: string }) {
               />
               <div className="flex flex-col gap-1">
                 <Pick
-                  label="Series"
+                  label="Collection / Series"
                   value={form.series_id}
                   onChange={(v) => set("series_id", v)}
-                  options={[["", "None"], ...seriesList.map((s) => [s.id, s.name] as [string, string])]}
+                  options={[
+                    ["", "None"],
+                    ...seriesList.map(
+                      (s) =>
+                        [s.id, `${s.name} (${s.kind === "collection" ? "Collection" : "Series"})`] as [string, string]
+                    )
+                  ]}
                 />
                 {selectedSeries && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -786,8 +1034,8 @@ export function ProductEditor({ slug }: { slug?: string }) {
                             )
                           }
                           className={classNames(
-                            "rounded-full border px-3 py-1 text-caption font-medium transition-colors",
-                            active ? "border-primary bg-primary text-onprimary" : "border-line bg-page text-ink-soft hover:border-ink/40"
+                            "rounded-full px-3 py-1 text-caption font-medium transition-colors",
+                            active ? "bg-primary text-onprimary" : "bg-surface text-ink-soft hover:bg-hair"
                           )}
                         >
                           {sub.name}
@@ -839,10 +1087,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
           <Section title="Photos">
             <div className="flex flex-wrap gap-3">
               {media.map((m, i) => (
-                <div key={i} className="flex w-48 flex-col gap-1.5 rounded-xl border border-line p-2.5">
+                <div key={i} className="flex w-48 flex-col gap-2 rounded-2xl bg-surface p-2.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {m.public_id.trim() && <img src={imageUrl(m.public_id.trim(), { fit: "scale", width: 400 })} alt={m.alt} className="h-28 w-full rounded-lg bg-subtle/30 object-contain" />}
-                  <input className="h-8 rounded-lg border border-line px-2 text-caption" value={m.public_id} onChange={(e) => setMedia(media.map((x, j) => (j === i ? { ...x, public_id: e.target.value } : x)))} aria-label="Image id or link" />
+                  {m.public_id.trim() && <img src={imageUrl(m.public_id.trim(), { fit: "scale", width: 400 })} alt={m.alt} className="h-28 w-full rounded-xl bg-subtle/40 object-contain" />}
+                  <input className="h-8 rounded-xl border-0 bg-subtle/60 px-2.5 text-caption focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" value={m.public_id} onChange={(e) => setMedia(media.map((x, j) => (j === i ? { ...x, public_id: e.target.value } : x)))} aria-label="Image id or link" />
                   <div className="flex justify-between text-caption">
                     <button type="button" className="text-muted hover:text-ink" onClick={() => i > 0 && setMedia(media.map((x, j) => (j === i - 1 ? media[i] : j === i ? media[i - 1] : x)))}>Move up</button>
                     <button type="button" className="text-muted hover:text-danger" onClick={() => setMedia(media.filter((_, j) => j !== i))}>Remove</button>
@@ -851,35 +1099,34 @@ export function ProductEditor({ slug }: { slug?: string }) {
               ))}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label className="cursor-pointer rounded-full border border-line-strong px-3.5 py-2 text-body-sm font-medium hover:bg-subtle">
+              <label className="cursor-pointer rounded-full bg-surface px-4 py-2 text-body-sm font-medium text-ink transition-colors hover:bg-hair">
                 {uploading ? "Uploading…" : "Upload photos"}
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="sr-only" onChange={(e) => void uploadImages(e.target.files, "product")} />
               </label>
-              <Button size="sm" variant="secondary" className="rounded-full" onClick={() => setMedia([...media, { public_id: "", alt: "" }])}>Add by id or link</Button>
-              <span className="text-caption text-muted">The first photo is the cover. Cloudinary ids and image links both work.</span>
+              <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={() => setMedia([...media, { public_id: "", alt: "" }])}>Add link / id</Button>
             </div>
           </Section>
 
-          <Section title="A+ listing images (Product showcase)">
+          <Section title="A+ showcase">
             {aPlusMedia.length === 0 ? (
-              <p className="text-body-sm text-muted">No A+ banners added yet. Upload wide feature banners to showcase this product visually below the main gallery.</p>
+              <p className="text-body-sm text-muted">No A+ banners added yet.</p>
             ) : (
               <div className="flex flex-col gap-3">
                 {aPlusMedia.map((m, i) => (
-                  <div key={i} className="flex flex-col gap-2 rounded-xl border border-line p-3 sm:flex-row sm:items-center sm:gap-4">
+                  <div key={i} className="flex flex-col gap-2 rounded-2xl bg-surface p-3 sm:flex-row sm:items-center sm:gap-4">
                     {m.public_id.trim() ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={imageUrl(m.public_id.trim(), { fit: "scale", width: 800 })} alt={m.alt || `A+ panel ${i + 1}`} className="h-24 w-full shrink-0 rounded-lg bg-subtle/30 object-cover sm:w-56" />
+                      <img src={imageUrl(m.public_id.trim(), { fit: "scale", width: 800 })} alt={m.alt || `A+ panel ${i + 1}`} className="h-24 w-full shrink-0 rounded-xl bg-subtle/40 object-cover sm:w-56" />
                     ) : (
-                      <div className="flex h-24 w-full shrink-0 items-center justify-center rounded-lg bg-subtle text-caption text-muted sm:w-56">Preview</div>
+                      <div className="flex h-24 w-full shrink-0 items-center justify-center rounded-xl bg-subtle text-caption text-muted sm:w-56">Preview</div>
                     )}
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
-                      <input className="h-9 w-full rounded-lg border border-line px-2.5 text-caption" placeholder="Image link or Cloudinary id" value={m.public_id} onChange={(e) => setAPlusMedia(aPlusMedia.map((x, j) => (j === i ? { ...x, public_id: e.target.value } : x)))} aria-label={`A+ image ${i + 1} url or id`} />
-                      <input className="h-9 w-full rounded-lg border border-line px-2.5 text-caption" placeholder="Banner alt text (optional)" value={m.alt} onChange={(e) => setAPlusMedia(aPlusMedia.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} aria-label={`A+ image ${i + 1} alt text`} />
+                      <input className="h-9 w-full rounded-xl border-0 bg-subtle/60 px-2.5 text-caption focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" placeholder="Image link or Cloudinary id" value={m.public_id} onChange={(e) => setAPlusMedia(aPlusMedia.map((x, j) => (j === i ? { ...x, public_id: e.target.value } : x)))} aria-label={`A+ image ${i + 1} url or id`} />
+                      <input className="h-9 w-full rounded-xl border-0 bg-subtle/60 px-2.5 text-caption focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" placeholder="Alt text (optional)" value={m.alt} onChange={(e) => setAPlusMedia(aPlusMedia.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} aria-label={`A+ image ${i + 1} alt text`} />
                     </div>
                     <div className="flex shrink-0 items-center gap-3 text-caption">
-                      <button type="button" disabled={i === 0} className="text-muted hover:text-ink disabled:opacity-30" onClick={() => i > 0 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i - 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i - 1] : x)))}>Move up</button>
-                      <button type="button" disabled={i === aPlusMedia.length - 1} className="text-muted hover:text-ink disabled:opacity-30" onClick={() => i < aPlusMedia.length - 1 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i + 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i + 1] : x)))}>Move down</button>
+                      <button type="button" disabled={i === 0} className="text-muted hover:text-ink disabled:opacity-30" onClick={() => i > 0 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i - 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i - 1] : x)))}>Up</button>
+                      <button type="button" disabled={i === aPlusMedia.length - 1} className="text-muted hover:text-ink disabled:opacity-30" onClick={() => i < aPlusMedia.length - 1 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i + 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i + 1] : x)))}>Down</button>
                       <button type="button" className="text-muted hover:text-danger" onClick={() => setAPlusMedia(aPlusMedia.filter((_, j) => j !== i))}>Remove</button>
                     </div>
                   </div>
@@ -887,12 +1134,11 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </div>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label className="cursor-pointer rounded-full border border-line-strong px-3.5 py-2 text-body-sm font-medium hover:bg-subtle">
+              <label className="cursor-pointer rounded-full bg-surface px-4 py-2 text-body-sm font-medium text-ink transition-colors hover:bg-hair">
                 {uploadingAPlus ? "Uploading…" : "Upload A+ images"}
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="sr-only" onChange={(e) => void uploadImages(e.target.files, "a_plus")} />
               </label>
-              <Button size="sm" variant="secondary" className="rounded-full" onClick={() => setAPlusMedia([...aPlusMedia, { public_id: "", alt: "" }])}>Add A+ by id or link</Button>
-              <span className="text-caption text-muted">Stacked full-width under Product showcase. Max 5 MB per image.</span>
+              <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={() => setAPlusMedia([...aPlusMedia, { public_id: "", alt: "" }])}>Add link / id</Button>
             </div>
           </Section>
 
@@ -906,6 +1152,80 @@ export function ProductEditor({ slug }: { slug?: string }) {
               <Check label="Enquiry only (cannot be bought online)" checked={form.enquiry_only} onChange={(v) => set("enquiry_only", v)} />
               <Check label="Needs data (shown as incomplete)" checked={form.needs_data} onChange={(v) => set("needs_data", v)} />
             </div>
+
+            <div className="mt-4 grid gap-3.5 rounded-2xl bg-surface p-3.5 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Input
+                  label="Amazon product link"
+                  type="url"
+                  value={form.amazon_url}
+                  onChange={(e) => set("amazon_url", e.target.value)}
+                  onBlur={() => {
+                    if (form.amazon_url.trim() && !form.amazon_price_inr.trim()) {
+                      void fetchMarketplacePrice("amazon", form.amazon_url);
+                    }
+                  }}
+                  placeholder="https://www.amazon.in/dp/..."
+                />
+                <div className="flex items-end gap-2">
+                  <Input
+                    label="Amazon price (₹)"
+                    type="number"
+                    step="0.01"
+                    value={form.amazon_price_inr}
+                    onChange={(e) => set("amazon_price_inr", e.target.value)}
+                    className="flex-1"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={fetchingMarketplace === "amazon"}
+                    disabled={!form.amazon_url.trim() || Boolean(fetchingMarketplace)}
+                    onClick={() => void fetchMarketplacePrice("amazon")}
+                    className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+                  >
+                    Fetch
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <Input
+                  label="Flipkart product link"
+                  type="url"
+                  value={form.flipkart_url}
+                  onChange={(e) => set("flipkart_url", e.target.value)}
+                  onBlur={() => {
+                    if (form.flipkart_url.trim() && !form.flipkart_price_inr.trim()) {
+                      void fetchMarketplacePrice("flipkart", form.flipkart_url);
+                    }
+                  }}
+                  placeholder="https://www.flipkart.com/.../p/..."
+                />
+                <div className="flex items-end gap-2">
+                  <Input
+                    label="Flipkart price (₹)"
+                    type="number"
+                    step="0.01"
+                    value={form.flipkart_price_inr}
+                    onChange={(e) => set("flipkart_price_inr", e.target.value)}
+                    className="flex-1"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={fetchingMarketplace === "flipkart"}
+                    disabled={!form.flipkart_url.trim() || Boolean(fetchingMarketplace)}
+                    onClick={() => void fetchMarketplacePrice("flipkart")}
+                    className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+                  >
+                    Fetch
+                  </Button>
+                </div>
+              </div>
+            </div>
           </Section>
 
           <Section
@@ -918,8 +1238,8 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </div>
             }
           >
-            <div className="mb-4 rounded-xl border border-line bg-subtle/40 p-3">
-              <p className="mb-2 text-caption font-medium text-ink">1-click standard board sizes (with dimensions in cm):</p>
+            <div className="mb-4 rounded-2xl bg-surface p-3.5">
+              <p className="mb-2 text-caption font-medium text-ink">Standard board sizes</p>
               <div className="flex flex-wrap gap-1.5">
                 {STANDARD_BOARD_SIZES.map((sz) => {
                   const active = addedSizeLabels.has(sz.label.toLowerCase());
@@ -929,8 +1249,8 @@ export function ProductEditor({ slug }: { slug?: string }) {
                       type="button"
                       onClick={() => toggleStandardSize(sz)}
                       className={classNames(
-                        "rounded-full border px-2.5 py-1 text-caption font-medium transition-colors",
-                        active ? "border-primary bg-primary text-onprimary" : "border-line-strong bg-surface text-ink hover:border-primary/50"
+                        "rounded-full px-3 py-1 text-caption font-medium transition-colors",
+                        active ? "bg-primary text-onprimary" : "bg-subtle text-ink hover:bg-hair"
                       )}
                     >
                       {active ? "✓ " : "+ "}
@@ -941,14 +1261,14 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </div>
             </div>
 
-            {options.length === 0 && <p className="text-body-sm text-muted">No options yet. Click standard sizes above or use a single variant below.</p>}
+            {options.length === 0 && <p className="text-body-sm text-muted">No options yet.</p>}
             <div className="flex flex-col gap-4">
               {options.map((o, i) => (
-                <div key={i} className="rounded-xl border border-line p-3">
+                <div key={i} className="rounded-2xl bg-surface p-4">
                   <div className="grid gap-3 sm:grid-cols-[1fr_10rem_auto]">
-                    <Input label="Option name" value={o.name} onChange={(e) => patchOption(i, { name: e.target.value })} hint="For example Size, Colour, Pack, Material" />
+                    <Input label="Option name" value={o.name} onChange={(e) => patchOption(i, { name: e.target.value })} />
                     <Pick label="Type" value={o.kind} onChange={(v) => patchOption(i, { kind: v as Option["kind"] })} options={[["size", "Size"], ["color", "Colour"], ["custom", "Custom"]]} />
-                    <div className="flex items-end"><Button size="sm" variant="quiet" onClick={() => setOptions(options.filter((_, j) => j !== i))}>Remove option</Button></div>
+                    <div className="flex items-end"><Button size="sm" variant="quiet" onClick={() => setOptions(options.filter((_, j) => j !== i))}>Remove</Button></div>
                   </div>
                   <div className="mt-3 flex flex-col gap-2">
                     {o.values.map((v, k) => (
@@ -957,13 +1277,13 @@ export function ProductEditor({ slug }: { slug?: string }) {
                         {o.kind === "color" ? <Input label={k === 0 ? "Swatch" : ""} aria-label="Swatch colour" type="color" value={v.swatch_hex || "#000000"} onChange={(e) => patchValue(i, k, { swatch_hex: e.target.value })} /> : <span />}
                         {o.kind === "size" ? <Input label={k === 0 ? "Width cm" : ""} aria-label="Width in cm" type="number" value={String(v.width_cm)} onChange={(e) => patchValue(i, k, { width_cm: e.target.value })} /> : <span />}
                         {o.kind === "size" ? <Input label={k === 0 ? "Height cm" : ""} aria-label="Height in cm" type="number" value={String(v.height_cm)} onChange={(e) => patchValue(i, k, { height_cm: e.target.value })} /> : <span />}
-                        <Input label={k === 0 ? "Price when chosen (₹)" : ""} aria-label="Price when this value is chosen" type="number" value={o.priceBy[v.value] ?? ""} onChange={(e) => patchOption(i, { priceBy: { ...o.priceBy, [v.value]: e.target.value } })} placeholder="optional" />
+                        <Input label={k === 0 ? "Price (₹)" : ""} aria-label="Price when this value is chosen" type="number" value={o.priceBy[v.value] ?? ""} onChange={(e) => patchOption(i, { priceBy: { ...o.priceBy, [v.value]: e.target.value } })} placeholder="optional" />
                         <Button size="sm" variant="quiet" onClick={() => patchOption(i, { values: o.values.filter((_, m) => m !== k) })}>×</Button>
                       </div>
                     ))}
                     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const inp = e.currentTarget.elements.namedItem("v") as HTMLInputElement; addValue(i, inp.value); inp.value = ""; }}>
-                      <input name="v" className="h-10 flex-1 rounded-lg border border-line-strong px-3 text-body-sm" placeholder="Add values, separated by commas (for example Red, Blue, Green)" />
-                      <Button type="submit" size="sm" variant="secondary">Add</Button>
+                      <input name="v" className="h-10 flex-1 rounded-xl border-0 bg-subtle/60 px-3 text-body-sm focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" placeholder="Add values separated by commas" />
+                      <Button type="submit" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">Add</Button>
                     </form>
                   </div>
                 </div>
@@ -972,28 +1292,28 @@ export function ProductEditor({ slug }: { slug?: string }) {
           </Section>
 
           <Section
-            title="Variants (every sellable combination)"
+            title="Variants"
             aside={
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={buildCombinations}>Build all combinations</Button>
-                <Button size="sm" variant="secondary" onClick={addSingleVariant}>+ Single variant</Button>
+                <Button size="sm" className="rounded-full" onClick={buildCombinations}>Build combinations</Button>
+                <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={addSingleVariant}>+ Variant</Button>
               </div>
             }
           >
-            <div className="mb-3 grid gap-3 sm:grid-cols-3">
-              <Input label="Base price for new variants (₹, before GST)" type="number" value={basePrice} onChange={(e) => setBasePrice(e.target.value)} />
-              <Input label="Starting stock for new variants" type="number" value={baseStock} onChange={(e) => setBaseStock(e.target.value)} />
-              <p className="self-end text-caption text-muted">Size and colour prices above override the base price. Edit any row afterwards.</p>
+            <div className="mb-3 grid gap-3 sm:grid-cols-2">
+              <Input label="Base price (₹)" type="number" value={basePrice} onChange={(e) => setBasePrice(e.target.value)} />
+              <Input label="Starting stock" type="number" value={baseStock} onChange={(e) => setBaseStock(e.target.value)} />
             </div>
             {variants.length > 0 && (
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-3 rounded-xl border border-line bg-subtle/40 p-3">
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-3 rounded-2xl bg-surface p-3.5">
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="w-36">
-                    <Input label="Product discount %" type="number" min={0} max={95} placeholder="e.g. 15" value={bulkDiscount} onChange={(e) => setBulkDiscount(e.target.value)} />
+                    <Input label="Discount %" type="number" min={0} max={95} placeholder="e.g. 15" value={bulkDiscount} onChange={(e) => setBulkDiscount(e.target.value)} />
                   </div>
                   <Button
                     type="button"
                     size="sm"
+                    className="rounded-full"
                     onClick={() => {
                       const pct = Number(bulkDiscount);
                       if (!Number.isFinite(pct) || pct <= 0 || pct > 95) {
@@ -1003,26 +1323,23 @@ export function ProductEditor({ slug }: { slug?: string }) {
                       applyBulkDiscount(pct);
                     }}
                   >
-                    Apply to all sizes
+                    Apply to all
                   </Button>
-                  <Button type="button" size="sm" variant="secondary" onClick={() => applyBulkDiscount(0)}>
-                    Clear discount
+                  <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => applyBulkDiscount(0)}>
+                    Clear
                   </Button>
                 </div>
-                <p className="text-caption text-muted">
-                  Storefront cards show discounted <strong>Price ₹</strong>, cut <strong>MRP ₹</strong>, and <strong>-%</strong> badge automatically.
-                </p>
               </div>
             )}
             {variants.length === 0 ? (
-              <p className="text-body-sm text-muted">No variants yet. A product needs at least one before it can be published.</p>
+              <p className="text-body-sm text-muted">No variants yet.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-2xl bg-surface p-2">
                 <table className="w-full min-w-[66rem] border-collapse text-body-sm">
                   <thead>
-                    <tr className="border-b border-line text-left text-caption uppercase text-muted">
+                    <tr className="text-left text-caption uppercase text-muted">
                       {["Variant", "SKU", "Price ₹", "MRP ₹", "Disc %", "Cost ₹", "Stock", "Low at", "Track", "Backorder", "Sell", ""].map((h) => (
-                        <th key={h} className="px-1 py-1 font-medium">{h}</th>
+                        <th key={h} className="px-1.5 py-2 font-medium">{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -1030,11 +1347,11 @@ export function ProductEditor({ slug }: { slug?: string }) {
                     {variants.map((v, i) => {
                       const discPct = computeDiscountPercent(num(String(v.price_inr)), num(String(v.compare_at_inr)));
                       return (
-                        <tr key={v.id ?? i} className="border-b border-line/60">
-                          <td className="px-1 py-1"><input className="h-9 w-40 rounded-lg border border-line px-1.5" value={v.title} onChange={(e) => patchVariant(i, { title: e.target.value })} /></td>
-                          <td className="px-1 py-1"><input className="h-9 w-40 rounded-lg border border-line px-1.5" value={v.sku} onChange={(e) => patchVariant(i, { sku: e.target.value })} /></td>
-                          <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-24 rounded-lg border border-line px-1.5" value={v.price_inr} onChange={(e) => patchVariant(i, { price_inr: e.target.value })} /></td>
-                          <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-24 rounded-lg border border-line px-1.5" value={v.compare_at_inr} onChange={(e) => patchVariant(i, { compare_at_inr: e.target.value })} /></td>
+                        <tr key={v.id ?? i} className="transition-colors hover:bg-subtle/45">
+                          <td className="px-1 py-1"><input className="h-9 w-40 rounded-xl border-0 bg-subtle/55 px-2 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" value={v.title} onChange={(e) => patchVariant(i, { title: e.target.value })} /></td>
+                          <td className="px-1 py-1"><input className="h-9 w-40 rounded-xl border-0 bg-subtle/55 px-2 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" value={v.sku} onChange={(e) => patchVariant(i, { sku: e.target.value })} /></td>
+                          <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-24 rounded-xl border-0 bg-subtle/55 px-2 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" value={v.price_inr} onChange={(e) => patchVariant(i, { price_inr: e.target.value })} /></td>
+                          <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-24 rounded-xl border-0 bg-subtle/55 px-2 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" value={v.compare_at_inr} onChange={(e) => patchVariant(i, { compare_at_inr: e.target.value })} /></td>
                           <td className="px-1 py-1">
                             <input
                               type="number"
@@ -1042,7 +1359,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
                               max={95}
                               aria-label={`Discount percent for ${v.title || v.sku}`}
                               placeholder="0"
-                              className="h-9 w-16 rounded-lg border border-line px-1 text-center"
+                              className="h-9 w-16 rounded-xl border-0 bg-subtle/55 px-1 text-center focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
                               value={discPct > 0 ? String(discPct) : ""}
                               onChange={(e) => {
                                 const raw = e.target.value.trim();
@@ -1052,9 +1369,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
                               }}
                             />
                           </td>
-                          <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-20 rounded-lg border border-line px-1.5" value={v.cost_inr} onChange={(e) => patchVariant(i, { cost_inr: e.target.value })} /></td>
-                          <td className="px-1 py-1"><input type="number" className="h-9 w-20 rounded-lg border border-line px-1.5" value={v.stock} onChange={(e) => patchVariant(i, { stock: e.target.value })} /></td>
-                          <td className="px-1 py-1"><input type="number" className="h-9 w-16 rounded-lg border border-line px-1.5" value={v.low_stock_threshold} onChange={(e) => patchVariant(i, { low_stock_threshold: e.target.value })} /></td>
+                          <td className="px-1 py-1"><input type="number" step="0.01" className="h-9 w-20 rounded-xl border-0 bg-subtle/55 px-2 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" value={v.cost_inr} onChange={(e) => patchVariant(i, { cost_inr: e.target.value })} /></td>
+                          <td className="px-1 py-1"><input type="number" className="h-9 w-20 rounded-xl border-0 bg-subtle/55 px-2 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" value={v.stock} onChange={(e) => patchVariant(i, { stock: e.target.value })} /></td>
+                          <td className="px-1 py-1"><input type="number" className="h-9 w-16 rounded-xl border-0 bg-subtle/55 px-2 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" value={v.low_stock_threshold} onChange={(e) => patchVariant(i, { low_stock_threshold: e.target.value })} /></td>
                           <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.track_inventory} onChange={(e) => patchVariant(i, { track_inventory: e.target.checked })} /></td>
                           <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.allow_backorder} onChange={(e) => patchVariant(i, { allow_backorder: e.target.checked })} /></td>
                           <td className="px-1 py-1 text-center"><input type="checkbox" checked={v.available} onChange={(e) => patchVariant(i, { available: e.target.checked })} /></td>
@@ -1068,38 +1385,33 @@ export function ProductEditor({ slug }: { slug?: string }) {
             )}
           </Section>
 
-          <Section title="Compare and suggestions (what customers see on the product page)">
+          <Section title="Compare & suggestions">
             {!id ? (
-              <p className="text-body-sm text-muted">Save the product once, then choose its comparison products.</p>
+              <p className="text-body-sm text-muted">Save the product first to pick comparisons.</p>
             ) : (
               <div className="grid gap-6 lg:grid-cols-2">
-                {picker("Compare with similar products", compare, setCompare, "Up to 3 are shown in the comparison table at the bottom of the page, in this order. Leave empty to use the automatic choice.")}
-                {picker("You may also like", alsoBought, setAlsoBought, "Shown first. The rest is filled automatically from what other customers bought together.")}
+                {picker("Compare with similar products", compare, setCompare, "Up to 3 items in comparison table.")}
+                {picker("You may also like", alsoBought, setAlsoBought, "Shown first on the product page.")}
               </div>
             )}
           </Section>
 
           <Section title="Visibility">
             <div className="flex flex-wrap gap-6">
-              <Check label="Published (visible in the shop)" checked={form.published} onChange={(v) => set("published", v)} />
+              <Check label="Published" checked={form.published} onChange={(v) => set("published", v)} />
               <Check label="Featured" checked={form.featured} onChange={(v) => set("featured", v)} />
             </div>
           </Section>
         </div>
       )}
 
-      <div className="sticky bottom-0 -mx-1 flex items-center justify-between gap-3 border-t border-line bg-page/95 px-2 py-3 backdrop-blur">
-        <span className="hidden text-caption text-muted sm:inline">
-          {editorMode === "studio" ? "Visual PDP Studio · changes sync seamlessly with Classic Form" : "Classic Form · switches sync seamlessly with Storefront Studio"}
-        </span>
-        <div className="ml-auto flex items-center gap-3">
-          <Button variant="secondary" className="rounded-full" onClick={() => router.push("/admin/products")}>
-            Back to products
-          </Button>
-          <Button className="rounded-full" onClick={() => void save()} loading={saving} disabled={saving}>
-            Save product
-          </Button>
-        </div>
+      <div className="sticky bottom-2 flex items-center justify-end gap-3 rounded-2xl bg-page/95 px-4 py-3 backdrop-blur">
+        <Button variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => router.push("/admin/products")}>
+          Back
+        </Button>
+        <Button className="rounded-full px-5" onClick={() => void save()} loading={saving} disabled={saving}>
+          Save product
+        </Button>
       </div>
     </div>
   );

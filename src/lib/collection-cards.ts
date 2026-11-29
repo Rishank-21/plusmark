@@ -1,9 +1,11 @@
-import type { MediaAsset, Product, Series } from "@/types";
+import { kindDisplayLabel } from "@/lib/collection-meta";
+import type { CollectionGroupKind, MediaAsset, Product, Series } from "@/types";
 
 export interface CollectionSeriesCard {
   slug: string;
   name: string;
-  /** Real workload / buying role derived strictly from engineering build and size ladder. */
+  kind: CollectionGroupKind;
+  kindLabel: "Collection" | "Series";
   fitRole: string;
   surfaceSummary: string;
   frameSummary: string;
@@ -17,9 +19,7 @@ export interface CollectionSeriesCard {
   anchorTier: boolean;
 }
 
-const SERIES_ORDER = ["metallic-premium", "eco-premium", "deluxe-standard", "eco-regular"] as const;
-
-const SERIES_META: Record<
+const LEGACY_META: Record<
   string,
   {
     fitRole: string;
@@ -84,20 +84,21 @@ function pickSeriesHeroProduct(seriesProducts: Product[]): Product | null {
 }
 
 /**
- * Builds fact-grounded series comparison cards for the storefront Collection tier band,
- * structured so shoppers can compare writing surface, frame build, size range, and
- * entry price across all four Plusmark manufacturing series in one glance.
+ * Builds cards for all active Collections & Series defined in the live catalog,
+ * showing the admin-chosen kind ("Collection" vs "Series") cleanly.
  */
 export function buildCollectionSeriesCards(
   series: readonly Series[],
   productList: readonly Product[]
 ): CollectionSeriesCard[] {
-  const byId = new Map(series.map((s) => [s.id, s]));
+  const activeSeries = [...series]
+    .filter((s) => s.active !== false)
+    .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.name.localeCompare(b.name));
 
-  return SERIES_ORDER.map((id) => {
-    const info = byId.get(id);
-    const meta = SERIES_META[id];
-    const items = productList.filter((p) => p.published && p.seriesId === id);
+  return activeSeries.map((info, index) => {
+    const meta = LEGACY_META[info.id];
+    const items = productList.filter((p) => p.published && p.seriesId === info.id);
+    const kind: CollectionGroupKind = info.kind === "collection" ? "collection" : "series";
 
     let minPriceInr: number | null = null;
     for (const item of items) {
@@ -112,21 +113,39 @@ export function buildCollectionSeriesCards(
 
     const includedTypes = TYPE_LABEL_MAP.filter((rule) => items.some(rule.match)).map((rule) => rule.label);
     const heroProduct = pickSeriesHeroProduct(items);
+    const customImage: MediaAsset | null = info.image
+      ? {
+          publicId: info.image,
+          alt: info.name,
+          width: 1200,
+          height: 900,
+          source: "product"
+        }
+      : null;
+
+    const surfaceSummary =
+      (info.blurb && info.blurb.trim()) ||
+      meta?.surfaceShort ||
+      (info.surface && info.surface.trim()) ||
+      heroProduct?.blurb ||
+      `${items.length} products`;
 
     return {
-      slug: id,
-      name: info?.name ?? id,
-      fitRole: meta.fitRole,
-      surfaceSummary: meta.surfaceShort,
-      frameSummary: meta.frameShort,
-      sizeSummary: compactSizes(info?.sizes ?? []),
-      typesSummary: includedTypes.join(" · ") || "Boards & displays",
+      slug: info.id,
+      name: info.name,
+      kind,
+      kindLabel: kindDisplayLabel(kind),
+      fitRole: meta?.fitRole ?? kindDisplayLabel(kind),
+      surfaceSummary,
+      frameSummary: meta?.frameShort ?? (info.frame || ""),
+      sizeSummary: info.sizes?.length ? compactSizes(info.sizes) : "Multiple sizes",
+      typesSummary: includedTypes.join(" · ") || "Catalogue products",
       productCount: items.length,
       minPriceInr,
-      image: heroProduct?.media[0] ?? null,
-      imageProductName: heroProduct?.name ?? info?.name ?? id,
+      image: customImage ?? heroProduct?.media[0] ?? null,
+      imageProductName: heroProduct?.name ?? info.name,
       imageCategoryId: heroProduct?.categoryId ?? "white-boards",
-      anchorTier: meta.anchorTier
+      anchorTier: meta?.anchorTier ?? index === 0
     };
   });
 }

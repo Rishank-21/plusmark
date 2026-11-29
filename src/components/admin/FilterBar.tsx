@@ -19,14 +19,14 @@ export function FilterBar({
   className?: string;
 }) {
   return (
-    <div className={classNames("flex flex-col gap-3 pb-4", className)}>
-      <div className="flex flex-wrap items-end gap-2.5 rounded-sm border border-hair bg-surface p-3">
+    <div className={classNames("flex flex-col gap-2.5 pb-4", className)}>
+      <div className="flex flex-wrap items-end gap-2.5 rounded-2xl bg-subtle/50 p-3.5">
         {children}
         {onReset && (
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xs border border-hair-strong px-3 text-body-sm font-medium text-ink transition-colors hover:bg-sand/60"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface px-4 text-body-sm font-medium text-ink transition-colors hover:bg-hair"
           >
             <X className="size-4" aria-hidden />
             Reset
@@ -34,7 +34,7 @@ export function FilterBar({
         )}
       </div>
       {resultLabel && (
-        <p aria-live="polite" className="tabular text-caption text-graphite">
+        <p aria-live="polite" className="tabular text-caption text-muted">
           {resultLabel}
         </p>
       )}
@@ -71,7 +71,7 @@ export function SearchControl({
           value={value}
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
-          className="h-11 w-full rounded-xs border border-hair-strong bg-surface pl-9 pr-8 text-body-sm text-ink placeholder:text-graphite-light transition-colors hover:border-graphite-light focus-visible:border-navy-deep"
+          className="h-10 w-full rounded-xl border-0 bg-surface pl-9 pr-8 text-body-sm text-ink placeholder:text-muted/65 transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/15"
         />
         {value && (
           <button
@@ -112,7 +112,7 @@ export function FilterSelect({
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 min-w-[10rem] rounded-xs border border-hair-strong bg-surface px-3 text-body-sm text-ink transition-colors hover:border-graphite-light focus-visible:border-navy-deep"
+        className="h-10 min-w-[10rem] rounded-xl border-0 bg-surface px-3 text-body-sm text-ink transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/15"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -150,7 +150,7 @@ export function DateControl({
         min={min}
         max={max}
         onChange={(event) => onChange(event.target.value)}
-        className="tabular h-11 rounded-xs border border-hair-strong bg-surface px-3 text-body-sm text-ink transition-colors hover:border-graphite-light focus-visible:border-navy-deep"
+        className="tabular h-10 rounded-xl border-0 bg-surface px-3 text-body-sm text-ink transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/15"
       />
     </div>
   );

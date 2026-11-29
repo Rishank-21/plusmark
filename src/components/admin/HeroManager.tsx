@@ -6,10 +6,10 @@ import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Check, ErrorLine, Input, Loading, Pick, Pill, Section } from "@/components/admin/kit";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
-import { collections } from "@/components/static/collection-data";
 import { Button } from "@/components/ui/Button";
 import { db, revalidateStorefront, type Json } from "@/lib/backend/admin";
-import { categories as builtinCategories, products as builtinProducts } from "@/lib/catalog";
+import { categories as builtinCategories, products as builtinProducts, seriesList as builtinSeries } from "@/lib/catalog";
+import { COLLECTION_META_KEY, kindDisplayLabel, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
 import { classNames } from "@/lib/format";
 import { makeNavId } from "@/lib/header-nav";
 import {
@@ -105,17 +105,41 @@ async function uploadHeroBlob(blob: Blob, slideId: string, slot: HeroRatioKey, e
 export function HeroManager() {
   const toast = useToast();
   const q = useAdminQuery(async () => {
-    const { data, error } = await db()
-      .from("site_content")
-      .select("key, value")
-      .in("key", ["hero_config", "mid_banner_config"]);
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as { key: string; value: unknown }[];
+    const client = db();
+    const [contentRes, catRes, serFullRes, prodRes] = await Promise.all([
+      client.from("site_content").select("key, value").in("key", ["hero_config", "mid_banner_config", COLLECTION_META_KEY]),
+      client.from("categories").select("id,parent_id,name").order("sort_order"),
+      client.from("series").select("id,name,kind,active").order("rank"),
+      client.from("products").select("slug,name").is("deleted_at", null).order("name").limit(200)
+    ]);
+    if (contentRes.error) throw new Error(contentRes.error.message);
+    let serData = serFullRes.data as Json[] | null;
+    if (serFullRes.error) {
+      const fallbackSer = await client.from("series").select("id,name").order("rank");
+      serData = fallbackSer.data as Json[] | null;
+    }
+    const rows = (contentRes.data ?? []) as { key: string; value: unknown }[];
     const heroVal = rows.find((r) => r.key === "hero_config")?.value;
     const midVal = rows.find((r) => r.key === "mid_banner_config")?.value;
+    const metaMap = normalizeCollectionSeriesMeta(rows.find((r) => r.key === COLLECTION_META_KEY)?.value);
+
+    const liveCats = ((catRes.data ?? []) as { id: string; parent_id: string | null; name: string }[]).filter((c) => !c.parent_id);
+    const liveSeries = (serData ?? [])
+      .map((s) => ({
+        id: String(s.id),
+        name: String(s.name),
+        kind: (s.kind === "collection" || s.kind === "series" ? s.kind : metaMap[String(s.id)]?.kind ?? "series") as "collection" | "series",
+        active: typeof s.active === "boolean" ? s.active : metaMap[String(s.id)]?.active ?? true
+      }))
+      .filter((s) => s.active);
+    const liveProducts = (prodRes.data ?? []) as { slug: string; name: string }[];
+
     return {
       hero: heroVal ? normalizeHeroConfig(heroVal) : null,
-      mid: midVal ? normalizeMidBannerConfig(midVal) : null
+      mid: midVal ? normalizeMidBannerConfig(midVal) : null,
+      cats: liveCats.length ? liveCats : builtinCategories.map((c) => ({ id: c.slug, name: c.name })),
+      series: liveSeries.length ? liveSeries : builtinSeries.map((s) => ({ id: s.id, name: s.name, kind: s.kind ?? ("series" as const) })),
+      products: liveProducts.length ? liveProducts : builtinProducts.slice(0, 60).map((p) => ({ slug: p.slug, name: p.name }))
     };
   });
 
@@ -411,58 +435,115 @@ export function HeroManager() {
   return (
     <>
       <AdminPageHeader
-        title="Hero & artistic banners"
-        crumbs={[{ label: "Admin", href: "/admin" }, { label: "Hero & artistic banners" }]}
-        lede="Manage top hero slides and full-bleed mid-page artistic banners with separate web/mobile images, editorial captions, destination links, and AI image generation."
+        title="Hero banners"
+        crumbs={[{ label: "Admin", href: "/admin" }, { label: "Hero banners" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {dirty && <Pill tone="amber">Unsaved changes</Pill>}
+            {dirty && <Pill tone="amber">Unsaved</Pill>}
             <StorefrontLink
               href="/"
               target="_blank"
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/45 hover:bg-subtle"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-subtle px-3.5 text-caption font-medium text-ink transition-colors hover:bg-hair"
             >
-              View storefront
+              Preview
             </StorefrontLink>
-            <Button type="button" size="sm" variant="secondary" onClick={resetToDefault}>
+            <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={resetToDefault}>
               <RotateCcw className="size-3.5" aria-hidden />
-              Reset default
+              Reset
             </Button>
-            <Button type="button" size="sm" loading={saving} disabled={saving} onClick={() => void saveAll()}>
+            <Button type="button" size="sm" className="rounded-full" loading={saving} disabled={saving} onClick={() => void saveAll()}>
               <Save className="size-3.5" aria-hidden />
-              Save &amp; publish
+              Publish
             </Button>
           </div>
         }
       />
 
-      {/* Banner Slot Switcher */}
-      <div className="mb-4 inline-flex flex-wrap gap-1.5 rounded-lg border border-line bg-surface p-1">
+      {/* Slot Switcher */}
+      <div className="mb-5 inline-flex flex-wrap gap-1 rounded-full bg-subtle/60 p-1">
         <button
           type="button"
           onClick={() => switchSectionTab("hero")}
           className={classNames(
-            "rounded-md px-3.5 py-2 text-body-sm font-semibold transition-colors",
-            sectionTab === "hero" ? "bg-primary text-onprimary" : "text-muted hover:bg-subtle hover:text-ink"
+            "rounded-full px-4 py-1.5 text-caption font-semibold transition-colors",
+            sectionTab === "hero" ? "bg-ink text-page" : "text-muted hover:text-ink"
           )}
         >
-          Top Hero Carousel (16:7 · 4:5)
+          Hero Carousel
         </button>
         <button
           type="button"
           onClick={() => switchSectionTab("mid")}
           className={classNames(
-            "rounded-md px-3.5 py-2 text-body-sm font-semibold transition-colors",
-            sectionTab === "mid" ? "bg-primary text-onprimary" : "text-muted hover:bg-subtle hover:text-ink"
+            "rounded-full px-4 py-1.5 text-caption font-semibold transition-colors",
+            sectionTab === "mid" ? "bg-ink text-page" : "text-muted hover:text-ink"
           )}
         >
-          Mid-Page Artistic Banners (21:9 · 3:4)
+          Mid-Page Banners
         </button>
       </div>
 
+      {/* Interactive Live Storefront Preview Stage */}
+      {activeBanner && (
+        <div className="mb-5 overflow-hidden rounded-2xl bg-subtle/40 p-3 sm:p-4">
+          <div
+            className={classNames(
+              "relative w-full overflow-hidden rounded-xl bg-shell text-shell-on",
+              isMid ? "aspect-[21/9]" : "aspect-[16/7]"
+            )}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={imageUrl(activeBanner.images.desktop, { fit: "fill", width: 1600 })}
+              alt={activeBanner.alt || activeBanner.headline || "Hero banner preview"}
+              className="size-full object-cover"
+            />
+            {activeBanner.overlayMode === "editorial-bottom" && (
+              <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/75 via-black/25 to-transparent p-4 text-white sm:p-8">
+                {activeBanner.eyebrow && (
+                  <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-white/80">
+                    {activeBanner.eyebrow}
+                  </p>
+                )}
+                {activeBanner.headline && (
+                  <h2 className="mt-1 max-w-xl font-display text-h3 font-extrabold leading-tight sm:text-h1">
+                    {activeBanner.headline}
+                  </h2>
+                )}
+                {activeBanner.subtitle && (
+                  <p className="mt-1 max-w-lg text-caption text-white/85 sm:text-body-sm">
+                    {activeBanner.subtitle}
+                  </p>
+                )}
+                {activeBanner.ctaLabel && (
+                  <span className="mt-3 inline-flex w-fit items-center rounded-full bg-white px-4 py-1.5 text-caption font-semibold text-ink">
+                    {activeBanner.ctaLabel}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="absolute bottom-3 right-3 flex flex-wrap gap-1.5">
+              {activeSlides.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActiveSelectedId(s.id)}
+                  className={classNames(
+                    "rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold backdrop-blur transition-colors",
+                    s.id === activeBanner.id ? "bg-white text-ink" : "bg-black/45 text-white hover:bg-black/65"
+                  )}
+                >
+                  #{idx + 1}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Global Layout Controls */}
       {sectionTab === "hero" ? (
-        <Section title="Hero layout & carousel behavior">
+        <Section title="Carousel layout">
           <div className="grid gap-4 sm:grid-cols-3">
             <Pick
               label="Desktop banner ratio"
@@ -551,8 +632,8 @@ export function HeroManager() {
               <div
                 key={slide.id}
                 className={classNames(
-                  "flex items-center gap-2 rounded-md border p-2",
-                  activeBanner?.id === slide.id ? "border-primary bg-primary/5" : "border-line bg-surface"
+                  "flex items-center gap-2 rounded-2xl p-2.5 transition-colors",
+                  activeBanner?.id === slide.id ? "bg-surface shadow-sm ring-2 ring-primary/25" : "bg-surface/65 hover:bg-surface"
                 )}
               >
                 <button
@@ -560,7 +641,7 @@ export function HeroManager() {
                   onClick={() => setActiveSelectedId(slide.id)}
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                 >
-                  <span className="size-12 shrink-0 overflow-hidden rounded-xs border border-line bg-subtle">
+                  <span className="size-12 shrink-0 overflow-hidden rounded-xl bg-subtle">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={imageUrl(slide.images.desktop, { fit: "fill", width: 120 })}
@@ -645,10 +726,10 @@ export function HeroManager() {
                   value=""
                   onChange={(href) => href && patchActive({ href })}
                   options={[
-                    ["", "Pick category, collection or product…"],
-                    ...builtinCategories.map((c) => [`/shop/${c.slug}`, `Category: ${c.name}`] as [string, string]),
-                    ...collections.map((c) => [`/collections/${c.slug}`, `Collection: ${c.name}`] as [string, string]),
-                    ...builtinProducts.slice(0, 60).map((p) => [`/product/${p.slug}`, `Product: ${p.name}`] as [string, string])
+                    ["", "Pick category, collection/series or product…"],
+                    ...(q.data?.cats ?? []).map((c) => [`/shop/${c.id}`, `Category: ${c.name}`] as [string, string]),
+                    ...(q.data?.series ?? []).map((s) => [`/collections/${s.id}`, `${kindDisplayLabel(s.kind)}: ${s.name}`] as [string, string]),
+                    ...(q.data?.products ?? []).map((p) => [`/product/${p.slug}`, `Product: ${p.name}`] as [string, string])
                   ]}
                 />
 
@@ -705,19 +786,19 @@ export function HeroManager() {
             </Section>
 
             {/* Multi-Ratio Image Upload */}
-            <Section title="Responsive images by screen ratio">
+            <Section title="Responsive images">
               <div className="grid gap-4 md:grid-cols-3">
                 {activeSlots.map((slot) => {
                   const val = activeBanner.images[slot.key];
                   const isUploading = uploadingSlot === slot.key;
                   return (
-                    <div key={slot.key} className="flex flex-col gap-2.5 rounded-md border border-line bg-page p-3">
+                    <div key={slot.key} className="flex flex-col gap-2.5 rounded-2xl bg-surface p-3.5">
                       <div>
                         <p className="text-body-sm font-semibold text-ink">{slot.label}</p>
                         <p className="text-[0.6875rem] text-muted">{slot.ratioHint}</p>
                       </div>
 
-                      <div className={classNames("relative w-full overflow-hidden rounded-sm border border-line bg-surface", slot.boxAspect)}>
+                      <div className={classNames("relative w-full overflow-hidden rounded-xl bg-subtle/60", slot.boxAspect)}>
                         {val ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
@@ -734,17 +815,17 @@ export function HeroManager() {
                       </div>
 
                       <Input
-                        label="Image path / URL"
+                        label="URL / path"
                         aria-label={`${slot.label} URL`}
                         value={val ?? ""}
                         onChange={(e) =>
                           patchActiveImage(slot.key, e.target.value || (!slot.required ? null : ""))
                         }
-                        placeholder={slot.key === "desktop" ? "/images/..." : "Optional override"}
+                        placeholder={slot.key === "desktop" ? "/images/..." : "Optional"}
                       />
 
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-caption font-medium text-ink transition-colors hover:bg-subtle">
+                        <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-subtle px-3.5 text-caption font-medium text-ink transition-colors hover:bg-hair">
                           <UploadCloud className="size-3.5" aria-hidden />
                           <span>{isUploading ? "Uploading…" : "Upload"}</span>
                           <input
@@ -768,7 +849,7 @@ export function HeroManager() {
             </Section>
 
             {/* AI Prompt Banner Image Generator */}
-            <Section title="AI prompt image generator (by target resolution)">
+            <Section title="AI banner generator">
               <form onSubmit={(e) => void handleGenerateAiImage(e)} className="flex flex-col gap-4">
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Pick
@@ -827,14 +908,14 @@ export function HeroManager() {
 
                 <div>
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-caption font-medium text-ink">AI image prompt</span>
+                    <span className="text-caption font-medium text-ink">Prompt</span>
                     <div className="flex flex-wrap gap-1.5">
                       {HERO_PROMPT_TEMPLATES.map((tpl) => (
                         <button
                           key={tpl.label}
                           type="button"
                           onClick={() => setAiPrompt(tpl.prompt)}
-                          className="min-h-9 rounded-sm border border-line bg-page px-2.5 py-1.5 text-left text-[0.75rem] font-medium text-muted hover:border-line-strong hover:text-ink sm:min-h-7 sm:py-0.5 sm:text-[0.6875rem]"
+                          className="rounded-full bg-surface px-3 py-1 text-left text-[0.75rem] font-medium text-muted hover:text-ink"
                         >
                           {tpl.label}
                         </button>
@@ -845,15 +926,15 @@ export function HeroManager() {
                     rows={3}
                     value={aiPrompt}
                     onChange={(e) => setAiPrompt(e.target.value)}
-                    placeholder="Describe the scene, board model, wall material, lighting and composition…"
+                    placeholder="Describe the scene, board model, lighting and composition…"
                     required
-                    className="w-full rounded-md border border-line-strong bg-surface p-3 text-body-sm text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    className="w-full rounded-xl border-0 bg-surface p-3.5 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
                   />
                 </div>
 
-                <div className="grid gap-3 rounded-md border border-line bg-subtle/40 p-3 sm:grid-cols-[12rem_1fr_auto]">
+                <div className="grid gap-3 rounded-2xl bg-surface p-3.5 sm:grid-cols-[12rem_1fr_auto]">
                   <Pick
-                    label="AI provider"
+                    label="Provider"
                     value={aiProvider}
                     onChange={(v) => setAiProvider(v as "auto" | "gemini" | "openai")}
                     options={[
@@ -863,14 +944,14 @@ export function HeroManager() {
                     ]}
                   />
                   <Input
-                    label="Optional API key (when not set in .env.local)"
+                    label="API key (optional)"
                     type="password"
                     value={aiApiKey}
                     onChange={(e) => setAiApiKey(e.target.value)}
-                    placeholder="Optional GEMINI_API_KEY or OPENAI_API_KEY"
+                    placeholder="Optional override key"
                   />
                   <div className="flex items-end">
-                    <Button type="submit" loading={generating} disabled={generating}>
+                    <Button type="submit" className="rounded-full" loading={generating} disabled={generating}>
                       <Sparkles className="size-4" aria-hidden />
                       {generating ? "Generating…" : `Generate ${customWidth}×${customHeight}`}
                     </Button>
@@ -878,7 +959,7 @@ export function HeroManager() {
                 </div>
 
                 {aiError && (
-                  <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-caption text-amber-900">
+                  <p role="alert" className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-caption text-amber-900">
                     {aiError}
                   </p>
                 )}

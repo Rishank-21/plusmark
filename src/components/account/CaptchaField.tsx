@@ -25,7 +25,7 @@ declare global {
 }
 
 /** Cloudflare Turnstile, rendered only when a site key is configured. */
-export function CaptchaField({ onToken }: { onToken: (token: string | null) => void }) {
+export function CaptchaField({ onToken, resetKey = 0 }: { onToken: (token: string | null) => void; resetKey?: number }) {
   const container = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
   const tokenHandler = useRef(onToken);
@@ -50,6 +50,15 @@ export function CaptchaField({ onToken }: { onToken: (token: string | null) => v
       }
     };
   }, [loaded]);
+
+  useEffect(() => {
+    if (resetKey === 0) return;
+    tokenHandler.current(null);
+    if (widgetId.current && window.turnstile) {
+      const api = window.turnstile as TurnstileApi & { reset?: (widgetId: string) => void };
+      api.reset?.(widgetId.current);
+    }
+  }, [resetKey]);
 
   if (!TURNSTILE_SITE_KEY) return null;
 

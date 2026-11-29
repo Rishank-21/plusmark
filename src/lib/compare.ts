@@ -5,6 +5,7 @@ import {
   SLUG_GUIDES,
   type Guide
 } from "@/data/compare-curation";
+import { getLiveCompareCuration } from "@/lib/compare-meta";
 import { getCategory, products, seriesList } from "@/lib/catalog";
 import { CATALOG_COPY } from "@/lib/catalog-copy";
 import type { MediaAsset, Product, ProductSpec, UsageLevel } from "@/types";
@@ -43,6 +44,7 @@ export interface CompareEntry {
   guide: Guide | null;
   sourceUrls: string[];
   specs: ProductSpec[];
+  customAttributes: Record<string, string>;
 }
 
 export interface CompareRow {
@@ -52,8 +54,6 @@ export interface CompareRow {
   /** True when every column carries the current product's value. */
   same: boolean;
 }
-
-const seriesById = new Map(seriesList.map((series) => [series.id, series]));
 
 function writingTypeOf(product: Product): WritingType {
   if (product.surfaceKind === "marker") return "marker";
@@ -102,15 +102,18 @@ function guideFor(product: Product): Guide | null {
 }
 
 function lockableOf(product: Product): boolean | null {
+  const live = getLiveCompareCuration()[product.slug];
+  if (live?.lockable !== undefined && live.lockable !== null) return live.lockable;
   const curated = COMPARE_CURATION[product.slug];
   if (curated?.lockable !== undefined) return curated.lockable;
   return product.specs.some((spec) => /^locking$/i.test(spec.label) && spec.value.trim()) ? true : null;
 }
 
 function buildEntry(product: Product): CompareEntry {
-  const series = product.seriesId ? seriesById.get(product.seriesId) ?? null : null;
+  const series = product.seriesId ? seriesList.find((s) => s.id === product.seriesId) ?? null : null;
   const category = getCategory(product.categoryId);
   const curation = COMPARE_CURATION[product.slug];
+  const live = getLiveCompareCuration()[product.slug];
   const guide = guideFor(product);
   const url = `/product/${product.slug}`;
 
@@ -137,9 +140,9 @@ function buildEntry(product: Product): CompareEntry {
     corners: product.corners,
     // The catalogue copy states who each product is for; the category blurb is
     // not a use case, so it is never promoted into a "best for" claim.
-    bestFor: curation?.bestFor ?? CATALOG_COPY[product.slug]?.usage ?? null,
+    bestFor: live?.bestFor ?? curation?.bestFor ?? CATALOG_COPY[product.slug]?.usage ?? null,
     usageLevel:
-      curation?.usageLevel ?? (product.seriesId ? SERIES_USAGE_LEVEL[product.seriesId] ?? null : null),
+      live?.usageLevel ?? curation?.usageLevel ?? (product.seriesId ? SERIES_USAGE_LEVEL[product.seriesId] ?? null : null),
     availableSizes: sizesOf(product),
     // Every PDP states that sizes outside the published range are made to order.
     customSizeAvailable: true,
@@ -150,15 +153,18 @@ function buildEntry(product: Product): CompareEntry {
     url,
     guide,
     sourceUrls,
-    specs: product.specs
+    specs: product.specs,
+    customAttributes: live?.attributes ?? {}
   };
 }
 
-export const compareEntries: CompareEntry[] = products.map(buildEntry);
-const entryBySlug = new Map(compareEntries.map((entry) => [entry.slug, entry]));
+function liveCompareEntries(): CompareEntry[] {
+  return products.map(buildEntry);
+}
 
 export function getCompareEntry(slug: string): CompareEntry | undefined {
-  return entryBySlug.get(slug);
+  const p = products.find((item) => item.slug === slug);
+  return p ? buildEntry(p) : undefined;
 }
 
 /** Category neighbours used only when a category has too few peers of its own. */
@@ -195,10 +201,10 @@ function sameSubcategory(a: CompareEntry, b: CompareEntry, current: CompareEntry
  * 3. the nearest adjacent category.
  */
 export function getSimilarProducts(currentSlug: string, limit = 3): CompareEntry[] {
-  const current = entryBySlug.get(currentSlug);
+  const current = getCompareEntry(currentSlug);
   if (!current) return [];
 
-  const pool = compareEntries.filter((entry) => entry.slug !== current.slug);
+  const pool = liveCompareEntries().filter((entry) => entry.slug !== current.slug);
   const picked: CompareEntry[] = [];
   const seen = new Set<string>();
 
@@ -277,7 +283,7 @@ const USAGE_LABEL: Record<UsageLevel, string> = {
   "daily-intensive": "Daily intensive"
 };
 
-const seriesRow: RowSpec = { key: "series", label: "Series", value: (entry) => entry.series };
+const seriesRow: RowSpec = { key: "series", label: "Collection / Series", value: (entry) => entry.series };
 const surfaceRow: RowSpec = { key: "surface", label: "Surface", value: (entry) => entry.surface };
 const writingRow: RowSpec = {
   key: "writing",
@@ -339,8 +345,24 @@ function catalogueSpecRows(entries: CompareEntry[]): RowSpec[] {
     }));
 }
 
+/** Custom comparison attributes curated in Admin or AI Copilot. */
+function customAttributeRows(entries: CompareEntry[]): RowSpec[] {
+  const labels: string[] = [];
+  for (const entry of entries) {
+    for (const label of Object.keys(entry.customAttributes)) {
+      if (!labels.includes(label)) labels.push(label);
+    }
+  }
+  return labels.map((label) => ({
+    key: `cmp-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+    label,
+    value: (entry: CompareEntry) => entry.customAttributes[label] ?? null
+  }));
+}
+
 function plannedRows(entries: CompareEntry[]): RowSpec[] {
   const family = CATEGORY_FAMILY[entries[0]?.categoryId ?? ""] ?? "display";
+  const custom = customAttributeRows(entries);
 
   switch (family) {
     case "board":
@@ -355,20 +377,21 @@ function plannedRows(entries: CompareEntry[]): RowSpec[] {
         usageRow,
         sizesRow,
         customRow,
-        doubleSidedRow
+        doubleSidedRow,
+        ...custom
       ];
     case "notice":
-      return [seriesRow, surfaceRow, frameRow, cornersRow, bestForRow, usageRow, sizesRow, customRow];
+      return [seriesRow, surfaceRow, frameRow, cornersRow, bestForRow, usageRow, sizesRow, customRow, ...custom];
     case "adc":
-      return [...catalogueSpecRows(entries), seriesRow, sizesRow, customRow, bestForRow];
+      return [...catalogueSpecRows(entries), seriesRow, sizesRow, customRow, bestForRow, ...custom];
     case "clipboard":
-      return [...catalogueSpecRows(entries), sizesRow, bestForRow];
+      return [...catalogueSpecRows(entries), sizesRow, bestForRow, ...custom];
     case "stand":
-      return [orderingRow, sizesRow, customRow, bestForRow];
+      return [orderingRow, sizesRow, customRow, bestForRow, ...custom];
     case "bench":
-      return [...catalogueSpecRows(entries), orderingRow, sizesRow, bestForRow];
+      return [...catalogueSpecRows(entries), orderingRow, sizesRow, bestForRow, ...custom];
     default:
-      return [...catalogueSpecRows(entries), orderingRow, sizesRow, customRow, bestForRow];
+      return [...catalogueSpecRows(entries), orderingRow, sizesRow, customRow, bestForRow, ...custom];
   }
 }
 

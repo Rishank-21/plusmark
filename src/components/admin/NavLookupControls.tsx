@@ -1,15 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, FolderPlus, Layers, Link2, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FolderPlus, Layers, Package, Plus, Search, Trash2 } from "lucide-react";
 import { Input, Pick, Pill } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
-import { collections } from "@/components/static/collection-data";
 import { db } from "@/lib/backend/admin";
+import { kindDisplayLabel } from "@/lib/collection-meta";
 import { classNames } from "@/lib/format";
-import { makeNavId, sanitizeNavHref, type HeaderNavChildItem } from "@/lib/header-nav";
+import { makeNavId, type HeaderNavChildItem } from "@/lib/header-nav";
 import { imageUrl } from "@/lib/media";
 import { useToast } from "@/state/toast";
+import type { CollectionGroupKind } from "@/types";
 
 export interface CatalogLookupProduct {
   id: string;
@@ -33,6 +34,15 @@ export interface CatalogLookupCategory {
   sortOrder: number;
 }
 
+export interface CatalogLookupSeries {
+  id: string;
+  name: string;
+  kind: CollectionGroupKind;
+  blurb: string | null;
+  surface: string;
+  image: string | null;
+}
+
 export function AdminThumb({ image, products }: { image: string | null; products: CatalogLookupProduct[] }) {
   const [failed, setFailed] = useState(false);
 
@@ -47,14 +57,14 @@ export function AdminThumb({ image, products }: { image: string | null; products
 
   if (!resolved || failed) {
     return (
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-sm border border-line bg-subtle text-muted">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-subtle text-muted">
         <Layers className="size-4" aria-hidden />
       </span>
     );
   }
 
   return (
-    <span className="size-10 shrink-0 overflow-hidden rounded-sm border border-line bg-surface">
+    <span className="size-10 shrink-0 overflow-hidden rounded-xl bg-surface">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={imageUrl(resolved, { fit: "fill", width: 80, height: 80 })}
@@ -63,6 +73,109 @@ export function AdminThumb({ image, products }: { image: string | null; products
         onError={() => setFailed(true)}
       />
     </span>
+  );
+}
+
+/** Direct selector for any storefront destination (Category, Collection/Series, Product, or Core page) without typing URLs. */
+export function CatalogDestinationSelect({
+  label,
+  value,
+  categories,
+  series,
+  products,
+  onSelect
+}: {
+  label: string;
+  value: string;
+  categories: CatalogLookupCategory[];
+  series: CatalogLookupSeries[];
+  products: CatalogLookupProduct[];
+  onSelect: (picked: { label: string; href: string; categoryId: string | null; image: string | null }) => void;
+}) {
+  const [productSearch, setProductSearch] = useState("");
+  const topCategories = useMemo(() => categories.filter((c) => !c.parentId), [categories]);
+  const childCategories = useMemo(() => categories.filter((c) => Boolean(c.parentId)), [categories]);
+  const parentNameMap = useMemo(() => new Map(topCategories.map((c) => [c.id, c.name])), [topCategories]);
+
+  const knownValue = useMemo(() => {
+    if (value === "/shop" || value === "/collections" || value === "/contact") return value;
+    if (topCategories.some((c) => `/shop/${c.id}` === value)) return value;
+    if (childCategories.some((c) => c.parentId && `/shop/${c.parentId}/${c.id}` === value)) return value;
+    if (series.some((s) => `/collections/${s.id}` === value)) return value;
+    if (products.some((p) => `/product/${p.slug}` === value)) return value;
+    return "__custom__";
+  }, [value, topCategories, childCategories, series, products]);
+
+  const handleHrefChange = (href: string) => {
+    if (!href || href === "__custom__") return;
+    if (href === "/shop") {
+      onSelect({ label: "All products", href, categoryId: null, image: null });
+      return;
+    }
+    if (href === "/collections") {
+      onSelect({ label: "Collections & Series", href, categoryId: null, image: null });
+      return;
+    }
+    if (href === "/contact") {
+      onSelect({ label: "Contact", href, categoryId: null, image: null });
+      return;
+    }
+    const top = topCategories.find((c) => `/shop/${c.id}` === href);
+    if (top) {
+      onSelect({ label: top.name, href, categoryId: top.id, image: top.image });
+      return;
+    }
+    const sub = childCategories.find((c) => c.parentId && `/shop/${c.parentId}/${c.id}` === href);
+    if (sub) {
+      onSelect({ label: sub.name, href, categoryId: sub.parentId, image: sub.image });
+      return;
+    }
+    const ser = series.find((s) => `/collections/${s.id}` === href);
+    if (ser) {
+      onSelect({ label: ser.name, href, categoryId: null, image: ser.image });
+      return;
+    }
+    const prod = products.find((p) => `/product/${p.slug}` === href);
+    if (prod) {
+      onSelect({ label: prod.name, href, categoryId: prod.categoryId, image: prod.image ? `product:${prod.slug}` : null });
+    }
+  };
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    return products
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q))
+      .slice(0, 60);
+  }, [products, productSearch]);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Pick
+        label={label}
+        value={knownValue}
+        onChange={handleHrefChange}
+        options={[
+          ...(knownValue === "__custom__" ? ([["__custom__", `Current: ${value}`]] as [string, string][]) : []),
+          ["/shop", "Page: All products"],
+          ["/collections", "Page: Collections & Series"],
+          ["/contact", "Page: Contact"],
+          ...topCategories.map((c) => [`/shop/${c.id}`, `Category: ${c.name}`] as [string, string]),
+          ...childCategories.map(
+            (c) => [`/shop/${c.parentId}/${c.id}`, `Subcategory: ${parentNameMap.get(c.parentId ?? "") ?? c.parentId} → ${c.name}`] as [string, string]
+          ),
+          ...series.map((s) => [`/collections/${s.id}`, `${kindDisplayLabel(s.kind)}: ${s.name}`] as [string, string]),
+          ...filteredProducts.map((p) => [`/product/${p.slug}`, `Product: ${p.name}`] as [string, string])
+        ]}
+      />
+      <input
+        type="search"
+        value={productSearch}
+        onChange={(e) => setProductSearch(e.target.value)}
+        placeholder="Filter product list above…"
+        aria-label="Filter product choices"
+        className="h-8 rounded-xl border-0 bg-surface px-3 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+      />
+    </div>
   );
 }
 
@@ -80,20 +193,9 @@ export function ProductLookupPicker({
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState("");
 
-  const topCategories = useMemo(
-    () => categories.filter((c) => !c.parentId),
-    [categories]
-  );
-
-  const productBySlug = useMemo(
-    () => new Map(products.map((p) => [p.slug, p])),
-    [products]
-  );
-
-  const categoryNameById = useMemo(
-    () => new Map(categories.map((c) => [c.id, c.name])),
-    [categories]
-  );
+  const topCategories = useMemo(() => categories.filter((c) => !c.parentId), [categories]);
+  const productBySlug = useMemo(() => new Map(products.map((p) => [p.slug, p])), [products]);
+  const categoryNameById = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -127,52 +229,27 @@ export function ProductLookupPicker({
           {selectedSlugs.map((slug, index) => {
             const p = productBySlug.get(slug);
             return (
-              <li
-                key={slug}
-                className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-page p-2.5"
-              >
+              <li key={slug} className="flex flex-wrap items-center gap-3 rounded-2xl bg-page/75 p-2.5">
                 <AdminThumb image={p?.image ?? null} products={products} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-body-sm font-medium text-ink">
-                      {p?.name ?? slug}
-                    </span>
+                    <span className="truncate text-body-sm font-medium text-ink">{p?.name ?? slug}</span>
                     {!p && <Pill tone="red">Missing</Pill>}
-                    {p && !p.published && <Pill tone="amber">Draft (hidden on shop)</Pill>}
+                    {p && !p.published && <Pill tone="amber">Draft</Pill>}
                   </div>
                   <p className="truncate text-caption text-muted">
-                    /product/{slug}
-                    {p?.minPriceInr != null && ` · From ₹${p.minPriceInr.toLocaleString("en-IN")}`}
+                    {p ? categoryNameById.get(p.categoryId) ?? p.categoryId : slug}
+                    {p?.minPriceInr != null && ` · ₹${p.minPriceInr.toLocaleString("en-IN")}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="quiet"
-                    aria-label="Move product up"
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
-                  >
+                  <Button type="button" size="sm" variant="quiet" aria-label="Move product up" disabled={index === 0} onClick={() => move(index, -1)}>
                     <ArrowUp className="size-3.5" aria-hidden />
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="quiet"
-                    aria-label="Move product down"
-                    disabled={index === selectedSlugs.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
+                  <Button type="button" size="sm" variant="quiet" aria-label="Move product down" disabled={index === selectedSlugs.length - 1} onClick={() => move(index, 1)}>
                     <ArrowDown className="size-3.5" aria-hidden />
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="quiet"
-                    aria-label="Remove product"
-                    onClick={() => onChange(selectedSlugs.filter((s) => s !== slug))}
-                  >
+                  <Button type="button" size="sm" variant="quiet" aria-label="Remove product" onClick={() => onChange(selectedSlugs.filter((s) => s !== slug))}>
                     <Trash2 className="size-3.5" aria-hidden />
                   </Button>
                 </div>
@@ -181,15 +258,13 @@ export function ProductLookupPicker({
           })}
         </ul>
       ) : (
-        <p className="rounded-md border border-dashed border-line-strong bg-page px-3 py-3 text-caption text-muted">
-          No lookup products pinned yet. When empty, the dropdown automatically shows featured products from the linked category.
+        <p className="rounded-xl bg-page/65 px-3.5 py-3 text-caption text-muted">
+          No pinned products — uses category defaults.
         </p>
       )}
 
-      <div className="rounded-md border border-line bg-subtle/40 p-3">
-        <p className="mb-2 text-caption font-semibold uppercase tracking-[0.06em] text-muted">
-          Lookup products from catalogue
-        </p>
+      <div className="rounded-2xl bg-page/65 p-3.5">
+        <p className="mb-2 text-caption font-semibold uppercase tracking-[0.06em] text-muted">Pick products</p>
         <div className="grid gap-2 sm:grid-cols-[1fr_13rem]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -197,16 +272,16 @@ export function ProductLookupPicker({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, slug or SKU…"
+              placeholder="Search name or SKU…"
               aria-label="Lookup products in catalogue"
-              className="h-10 w-full rounded-md border border-line-strong bg-surface pl-9 pr-3 text-body-sm text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-10 w-full rounded-xl border-0 bg-surface pl-9 pr-3 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
             />
           </div>
           <select
             value={catFilter}
             onChange={(e) => setCatFilter(e.target.value)}
             aria-label="Filter product lookup by category"
-            className="h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-body-sm text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className="h-10 w-full rounded-xl border-0 bg-surface px-3 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
           >
             <option value="">All categories</option>
             {topCategories.map((c) => (
@@ -219,15 +294,12 @@ export function ProductLookupPicker({
 
         <ul className="mt-2.5 flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-1">
           {matches.length === 0 ? (
-            <li className="py-4 text-center text-caption text-muted">No matching products found.</li>
+            <li className="py-4 text-center text-caption text-muted">No matching products.</li>
           ) : (
             matches.map((p) => {
               const selected = selectedSlugs.includes(p.slug);
               return (
-                <li
-                  key={p.slug}
-                  className="flex items-center gap-2.5 rounded-sm border border-line bg-surface px-2.5 py-2"
-                >
+                <li key={p.slug} className="flex items-center gap-2.5 rounded-xl bg-surface px-2.5 py-2">
                   <AdminThumb image={p.image} products={products} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -243,6 +315,7 @@ export function ProductLookupPicker({
                     type="button"
                     size="sm"
                     variant={selected ? "quiet" : "secondary"}
+                    className={selected ? "" : "rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"}
                     disabled={selected}
                     onClick={() => onChange([...selectedSlugs, p.slug])}
                   >
@@ -258,11 +331,12 @@ export function ProductLookupPicker({
   );
 }
 
-type AddMode = "existing" | "new-category" | "custom";
+type AddMode = "category" | "collection" | "product" | "new-subcategory";
 
 export function ChildItemAdder({
   parentCategories,
   childCategories,
+  series,
   products,
   defaultParentCategoryId,
   onAddChildItem,
@@ -270,40 +344,41 @@ export function ChildItemAdder({
 }: {
   parentCategories: CatalogLookupCategory[];
   childCategories: CatalogLookupCategory[];
+  series: CatalogLookupSeries[];
   products: CatalogLookupProduct[];
   defaultParentCategoryId: string | null;
   onAddChildItem: (item: HeaderNavChildItem) => void;
   onCategoryCreated: (created: CatalogLookupCategory) => void;
 }) {
   const toast = useToast();
-  const [mode, setMode] = useState<AddMode>("existing");
-  const [existingId, setExistingId] = useState("");
+  const [mode, setMode] = useState<AddMode>("category");
+  const [existingCatId, setExistingCatId] = useState("");
+  const [existingSeriesId, setExistingSeriesId] = useState("");
+  const [prodQuery, setProdQuery] = useState("");
 
-  // Create brand-new child category in Postgres categories table
+  // Quick-create subcategory without leaving Header Navigation
   const validDefaultParent =
     defaultParentCategoryId && parentCategories.some((c) => c.id === defaultParentCategoryId)
       ? defaultParentCategoryId
       : parentCategories[0]?.id ?? "";
   const [newParentId, setNewParentId] = useState(validDefaultParent);
   const [newName, setNewName] = useState("");
-  const [newId, setNewId] = useState("");
-  const [newImage, setNewImage] = useState("");
-  const [newDesc, setNewDesc] = useState("");
+  const [newProductPhotoSlug, setNewProductPhotoSlug] = useState("");
   const [creating, setCreating] = useState(false);
 
-  // Add arbitrary custom item / link / collection / product
-  const [customLabel, setCustomLabel] = useState("");
-  const [customHref, setCustomHref] = useState("");
-  const [customImage, setCustomImage] = useState("");
+  const parentNameMap = useMemo(() => new Map(parentCategories.map((c) => [c.id, c.name])), [parentCategories]);
+  const catNameMap = useMemo(() => new Map(parentCategories.map((c) => [c.id, c.name])), [parentCategories]);
 
-  const parentNameMap = useMemo(
-    () => new Map(parentCategories.map((c) => [c.id, c.name])),
-    [parentCategories]
-  );
+  const prodMatches = useMemo(() => {
+    const q = prodQuery.trim().toLowerCase();
+    return products
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q))
+      .slice(0, 15);
+  }, [products, prodQuery]);
 
-  const handleAddExisting = () => {
-    if (!existingId) return;
-    const sub = childCategories.find((c) => c.id === existingId);
+  const handleAddCategory = () => {
+    if (!existingCatId) return;
+    const sub = childCategories.find((c) => c.id === existingCatId);
     if (sub && sub.parentId) {
       onAddChildItem({
         id: sub.id,
@@ -312,10 +387,10 @@ export function ChildItemAdder({
         image: sub.image,
         subcategoryId: sub.id
       });
-      setExistingId("");
+      setExistingCatId("");
       return;
     }
-    const top = parentCategories.find((c) => c.id === existingId);
+    const top = parentCategories.find((c) => c.id === existingCatId);
     if (top) {
       onAddChildItem({
         id: top.id,
@@ -324,29 +399,54 @@ export function ChildItemAdder({
         image: top.image,
         subcategoryId: null
       });
-      setExistingId("");
+      setExistingCatId("");
     }
   };
 
-  const handleCreateChildCategory = async (e: React.FormEvent) => {
+  const handleAddCollection = () => {
+    const s = series.find((entry) => entry.id === existingSeriesId);
+    if (!s) return;
+    const fallbackProduct = products.find((p) => p.seriesId === s.id && p.image);
+    onAddChildItem({
+      id: s.id,
+      label: s.name,
+      href: `/collections/${s.id}`,
+      image: s.image ?? (fallbackProduct ? `product:${fallbackProduct.slug}` : null),
+      subcategoryId: null
+    });
+    setExistingSeriesId("");
+  };
+
+  const handleAddProduct = (p: CatalogLookupProduct) => {
+    onAddChildItem({
+      id: p.slug,
+      label: p.name,
+      href: `/product/${p.slug}`,
+      image: p.image ? `product:${p.slug}` : null,
+      subcategoryId: null
+    });
+  };
+
+  const handleCreateSubcategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    const id = makeNavId(newId || newName);
     const name = newName.trim();
     const parentId = newParentId || validDefaultParent;
+    const id = makeNavId(`${parentId}-${name}`);
     if (!name || !id || !parentId) {
-      toast.push("Enter child category name, id, and parent category.", "error");
+      toast.push("Enter name and parent category.", "error");
       return;
     }
     setCreating(true);
     try {
       const sortOrder = childCategories.filter((c) => c.parentId === parentId).length + 1;
+      const image = newProductPhotoSlug ? `product:${newProductPhotoSlug}` : null;
       const row = {
         id,
         parent_id: parentId,
         name,
-        description: newDesc.trim() || null,
+        description: null,
         subject: null,
-        image: newImage.trim() || null,
+        image,
         sort_order: sortOrder,
         active: true
       };
@@ -357,8 +457,8 @@ export function ChildItemAdder({
         id,
         parentId,
         name,
-        description: row.description,
-        image: row.image,
+        description: null,
+        image,
         active: true,
         sortOrder
       };
@@ -367,14 +467,12 @@ export function ChildItemAdder({
         id,
         label: name,
         href: `/shop/${parentId}/${id}`,
-        image: row.image,
+        image,
         subcategoryId: id
       });
       setNewName("");
-      setNewId("");
-      setNewImage("");
-      setNewDesc("");
-      toast.push(`Child category "${name}" created & added.`, "success");
+      setNewProductPhotoSlug("");
+      toast.push(`Subcategory "${name}" added.`, "success");
     } catch (err) {
       toast.push((err as Error).message, "error");
     } finally {
@@ -382,73 +480,113 @@ export function ChildItemAdder({
     }
   };
 
-  const handleAddCustom = (e: React.FormEvent) => {
-    e.preventDefault();
-    const label = customLabel.trim();
-    if (!label) {
-      toast.push("Enter a label for the item.", "error");
-      return;
-    }
-    onAddChildItem({
-      id: makeNavId(`${label}-${Date.now().toString(36).slice(-4)}`),
-      label,
-      href: sanitizeNavHref(customHref, "/shop"),
-      image: customImage.trim() || null,
-      subcategoryId: null
-    });
-    setCustomLabel("");
-    setCustomHref("");
-    setCustomImage("");
-  };
-
   const pickTabCls = (active: boolean) =>
     classNames(
-      "inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-caption font-medium transition-colors",
-      active ? "bg-primary text-onprimary" : "bg-surface text-ink-soft hover:bg-subtle hover:text-ink"
+      "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-caption font-medium transition-colors",
+      active ? "bg-ink text-page" : "bg-surface text-ink-soft hover:bg-hair hover:text-ink"
     );
 
   return (
-    <div className="rounded-md border border-line bg-subtle/40 p-3">
+    <div className="rounded-2xl bg-page/65 p-3.5">
       <div className="mb-3 flex flex-wrap gap-1.5">
-        <button type="button" onClick={() => setMode("existing")} className={pickTabCls(mode === "existing")}>
+        <button type="button" onClick={() => setMode("category")} className={pickTabCls(mode === "category")}>
           <Plus className="size-3.5" aria-hidden />
-          Pick existing category
+          Category
         </button>
-        <button type="button" onClick={() => setMode("new-category")} className={pickTabCls(mode === "new-category")}>
+        <button type="button" onClick={() => setMode("collection")} className={pickTabCls(mode === "collection")}>
+          <Layers className="size-3.5" aria-hidden />
+          Collection / Series
+        </button>
+        <button type="button" onClick={() => setMode("product")} className={pickTabCls(mode === "product")}>
+          <Package className="size-3.5" aria-hidden />
+          Product
+        </button>
+        <button type="button" onClick={() => setMode("new-subcategory")} className={pickTabCls(mode === "new-subcategory")}>
           <FolderPlus className="size-3.5" aria-hidden />
-          New child category
-        </button>
-        <button type="button" onClick={() => setMode("custom")} className={pickTabCls(mode === "custom")}>
-          <Link2 className="size-3.5" aria-hidden />
-          Custom link / product / anything
+          + New subcategory
         </button>
       </div>
 
-      {mode === "existing" && (
+      {mode === "category" && (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1">
             <Pick
-              label="Child category or top category"
-              value={existingId}
-              onChange={setExistingId}
+              label="Choose category or subcategory"
+              value={existingCatId}
+              onChange={setExistingCatId}
               options={[
-                ["", "Choose a category or sub-category…"],
+                ["", "Select category or subcategory…"],
                 ...childCategories.map(
-                  (c) =>
-                    [c.id, `${parentNameMap.get(c.parentId ?? "") ?? c.parentId} → ${c.name}`] as [string, string]
+                  (c) => [c.id, `${parentNameMap.get(c.parentId ?? "") ?? c.parentId} → ${c.name}`] as [string, string]
                 ),
-                ...parentCategories.map((c) => [c.id, `Top category: ${c.name}`] as [string, string])
+                ...parentCategories.map((c) => [c.id, `Category: ${c.name}`] as [string, string])
               ]}
             />
           </div>
-          <Button type="button" size="sm" variant="secondary" disabled={!existingId} onClick={handleAddExisting}>
-            Add to dropdown
+          <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" disabled={!existingCatId} onClick={handleAddCategory}>
+            Add
           </Button>
         </div>
       )}
 
-      {mode === "new-category" && (
-        <form onSubmit={(e) => void handleCreateChildCategory(e)} className="grid gap-3 sm:grid-cols-2">
+      {mode === "collection" && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <Pick
+              label="Choose Collection or Series"
+              value={existingSeriesId}
+              onChange={setExistingSeriesId}
+              options={[
+                ["", "Select Collection / Series…"],
+                ...series.map((s) => [s.id, `${s.name} (${kindDisplayLabel(s.kind)})`] as [string, string])
+              ]}
+            />
+          </div>
+          <Button type="button" size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" disabled={!existingSeriesId} onClick={handleAddCollection}>
+            Add
+          </Button>
+        </div>
+      )}
+
+      {mode === "product" && (
+        <div className="flex flex-col gap-2.5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
+            <input
+              type="search"
+              value={prodQuery}
+              onChange={(e) => setProdQuery(e.target.value)}
+              placeholder="Search products by name…"
+              className="h-10 w-full rounded-xl border-0 bg-surface pl-9 pr-3 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+            />
+          </div>
+          <ul className="flex max-h-52 flex-col gap-1.5 overflow-y-auto pr-1">
+            {prodMatches.map((p) => (
+              <li key={p.slug} className="flex items-center gap-2.5 rounded-xl bg-surface px-2.5 py-1.5">
+                <AdminThumb image={p.image} products={products} />
+                <div className="min-w-0 flex-1">
+                  <span className="block truncate text-body-sm font-medium text-ink">{p.name}</span>
+                  <span className="block truncate text-caption text-muted">
+                    {catNameMap.get(p.categoryId) ?? p.categoryId}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+                  onClick={() => handleAddProduct(p)}
+                >
+                  Add
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {mode === "new-subcategory" && (
+        <form onSubmit={(e) => void handleCreateSubcategory(e)} className="grid gap-3 sm:grid-cols-2">
           <Pick
             label="Parent category"
             value={newParentId || validDefaultParent}
@@ -456,101 +594,22 @@ export function ChildItemAdder({
             options={parentCategories.map((c) => [c.id, c.name] as [string, string])}
           />
           <Input
-            label="Child category name"
+            label="Subcategory name"
             value={newName}
-            onChange={(e) => {
-              const v = e.target.value;
-              setNewName(v);
-              setNewId(makeNavId(`${newParentId || validDefaultParent}-${v}`));
-            }}
+            onChange={(e) => setNewName(e.target.value)}
             placeholder="e.g. Heavy Stand White Boards"
             required
           />
-          <Input
-            label="Child category slug (id)"
-            value={newId}
-            onChange={(e) => setNewId(e.target.value)}
-            placeholder="white-boards-heavy-stand"
-            required
-          />
-          <Input
-            label="Image id, URL or product:<slug>"
-            value={newImage}
-            onChange={(e) => setNewImage(e.target.value)}
-            placeholder="Optional (leave blank or pick below)"
-          />
           <Pick
-            label="Or borrow thumbnail from a product"
-            value=""
-            onChange={(slug) => slug && setNewImage(`product:${slug}`)}
-            options={[["", "Select product photo (optional)…"], ...products.slice(0, 120).map((p) => [p.slug, p.name] as [string, string])]}
-          />
-          <Input
-            label="Description (optional)"
-            value={newDesc}
-            onChange={(e) => setNewDesc(e.target.value)}
+            label="Icon photo from product (optional)"
+            value={newProductPhotoSlug}
+            onChange={setNewProductPhotoSlug}
+            options={[["", "No photo"], ...products.slice(0, 120).map((p) => [p.slug, p.name] as [string, string])]}
+            className="sm:col-span-2"
           />
           <div className="flex items-end sm:col-span-2">
-            <Button type="submit" size="sm" loading={creating} disabled={creating || !parentCategories.length}>
-              Create child category & add
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {mode === "custom" && (
-        <form onSubmit={handleAddCustom} className="grid gap-3 sm:grid-cols-2">
-          <Input
-            label="Label"
-            value={customLabel}
-            onChange={(e) => setCustomLabel(e.target.value)}
-            placeholder="e.g. School Bulk Packs, Custom Size Calculator"
-            required
-          />
-          <Input
-            label="Target link"
-            value={customHref}
-            onChange={(e) => setCustomHref(e.target.value)}
-            placeholder="/collections/ceramic-boards or /product/..."
-            required
-          />
-          <Pick
-            label="Quick fill from collection or product"
-            value=""
-            onChange={(val) => {
-              if (!val) return;
-              if (val.startsWith("col:")) {
-                const slug = val.slice(4);
-                const col = collections.find((c) => c.slug === slug);
-                if (col) {
-                  setCustomLabel((prev) => prev || col.name);
-                  setCustomHref(`/collections/${col.slug}`);
-                }
-              } else if (val.startsWith("prod:")) {
-                const slug = val.slice(5);
-                const prod = products.find((p) => p.slug === slug);
-                if (prod) {
-                  setCustomLabel((prev) => prev || prod.name);
-                  setCustomHref(`/product/${prod.slug}`);
-                  if (prod.image) setCustomImage(`product:${prod.slug}`);
-                }
-              }
-            }}
-            options={[
-              ["", "Fill from catalogue (optional)…"],
-              ...collections.map((c) => [`col:${c.slug}`, `Collection: ${c.name}`] as [string, string]),
-              ...products.slice(0, 120).map((p) => [`prod:${p.slug}`, `Product: ${p.name}`] as [string, string])
-            ]}
-          />
-          <Input
-            label="Thumbnail image (optional)"
-            value={customImage}
-            onChange={(e) => setCustomImage(e.target.value)}
-            placeholder="Cloudinary ID, URL or product:<slug>"
-          />
-          <div className="sm:col-span-2">
-            <Button type="submit" size="sm" variant="secondary">
-              Add custom link
+            <Button type="submit" size="sm" className="rounded-full" loading={creating} disabled={creating || !parentCategories.length}>
+              Create & add
             </Button>
           </div>
         </form>

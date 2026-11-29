@@ -7,8 +7,11 @@ import { readJson, writeJson } from "@/lib/storage";
 import type { AddressBookEntry, BulkEnquiry, CustomerAccount, Order } from "@/types";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
+  claimMyGuestHistory,
+  clearGuestAddress,
   deleteAddress as deleteAddressRow,
   getProfile,
+  readGuestAddress,
   saveAddress as saveAddressRow,
   updateProfile as updateProfileRow
 } from "@/lib/supabase/account";
@@ -34,6 +37,7 @@ interface SessionContextValue {
   adminLoading: boolean;
   hydrated: boolean;
   accountLoading: boolean;
+  claimReadyFor: string | null;
   accountError: string | null;
   orders: Order[];
   enquiries: BulkEnquiry[];
@@ -61,9 +65,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [adminVerified, setAdminVerified] = useState(false);
   const [accountLoading, setAccountLoading] = useState(false);
+  const [claimReadyFor, setClaimReadyFor] = useState<string | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [legacyPrompt, setLegacyPrompt] = useState<LegacySnapshot | null>(null);
   const activeUser = useRef<string | null>(null);
+  const claimedForUser = useRef<string | null>(null);
+  const claimPromiseRef = useRef<{ userId: string; promise: Promise<void> } | null>(null);
   const legacyChecked = useRef(false);
 
   useEffect(() => {
@@ -84,6 +91,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       activeUser.current = null;
       setUser(null);
       setAccount(null);
+      setClaimReadyFor(null);
       setAccountError(null);
       setAccountLoading(false);
       return;
@@ -95,8 +103,53 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setAccountError(null);
 
     try {
+      if (claimedForUser.current !== nextUser.id) {
+        claimedForUser.current = nextUser.id;
+        claimPromiseRef.current = {
+          userId: nextUser.id,
+          promise: claimMyGuestHistory().then(() => undefined).catch(() => undefined)
+        };
+      }
+      if (claimPromiseRef.current?.userId === nextUser.id) {
+        await claimPromiseRef.current.promise;
+      }
+      if (activeUser.current === nextUser.id) {
+        setClaimReadyFor(nextUser.id);
+      }
       const profile = await getProfile(nextUser);
       if (activeUser.current !== nextUser.id) return;
+
+      /* Fallback when no server address exists yet on first sign-in after a guest checkout in this browser */
+      if (profile.addresses.length === 0) {
+        const guestAddr = readGuestAddress();
+        const sameEmail =
+          !guestAddr?.email ||
+          !profile.email ||
+          guestAddr.email.trim().toLowerCase() === profile.email.trim().toLowerCase();
+        if (guestAddr && sameEmail && guestAddr.line1 && guestAddr.city && guestAddr.state && guestAddr.pincode && guestAddr.phone) {
+          try {
+            const saved = await saveAddressRow({
+              id: "",
+              label: "Home",
+              recipientName: guestAddr.fullName || profile.fullName,
+              phone: guestAddr.phone,
+              line1: guestAddr.line1,
+              line2: null,
+              landmark: guestAddr.landmark || null,
+              city: guestAddr.city,
+              state: guestAddr.state,
+              pincode: guestAddr.pincode,
+              isDefaultShipping: true,
+              isDefaultBilling: true
+            });
+            profile.addresses = [saved];
+            clearGuestAddress();
+          } catch {
+            /* Keep local guest details if validation or save fails */
+          }
+        }
+      }
+
       setAccount(profile);
       if (profile.role === "admin") {
         const client = getSupabaseBrowserClient();
@@ -107,6 +160,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (error) {
       if (activeUser.current !== nextUser.id) return;
+      setClaimReadyFor(nextUser.id);
       setAccountError(error instanceof Error ? error.message : "Your profile could not be loaded.");
     } finally {
       if (activeUser.current === nextUser.id) setAccountLoading(false);
@@ -132,14 +186,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       /* Calling back into Supabase from this callback can deadlock the SDK. */
       if (event === "SIGNED_OUT") {
         activeUser.current = null;
+        claimedForUser.current = null;
+        claimPromiseRef.current = null;
         setUser(null);
         setAccount(null);
+        setClaimReadyFor(null);
         setAdminVerified(false);
         setAccountError(null);
         setAccountLoading(false);
         return;
       }
-      if (event === "SIGNED_IN" || event === "USER_UPDATED" || event === "MFA_CHALLENGE_VERIFIED") {
+      if (event === "SIGNED_IN" || event === "USER_UPDATED" || event === "MFA_CHALLENGE_VERIFIED" || event === "PASSWORD_RECOVERY") {
         const nextUser = session?.user ?? null;
         window.setTimeout(() => {
           if (alive) void loadAccount(nextUser);
@@ -171,14 +228,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     const supabase = getSupabaseBrowserClient();
     activeUser.current = null;
+    claimedForUser.current = null;
+    claimPromiseRef.current = null;
     setAccount(null);
+    setClaimReadyFor(null);
     setAdminVerified(false);
     setUser(null);
     setAccountError(null);
     setLegacyPrompt(null);
+    setOrders([]);
     if (supabase) await supabase.auth.signOut();
     try {
       window.localStorage.removeItem(STORAGE_KEYS.session);
+      window.localStorage.removeItem("plusmark.orders.v1");
     } catch {
       /* ignore */
     }
@@ -262,6 +324,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       adminLoading: accountLoading,
       hydrated,
       accountLoading,
+      claimReadyFor,
       accountError,
       orders,
       enquiries,
@@ -285,6 +348,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       user,
       adminSignedIn,
       accountLoading,
+      claimReadyFor,
       hydrated,
       accountError,
       orders,

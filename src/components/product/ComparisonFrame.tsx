@@ -75,8 +75,8 @@ export function ComparisonFrame({
           <span
             aria-hidden
             className={classNames(
-              "flex size-4 items-center justify-center rounded-[4px] border transition-colors",
-              differencesOnly ? "border-primary bg-primary text-onprimary" : "border-line-strong bg-surface"
+              "flex size-4 items-center justify-center rounded-full transition-colors",
+              differencesOnly ? "bg-ink text-page" : "bg-surface"
             )}
           >
             {differencesOnly && <Check className="size-3" strokeWidth={3} />}

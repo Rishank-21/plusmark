@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { LayoutGrid, List, Plus } from "lucide-react";
+import { LayoutGrid, List, Plus, RefreshCw } from "lucide-react";
 import { AdminProductCard, type AdminCardVariant, type AdminListingProduct } from "@/components/admin/AdminProductCard";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { ErrorLine, Input, Loading, Pick, Pill, SimpleTable } from "@/components/admin/kit";
@@ -23,6 +23,51 @@ export default function AdminProductsPage() {
   const [discountTarget, setDiscountTarget] = useState<{ id: string; name: string } | null>(null);
   const [discountPctInput, setDiscountPctInput] = useState("");
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [syncingMp, setSyncingMp] = useState(false);
+
+  const syncMarketplacePrices = async () => {
+    setSyncingMp(true);
+    try {
+      const { data: sess } = await db().auth.getSession();
+      const token = sess.session?.access_token;
+      if (!token) {
+        toast.push("Sign in again to sync marketplace prices.", "error");
+        return;
+      }
+      const res = await fetch("/api/admin/marketplace-price/sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ force: true })
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        checked?: number;
+        updated?: number;
+        blocked?: number;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        toast.push(json.error ?? "Could not sync marketplace prices.", "error");
+        return;
+      }
+      if (!json.checked) {
+        toast.push("No products have Amazon or Flipkart links yet.", "info");
+      } else {
+        toast.push(
+          `Updated ${json.updated ?? 0} of ${json.checked} links${json.blocked ? ` (${json.blocked} blocked by bot check)` : ""}.`,
+          "success"
+        );
+      }
+      q.reload();
+    } catch {
+      toast.push("Network error syncing marketplace prices.", "error");
+    } finally {
+      setSyncingMp(false);
+    }
+  };
 
   const q = useAdminQuery(async () => {
     const client = db();
@@ -159,17 +204,16 @@ export default function AdminProductsPage() {
     <>
       <AdminPageHeader
         title="Products"
-        lede="Manage your storefront catalogue visually or switch to quick table view."
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Products" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-full border border-line bg-surface p-0.5">
+            <div className="inline-flex rounded-full bg-subtle p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode("cards")}
                 className={classNames(
                   "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-caption font-semibold transition-colors",
-                  viewMode === "cards" ? "bg-primary text-onprimary" : "text-muted hover:text-ink"
+                  viewMode === "cards" ? "bg-ink text-page" : "text-muted hover:text-ink"
                 )}
               >
                 <LayoutGrid className="size-3.5" aria-hidden />
@@ -180,13 +224,28 @@ export default function AdminProductsPage() {
                 onClick={() => setViewMode("table")}
                 className={classNames(
                   "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-caption font-semibold transition-colors",
-                  viewMode === "table" ? "bg-primary text-onprimary" : "text-muted hover:text-ink"
+                  viewMode === "table" ? "bg-ink text-page" : "text-muted hover:text-ink"
                 )}
               >
                 <List className="size-3.5" aria-hidden />
                 Table
               </button>
             </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              loading={syncingMp}
+              disabled={syncingMp}
+              onClick={() => void syncMarketplacePrices()}
+              className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+            >
+              <RefreshCw className="size-3.5" aria-hidden />
+              Sync Amazon / Flipkart
+            </Button>
+            <ButtonLink href="/admin/collections" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">
+              Collections & Series
+            </ButtonLink>
             <ButtonLink href="/admin/products/new" size="sm" className="rounded-full">
               <Plus className="size-4" aria-hidden />
               New product
@@ -195,8 +254,8 @@ export default function AdminProductsPage() {
         }
       />
 
-      <div className="mb-5 grid gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-3">
-        <Input label="Search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or slug address" />
+      <div className="mb-5 grid gap-3 rounded-2xl bg-subtle/50 p-4 sm:grid-cols-3">
+        <Input label="Search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or slug" />
         <Pick
           label="Category"
           value={category}
@@ -209,8 +268,8 @@ export default function AdminProductsPage() {
           onChange={setShow}
           options={[
             ["active", "All active"],
-            ["published", "Live on storefront"],
-            ["draft", "Drafts (hidden)"],
+            ["published", "Live"],
+            ["draft", "Drafts"],
             ["archived", "Archived"]
           ]}
         />
@@ -221,9 +280,8 @@ export default function AdminProductsPage() {
         <Loading what="Loading products" />
       ) : viewMode === "cards" ? (
         rows.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line-strong bg-surface py-12 text-center">
+          <div className="rounded-2xl bg-subtle/45 py-12 text-center">
             <p className="text-body font-medium text-ink">No matching products found</p>
-            <p className="mt-1 text-body-sm text-muted">Adjust your search or create a new product using Storefront Studio.</p>
             <div className="mt-4">
               <ButtonLink href="/admin/products/new" size="sm" className="rounded-full">
                 Create new product
@@ -246,12 +304,12 @@ export default function AdminProductsPage() {
               ))}
             </div>
             {rows.length > 300 && (
-              <p className="pt-4 text-center text-caption text-muted">Showing first 300 of {rows.length}. Use search to filter further.</p>
+              <p className="pt-4 text-center text-caption text-muted">Showing first 300 of {rows.length}.</p>
             )}
           </>
         )
       ) : (
-        <div className="rounded-2xl border border-line bg-surface p-3">
+        <div className="rounded-2xl bg-subtle/50 p-2">
           <SimpleTable
             head={["Product", "Category", "Price & Discount", "Stock", "Status", ""]}
             empty="No products match."
@@ -350,14 +408,14 @@ export default function AdminProductsPage() {
                 key={preset}
                 type="button"
                 onClick={() => setDiscountPctInput(String(preset))}
-                className="min-h-8 rounded-full border border-line-strong bg-page px-3 text-caption font-medium text-ink hover:border-ink/50 hover:bg-subtle"
+                className="min-h-8 rounded-full bg-subtle px-3 text-caption font-medium text-ink hover:bg-hair"
               >
                 {preset === 0 ? "Clear (0%)" : `-${preset}%`}
               </button>
             ))}
           </div>
           {modalPreview.length > 0 && (
-            <div className="rounded-xl border border-line bg-subtle/40 p-3 text-caption">
+            <div className="rounded-xl bg-subtle/50 p-3 text-caption">
               <p className="mb-1.5 font-semibold text-ink">Preview</p>
               <ul className="space-y-1 text-muted">
                 {modalPreview.map((item) => (

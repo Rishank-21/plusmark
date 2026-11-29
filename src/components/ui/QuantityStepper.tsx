@@ -26,7 +26,7 @@ export function QuantityStepper({
   return (
     <div
       className={classNames(
-        "inline-flex items-stretch overflow-hidden rounded-lg border border-line-strong bg-surface",
+        "inline-flex items-stretch overflow-hidden rounded-full border-0 bg-subtle/75",
         dim,
         disabled && "opacity-50"
       )}
@@ -36,7 +36,7 @@ export function QuantityStepper({
         onClick={() => onChange(clamp(value - 1))}
         disabled={disabled || value <= min}
         aria-label={`Decrease ${label.toLowerCase()}`}
-        className="flex w-11 items-center justify-center text-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-35 lg:w-9"
+        className="flex w-11 items-center justify-center text-muted transition-colors hover:bg-hair hover:text-ink disabled:opacity-35 lg:w-9"
       >
         <Minus className="size-4" aria-hidden />
       </button>
@@ -53,14 +53,14 @@ export function QuantityStepper({
           if (Number.isNaN(parsed)) return onChange(min);
           onChange(clamp(parsed));
         }}
-        className="tabular w-12 border-x border-line bg-transparent text-center text-body-sm font-medium text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        className="tabular w-11 border-0 bg-transparent text-center text-body-sm font-semibold text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
       />
       <button
         type="button"
         onClick={() => onChange(clamp(value + 1))}
         disabled={disabled || value >= max}
         aria-label={`Increase ${label.toLowerCase()}`}
-        className="flex w-11 items-center justify-center text-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-35 lg:w-9"
+        className="flex w-11 items-center justify-center text-muted transition-colors hover:bg-hair hover:text-ink disabled:opacity-35 lg:w-9"
       >
         <Plus className="size-4" aria-hidden />
       </button>

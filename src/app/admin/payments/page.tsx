@@ -30,15 +30,15 @@ export default function AdminPaymentsPage() {
   return (
     <>
       <AdminPageHeader
-        title="Payments and refunds"
+        title="Payments"
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Payments" }]}
-        actions={<Button size="sm" variant="secondary" onClick={() => downloadText("payments.csv", toCsv(pays.map((p) => ({ date: p.created_at, order: p.orders?.order_number, email: p.orders?.email, provider: p.provider, payment_id: p.provider_payment_id, razorpay_order: p.provider_order_id, method: p.method, amount: p.amount_inr, status: p.status }))))}>Export CSV</Button>}
+        actions={<Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => downloadText("payments.csv", toCsv(pays.map((p) => ({ date: p.created_at, order: p.orders?.order_number, email: p.orders?.email, provider: p.provider, payment_id: p.provider_payment_id, razorpay_order: p.provider_order_id, method: p.method, amount: p.amount_inr, status: p.status }))))}>Export CSV</Button>}
       />
       {q.error && <ErrorLine message={q.error} onRetry={q.reload} />}
       {q.loading && !q.data ? <Loading what="Loading payments" /> : (
         <div className="flex flex-col gap-4">
           {todo.length > 0 && (
-            <Section title={`Refunds waiting for you (${todo.length})`}>
+            <Section title={`Pending refunds (${todo.length})`}>
               <SimpleTable
                 head={["Order", "Amount", "Reason", "Status", ""]}
                 rows={todo.map((r) => [
@@ -46,8 +46,8 @@ export default function AdminPaymentsPage() {
                   inr(r.amount_inr), r.reason,
                   <div key="s"><Pill tone={statusTone(r.status)}>{r.status}</Pill>{r.error && <div className="text-caption text-red-700">{r.error}</div>}</div>,
                   <div key="a" className="flex flex-wrap gap-2">
-                    <Button size="sm" onClick={() => void run("Refund sent to Razorpay", () => callFunction("admin-refund", { refund_id: r.id }))}>Refund via Razorpay</Button>
-                    <Button size="sm" variant="secondary" onClick={() => { const ref = window.prompt("Reference of the refund you paid (UPI / bank)", "manual"); if (ref !== null) void run("Marked as refunded", () => rpc("admin_mark_refund_done", { p_refund_id: r.id, p_reference: ref })); }}>Paid manually</Button>
+                    <Button size="sm" className="rounded-full" onClick={() => void run("Refund sent to Razorpay", () => callFunction("admin-refund", { refund_id: r.id }))}>Refund via Razorpay</Button>
+                    <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => { const ref = window.prompt("Reference of the refund you paid (UPI / bank)", "manual"); if (ref !== null) void run("Marked as refunded", () => rpc("admin_mark_refund_done", { p_refund_id: r.id, p_reference: ref })); }}>Paid manually</Button>
                   </div>
                 ])}
               />

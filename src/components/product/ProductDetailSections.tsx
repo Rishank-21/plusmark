@@ -79,11 +79,11 @@ export function ProductDetailSections({
 
       {content.specs.length > 0 && (
         <div className="min-w-0">
-          <dl className="divide-y divide-line border-y border-line">
+          <dl className="flex flex-col gap-1">
             {content.specs.map((row) => (
               <div
                 key={row.term}
-                className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-4 py-2.5 text-caption sm:grid-cols-[9rem_minmax(0,1fr)] sm:text-body-sm"
+                className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-4 rounded-xl px-3.5 py-2.5 text-caption odd:bg-surface/80 sm:grid-cols-[9rem_minmax(0,1fr)] sm:text-body-sm"
               >
                 <dt className="font-medium text-muted">{row.term}</dt>
                 <dd className="min-w-0 font-medium text-ink">{row.detail}</dd>
@@ -109,10 +109,10 @@ export function ProductSizeGuideTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto rounded-2xl bg-subtle/40 p-1.5">
         <table className="w-full border-collapse text-left text-body-sm">
           <thead>
-            <tr className="border-b border-line bg-subtle/60 text-caption font-semibold uppercase tracking-[0.06em] text-muted">
+            <tr className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">
               <th scope="col" className="px-3.5 py-2.5">Size</th>
               <th scope="col" className="px-3.5 py-2.5">Dimensions</th>
               <th scope="col" className="px-3.5 py-2.5">SKU</th>
@@ -121,14 +121,14 @@ export function ProductSizeGuideTable({
               )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody>
             {variants.map((variant) => {
               const selected = variant.id === selectedId;
               const dim = formatDimension(variant.size.widthCm, variant.size.heightCm);
               return (
                 <tr
                   key={variant.id}
-                  className={selected ? "bg-subtle/45 font-medium text-ink" : "bg-surface text-ink"}
+                  className={selected ? "rounded-xl bg-surface font-medium text-ink shadow-sm" : "odd:bg-surface/65 text-ink"}
                 >
                   <td className="px-3.5 py-2.5">
                     {onSelect && variant.available ? (

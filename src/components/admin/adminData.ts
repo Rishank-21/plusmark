@@ -86,7 +86,7 @@ export function categoryName(id: string): string {
 }
 
 export function seriesName(id: string | null): string {
-  if (!id) return "Not in a series";
+  if (!id) return "No collection / series";
   const match = seriesList.find((series) => series.id === id);
   return match?.name ?? id.replace(/-/g, " ");
 }

@@ -46,11 +46,11 @@ export default function AdminCustomersPage() {
 
   return (
     <>
-      <AdminPageHeader title="Customers" crumbs={[{ label: "Admin", href: "/admin" }, { label: "Customers" }]} actions={<Button size="sm" variant="secondary" onClick={() => void exportAll().catch((e: Error) => setError(e.message))}>Export CSV</Button>} />
-      <div className="mb-4 max-w-md"><Input label="Search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email or phone" /></div>
+      <AdminPageHeader title="Customers" crumbs={[{ label: "Admin", href: "/admin" }, { label: "Customers" }]} actions={<Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => void exportAll().catch((e: Error) => setError(e.message))}>Export CSV</Button>} />
+      <div className="mb-4 max-w-md rounded-2xl bg-subtle/50 p-3.5"><Input label="Search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email or phone" /></div>
       {error && <ErrorLine message={error} />}
       {!data ? <Loading what="Loading customers" /> : (
-        <div className="rounded-md border border-line bg-surface p-2">
+        <div className="rounded-2xl bg-subtle/50 p-2">
           <SimpleTable
             head={["Customer", "Phone", "Orders", "Lifetime value", "Last order", "Joined", ""]}
             empty="No customers found."
@@ -64,9 +64,9 @@ export default function AdminCustomersPage() {
               <div key="a" className="flex items-center gap-2">{c.role === "admin" && <Pill tone="blue">Admin</Pill>}{c.blocked && <Pill tone="red">Blocked</Pill>}{c.role !== "admin" && <Button size="sm" variant="quiet" onClick={() => void block(c)}>{c.blocked ? "Unblock" : "Block"}</Button>}</div>
             ])}
           />
-          <div className="flex items-center justify-between border-t border-line px-2 pt-3 text-body-sm">
+          <div className="flex items-center justify-between px-2 pt-3 text-body-sm">
             <span className="text-muted">{data.total.toLocaleString("en-IN")} customers</span>
-            <div className="flex items-center gap-2"><Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page + 1} of {pages}</span><Button size="sm" variant="secondary" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button></div>
+            <div className="flex items-center gap-2"><Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page + 1} of {pages}</span><Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button></div>
           </div>
         </div>
       )}

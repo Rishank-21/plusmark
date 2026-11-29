@@ -91,27 +91,38 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
         </Collapsible>
       )}
 
-      <Collapsible title="Product series" defaultOpen>
-        <ul className="flex flex-col gap-2">
-          {seriesList.map((series) => (
-            <li key={series.id}>
-              <CheckRow
-                label={series.name}
-                hint={series.surface}
-                checked={filters.seriesIds.includes(series.id)}
-                onToggle={() =>
-                  onChange({
-                    ...filters,
-                    seriesIds: filters.seriesIds.includes(series.id)
-                      ? filters.seriesIds.filter((id) => id !== series.id)
-                      : [...filters.seriesIds, series.id]
-                  })
-                }
-              />
-            </li>
-          ))}
-        </ul>
-      </Collapsible>
+      {seriesList.length > 0 && (
+        <Collapsible
+          title={
+            seriesList.every((s) => s.kind === "collection")
+              ? "Collection"
+              : seriesList.every((s) => s.kind !== "collection")
+                ? "Series"
+                : "Collection / Series"
+          }
+          defaultOpen
+        >
+          <ul className="flex flex-col gap-2">
+            {seriesList.map((series) => (
+              <li key={series.id}>
+                <CheckRow
+                  label={series.name}
+                  hint={series.blurb || series.surface || undefined}
+                  checked={filters.seriesIds.includes(series.id)}
+                  onToggle={() =>
+                    onChange({
+                      ...filters,
+                      seriesIds: filters.seriesIds.includes(series.id)
+                        ? filters.seriesIds.filter((id) => id !== series.id)
+                        : [...filters.seriesIds, series.id]
+                    })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </Collapsible>
+      )}
 
       <Collapsible title="Dimensions">
         <ul className="grid grid-cols-2 gap-x-3 gap-y-2">

@@ -1,16 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { formatDate, formatInr } from "@/lib/format";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { AdminPageHeader, AdminPanel, StatStrip } from "@/components/admin/Metrics";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { getAdminCustomer } from "@/lib/supabase/admin";
+import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useSession } from "@/state/session";
+import { useToast } from "@/state/toast";
 
 export function AdminCustomerDetail({ customerId }: { customerId: string }) {
   const query = useAdminQuery(() => getAdminCustomer(customerId));
+  const session = useSession();
+  const toast = useToast();
+  const [roleBusy, setRoleBusy] = useState(false);
 
   if (query.loading && !query.data) {
     return (
@@ -68,18 +76,18 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,0.7fr)] xl:items-start">
         <div className="flex min-w-0 flex-col gap-6">
-          <AdminPanel title="Orders" description="Server orders linked to this account." padded={false}>
+          <AdminPanel title="Orders" padded={false}>
             {orders.length ? (
-              <div className="divide-y divide-hair">
+              <div className="p-1.5">
                 {orders.map((order) => (
                   <Link
                     key={order.id}
                     href={`/admin/orders/${order.id}`}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-sand/30"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 transition-colors hover:bg-subtle/45"
                   >
                     <span>
                       <span className="tabular block font-medium">{order.reference}</span>
-                      <span className="text-caption text-graphite">{formatDate(order.placedAt)}</span>
+                      <span className="text-caption text-muted">{formatDate(order.placedAt)}</span>
                     </span>
                     <StatusBadge status={order.status} />
                     <span className="tabular text-body-sm font-medium">
@@ -90,22 +98,22 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
               </div>
             ) : (
               <div className="p-4">
-                <EmptyState compact title="No orders yet" body="This customer has not placed a server order." />
+                <EmptyState compact title="No orders yet" body="No orders placed yet." />
               </div>
             )}
           </AdminPanel>
 
-          <AdminPanel title="Saved addresses" description="Addresses stored in the customer's own address book." padded={false}>
+          <AdminPanel title="Saved addresses" padded={false}>
             {addresses.length ? (
-              <div className="divide-y divide-hair">
+              <div className="p-1.5">
                 {addresses.map((address) => (
-                  <div key={address.id} className="flex flex-col gap-1 px-4 py-3 text-body-sm">
+                  <div key={address.id} className="flex flex-col gap-1 rounded-xl px-4 py-3 text-body-sm">
                     <span className="flex items-center gap-2 font-medium text-ink">
                       {address.label}
                       {address.isDefaultShipping && <Badge tone="navy">Default</Badge>}
                     </span>
-                    <span className="text-graphite">{address.recipientName} · {address.phone}</span>
-                    <span className="text-caption text-graphite">
+                    <span className="text-muted">{address.recipientName} · {address.phone}</span>
+                    <span className="text-caption text-muted">
                       {address.line1}
                       {address.line2 ? `, ${address.line2}` : ""}, {address.city}, {address.state} {address.pincode}
                     </span>
@@ -114,7 +122,7 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
               </div>
             ) : (
               <div className="p-4">
-                <EmptyState compact title="No saved addresses" body="The customer has not saved a delivery address." />
+                <EmptyState compact title="No saved addresses" body="No addresses saved." />
               </div>
             )}
           </AdminPanel>
@@ -138,25 +146,63 @@ export function AdminCustomerDetail({ customerId }: { customerId: string }) {
             </div>
           </AdminPanel>
 
-          <AdminPanel title="Account context">
-            <div className="flex flex-col gap-3 text-body-sm">
+          <AdminPanel title="Role & access">
+            <div className="flex flex-col gap-2.5 text-body-sm">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-graphite">Role</span>
+                <span className="text-muted">Role</span>
                 <Badge tone={customer.role === "admin" ? "navy" : "neutral"}>{customer.role}</Badge>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <span className="text-graphite">Identity</span>
-                <span>Supabase Auth</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-graphite">Account ID</span>
+                <span className="text-muted">Account ID</span>
                 <span className="max-w-[10rem] truncate tabular text-caption" title={customer.id}>{customer.id}</span>
               </div>
             </div>
-            <p className="border-t border-hair pt-3 text-caption leading-relaxed text-graphite">
-              Roles are protected in Postgres. Granting administrator rights is a SQL operation, not a button on this
-              screen.
-            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              {session.user?.id !== customer.id && (
+                <Button
+                  size="sm"
+                  className={customer.role === "admin" ? "rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" : "rounded-full"}
+                  variant={customer.role === "admin" ? "secondary" : "primary"}
+                  disabled={roleBusy}
+                  onClick={async () => {
+                    const nextAdmin = customer.role !== "admin";
+                    if (!window.confirm(nextAdmin ? `Grant administrator access to ${customer.email}?` : `Remove administrator access from ${customer.email}?`)) {
+                      return;
+                    }
+                    setRoleBusy(true);
+                    try {
+                      const supabase = requireSupabaseBrowserClient();
+                      const { data: sess } = await supabase.auth.getSession();
+                      const res = await fetch("/api/admin/team", {
+                        method: nextAdmin ? "POST" : "PATCH",
+                        headers: {
+                          "Content-Type": "application/json",
+                          ...(sess.session?.access_token ? { Authorization: `Bearer ${sess.session.access_token}` } : {})
+                        },
+                        body: JSON.stringify(
+                          nextAdmin
+                            ? { mode: "promote", email: customer.email, fullName: customer.fullName }
+                            : { userId: customer.id, action: "revoke" }
+                        )
+                      });
+                      const body = (await res.json().catch(() => ({}))) as { error?: string };
+                      if (!res.ok) throw new Error(body.error ?? "Role change failed.");
+                      toast.push(nextAdmin ? "Granted administrator access." : "Removed administrator access.", "success");
+                      query.reload();
+                    } catch (err) {
+                      toast.push(err instanceof Error ? err.message : "Could not change role.", "error");
+                    } finally {
+                      setRoleBusy(false);
+                    }
+                  }}
+                >
+                  {roleBusy ? "Updating…" : customer.role === "admin" ? "Remove admin access" : "Make administrator"}
+                </Button>
+              )}
+              <Link href="/admin/settings" className="text-caption font-medium text-primary underline underline-offset-4">
+                Open Admin team setup →
+              </Link>
+            </div>
           </AdminPanel>
         </div>
       </div>

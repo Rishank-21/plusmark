@@ -6,7 +6,9 @@ import { DEMO_PRICING_ENABLED, STORAGE_KEYS } from "@/lib/config";
 import { variantLabel } from "@/lib/format";
 import { computeTotals, defaultShippingMethod, findCoupon, SHIPPING_METHODS } from "@/lib/pricing";
 import { useLiveShipping } from "@/components/checkout/shipping-store";
+import { getRemoteCart, saveRemoteCart } from "@/lib/supabase/account";
 import { readJson, writeJson } from "@/lib/storage";
+import { useSession } from "@/state/session";
 import type { CartLine, CartLineView, Coupon, ShippingMethod } from "@/types";
 
 interface CartContextValue {
@@ -46,15 +48,51 @@ const UNSET_SHIPPING: ShippingMethod = {
 };
 
 type StoredCartShape = { lines: CartLine[]; couponCode: string | null; shippingMethodId: string };
+const CART_OWNER_KEY = "plusmark.cart.owner.v1";
+
+function mergeCartLines(local: CartLine[], remote: CartLine[], sumDuplicates: boolean): CartLine[] {
+  const validRemote = remote.filter((l) => getProduct(l.productId));
+  if (local.length === 0) return validRemote;
+  if (validRemote.length === 0) return local;
+
+  const result = validRemote.map((item) => ({ ...item }));
+  for (const item of local) {
+    const matchIdx = result.findIndex(
+      (r) => r.variantId === item.variantId && (r.colour ?? null) === (item.colour ?? null)
+    );
+    if (matchIdx >= 0) {
+      const existing = result[matchIdx];
+      result[matchIdx] = {
+        ...existing,
+        quantity: sumDuplicates
+          ? Math.min(999, existing.quantity + item.quantity)
+          : Math.max(existing.quantity, item.quantity)
+      };
+    } else {
+      result.push(item);
+    }
+  }
+  return result;
+}
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const session = useSession();
   const [lines, setLines] = useState<CartLine[]>([]);
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const [shippingMethodId, setShippingMethodId] = useState<string>(defaultShippingMethod().id);
   const shippingFeed = useLiveShipping();
   const [hydrated, setHydrated] = useState(false);
+  const [remoteReadyFor, setRemoteReadyFor] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const lastFocus = useRef<HTMLElement | null>(null);
+  const previousUser = useRef<string | null>(null);
+  const linesRef = useRef<CartLine[]>([]);
+  const couponRef = useRef<string | null>(null);
+  const shippingIdRef = useRef<string>(shippingMethodId);
+
+  linesRef.current = lines;
+  couponRef.current = couponCode;
+  shippingIdRef.current = shippingMethodId;
 
   useEffect(() => {
     const stored = readJson<StoredCartShape | null>(STORAGE_KEYS.cart, null);
@@ -70,6 +108,85 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     writeJson(STORAGE_KEYS.cart, { lines, couponCode, shippingMethodId } satisfies StoredCartShape);
   }, [lines, couponCode, shippingMethodId, hydrated]);
+
+  /* Sync cart across guest -> account creation / login, and across devices when signed in. */
+  useEffect(() => {
+    if (!hydrated || !session.hydrated) return;
+    const userId = session.user?.id ?? null;
+
+    if (!userId) {
+      if (previousUser.current) {
+        previousUser.current = null;
+        setRemoteReadyFor(null);
+        setLines([]);
+        setCouponCode(null);
+        try {
+          window.localStorage.removeItem(CART_OWNER_KEY);
+          window.localStorage.removeItem(STORAGE_KEYS.cart);
+        } catch {
+          /* ignore */
+        }
+      }
+      return;
+    }
+
+    if (previousUser.current === userId) return;
+    previousUser.current = userId;
+
+    let alive = true;
+    const localOwner = (() => {
+      try {
+        return window.localStorage.getItem(CART_OWNER_KEY);
+      } catch {
+        return null;
+      }
+    })();
+    const isGuestMerge = localOwner !== userId;
+
+    void getRemoteCart()
+      .then(async (remote) => {
+        if (!alive) return;
+        const mergedLines = mergeCartLines(linesRef.current, remote?.items ?? [], isGuestMerge);
+        const mergedCoupon = couponRef.current ?? remote?.couponCode ?? null;
+        const mergedShip = shippingIdRef.current || remote?.shippingMethodId || defaultShippingMethod().id;
+
+        setLines(mergedLines);
+        setCouponCode(mergedCoupon);
+        if (mergedShip) setShippingMethodId(mergedShip);
+        try {
+          window.localStorage.setItem(CART_OWNER_KEY, userId);
+        } catch {
+          /* ignore */
+        }
+
+        await saveRemoteCart({
+          items: mergedLines,
+          couponCode: mergedCoupon,
+          shippingMethodId: mergedShip
+        });
+        if (alive) setRemoteReadyFor(userId);
+      })
+      .catch(() => {
+        if (alive) setRemoteReadyFor(userId);
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, [hydrated, session.hydrated, session.user]);
+
+  useEffect(() => {
+    const userId = session.user?.id ?? null;
+    if (!hydrated || !userId || remoteReadyFor !== userId) return;
+    const timer = window.setTimeout(() => {
+      void saveRemoteCart({
+        items: lines,
+        couponCode,
+        shippingMethodId
+      });
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [lines, couponCode, shippingMethodId, hydrated, session.user, remoteReadyFor]);
 
   useEffect(() => {
     if (!drawerOpen) return;

@@ -65,7 +65,7 @@ export function ProductComparison({
       guide={guide}
       embedded={embedded}
     >
-      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+      <div className="overflow-x-auto rounded-2xl bg-surface p-1">
             {/* relative anchors sr-only cell text inside the scroller, so it cannot widen the document */}
             <table className="relative w-full min-w-[70rem] table-fixed border-collapse text-left sm:table-auto">
               <caption className="sr-only">
@@ -81,7 +81,7 @@ export function ProductComparison({
                 <tr>
                   <th
                     scope="col"
-                    className="sticky left-0 z-20 border-b border-r border-line bg-surface p-3 align-bottom text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted sm:p-4"
+                    className="sticky left-0 z-20 bg-surface p-3 align-bottom text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted sm:p-4"
                   >
                     Specification
                   </th>
@@ -90,8 +90,8 @@ export function ProductComparison({
                       key={entry.slug}
                       scope="col"
                       className={classNames(
-                        "border-b border-line p-3 align-top sm:p-4",
-                        index === 0 ? "bg-primary-soft/40" : "bg-surface"
+                        "rounded-t-2xl p-3 align-top sm:p-4",
+                        index === 0 ? "bg-primary-soft/35" : "bg-surface"
                       )}
                     >
                       <div className="flex flex-col gap-2.5">
@@ -134,10 +134,10 @@ export function ProductComparison({
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.key} data-same={row.same ? "true" : undefined}>
+                  <tr key={row.key} data-same={row.same ? "true" : undefined} className="odd:bg-subtle/25">
                     <th
                       scope="row"
-                      className="sticky left-0 z-10 border-b border-r border-line bg-surface p-3 text-left text-[0.8125rem] font-medium leading-snug text-muted sm:p-4"
+                      className="sticky left-0 z-10 bg-surface p-3 text-left text-[0.8125rem] font-medium leading-snug text-muted sm:p-4"
                     >
                       {row.label}
                     </th>
@@ -147,7 +147,7 @@ export function ProductComparison({
                         <td
                           key={columns[index].slug}
                           className={classNames(
-                            "border-b border-line p-3 align-top text-[0.875rem] leading-relaxed sm:p-4",
+                            "p-3 align-top text-[0.875rem] leading-relaxed sm:p-4",
                             index === 0 ? "bg-primary-soft/25 font-medium text-ink" : "text-ink-soft",
                             differs && "bg-subtle/60"
                           )}
@@ -183,7 +183,7 @@ export function ProductComparison({
   }
 
   return (
-    <section id="compare-similar" aria-labelledby="compare-similar-heading" className="pm-shell border-t border-line">
+    <section id="compare-similar" aria-labelledby="compare-similar-heading" className="pm-shell">
       {frame}
     </section>
   );
