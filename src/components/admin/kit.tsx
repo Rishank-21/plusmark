@@ -4,7 +4,7 @@ import { classNames } from "@/lib/format";
 
 /** Small form and layout pieces shared by the admin screens. */
 export const inputCls =
-  "h-10 w-full rounded-md border border-line-strong bg-surface px-3 text-body-sm text-ink transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-subtle disabled:text-muted";
+  "h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-body-sm text-ink transition-colors placeholder:text-muted/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:bg-subtle disabled:text-muted";
 
 export function Labelled({ label, hint, children, className }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -110,12 +110,12 @@ export function statusTone(status: string): string {
 
 export function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="min-w-0 rounded-md border border-line bg-surface">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+    <section className="min-w-0 rounded-2xl border border-line bg-surface">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3.5">
         <h2 className="font-display text-h4 font-bold text-ink">{title}</h2>
         {aside && <div className="min-w-0 max-w-full">{aside}</div>}
       </header>
-      <div className="min-w-0 p-4">{children}</div>
+      <div className="min-w-0 p-5">{children}</div>
     </section>
   );
 }

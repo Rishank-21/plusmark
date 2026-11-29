@@ -1,36 +1,10 @@
 /**
  * Server-side reads from the Plusmark backend (Supabase). Used by server components only.
- * Every function degrades to `null` when the backend is not configured or unreachable, so the
- * storefront keeps rendering from its built-in catalogue.
+ * Uses strictly the public anon key (safe RLS-public catalog & site_content reads; zero cookies/user tokens)
+ * with Next.js Data Cache (`revalidate: 60`) + 60s isolate cache so storefront navigation stays fast.
+ * Every function degrades cleanly to cached/built-in data if the backend is unreachable.
  */
 import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/config";
-
-export interface ProductRelations {
-  /** Slugs picked in the admin for the "Compare with similar products" table. */
-  compare: string[];
-  /** Slugs for "You may also like": admin picks first, then what other customers bought together. */
-  alsoBought: string[];
-}
-
-export async function fetchRelations(slug: string, limit = 6): Promise<ProductRelations | null> {
-  if (!isSupabaseConfigured) return null;
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_product_relations`, {
-      method: "POST",
-      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_slug: slug, p_limit: limit }),
-      next: { revalidate: 60 }
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { compare?: string[]; also_bought?: string[] };
-    return { compare: body.compare ?? [], alsoBought: body.also_bought ?? [] };
-  } catch {
-    return null;
-  }
-}
-
-/* ------------------------------ live catalogue ------------------------------ */
-
 import { applyLiveCatalog, buildLiveCatalog, type LiveCatalog, type LiveCategoryRow, type LiveRow } from "@/lib/catalog";
 import { normalizeHeaderNav, type HeaderNavConfig } from "@/lib/header-nav";
 import {
@@ -41,30 +15,87 @@ import {
 } from "@/lib/hero-content";
 import { normalizeStorefrontTheme, type StorefrontThemeConfig } from "@/lib/storefront-theme";
 
+const REVALIDATE_SECONDS = 60;
+const ISOLATE_TTL_MS = 60_000;
+const FETCH_TIMEOUT_MS = 8_000;
+
+export interface ProductRelations {
+  /** Slugs picked in the admin for the "Compare with similar products" table. */
+  compare: string[];
+  /** Slugs for "You may also like": admin picks first, then what other customers bought together. */
+  alsoBought: string[];
+}
+
+const relationsCache = new Map<string, { at: number; data: ProductRelations | null }>();
+const relationsInflight = new Map<string, Promise<ProductRelations | null>>();
+
+export async function fetchRelations(slug: string, limit = 6): Promise<ProductRelations | null> {
+  if (!isSupabaseConfigured) return null;
+  const cacheKey = `${slug}:${limit}`;
+  const cached = relationsCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < ISOLATE_TTL_MS) return cached.data;
+  const inflight = relationsInflight.get(cacheKey);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_product_relations`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ p_slug: slug, p_limit: limit }),
+        next: { revalidate: REVALIDATE_SECONDS, tags: ["catalog", `product-${slug}`] },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+      });
+      if (!res.ok) return cached?.data ?? null;
+      const body = (await res.json()) as { compare?: string[]; also_bought?: string[] };
+      const data = { compare: body.compare ?? [], alsoBought: body.also_bought ?? [] };
+      relationsCache.set(cacheKey, { at: Date.now(), data });
+      return data;
+    } catch {
+      return cached?.data ?? null;
+    } finally {
+      relationsInflight.delete(cacheKey);
+    }
+  })();
+  relationsInflight.set(cacheKey, task);
+  return task;
+}
+
+/* ------------------------------ live catalogue ------------------------------ */
+
 const PRODUCT_COLUMNS =
-  "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,usage,blurb,description,features,specs,customisation,video_id,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,created_at," +
+  "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,blurb,description,specs,video_id,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,created_at," +
   "product_media(public_id,alt,width,height,source,sort_order)," +
   "product_variants(id,sku,external_ref,title,options,price_mode,price_inr,compare_at_inr,stock,track_inventory,allow_backorder,available,lead_time_days,pack_qty,sort_order)";
 
 let liveCache: { at: number; live: LiveCatalog | null } | null = null;
 let liveInflight: Promise<LiveCatalog | null> | null = null;
-let navCache: { at: number; nav: HeaderNavConfig | null } | null = null;
-let navInflight: Promise<HeaderNavConfig | null> | null = null;
-let themeCache: { at: number; theme: StorefrontThemeConfig | null } | null = null;
-let themeInflight: Promise<StorefrontThemeConfig | null> | null = null;
-let heroCache: { at: number; hero: HeroSectionConfig | null } | null = null;
-let heroInflight: Promise<HeroSectionConfig | null> | null = null;
-let midBannerCache: { at: number; mid: MidBannerConfig | null } | null = null;
-let midBannerInflight: Promise<MidBannerConfig | null> | null = null;
+
+/** Clears per-isolate cached catalog and site content after an authenticated admin update. */
+export function invalidateServerCaches(scope: "all" | "catalog" | "site-content" = "all"): void {
+  if (scope === "all" || scope === "catalog") {
+    liveCache = null;
+    relationsCache.clear();
+  }
+  if (scope === "all" || scope === "site-content") {
+    siteContentCache = null;
+  }
+}
 
 /**
  * Loads what the admin published (prices, visibility, categories, new products) and applies it to the in-memory catalogue.
- * Cached briefly per server instance. Returns null, and leaves the built-in catalogue untouched, when
- * the backend is not configured or cannot be reached.
+ * Cached for 60s via Next.js Data Cache + per-isolate cache; leaves the built-in catalogue untouched if offline.
  */
 export async function ensureLiveCatalog(): Promise<LiveCatalog | null> {
   if (!isSupabaseConfigured) return null;
-  if (liveCache && Date.now() - liveCache.at < 1_000) return liveCache.live;
+  if (liveCache && Date.now() - liveCache.at < ISOLATE_TTL_MS) {
+    applyLiveCatalog(liveCache.live);
+    return liveCache.live;
+  }
   if (liveInflight) return liveInflight;
   liveInflight = (async () => {
     try {
@@ -72,11 +103,11 @@ export async function ensureLiveCatalog(): Promise<LiveCatalog | null> {
       const [productsRes, categoriesRes] = await Promise.all([
         fetch(
           `${SUPABASE_URL}/rest/v1/products?select=${PRODUCT_COLUMNS}&published=eq.true&deleted_at=is.null&limit=1000`,
-          { headers, cache: "no-store", signal: AbortSignal.timeout(2500) }
+          { headers, next: { revalidate: REVALIDATE_SECONDS, tags: ["catalog"] }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
         ),
         fetch(
           `${SUPABASE_URL}/rest/v1/categories?select=id,parent_id,name,description,subject,image,sort_order,active&active=eq.true&order=sort_order.asc&limit=500`,
-          { headers, cache: "no-store", signal: AbortSignal.timeout(2500) }
+          { headers, next: { revalidate: REVALIDATE_SECONDS, tags: ["catalog"] }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
         ).catch(() => null)
       ]);
       if (!productsRes.ok) return liveCache?.live ?? null;
@@ -95,118 +126,65 @@ export async function ensureLiveCatalog(): Promise<LiveCatalog | null> {
   return liveInflight;
 }
 
-/** Reads `site_content.header_nav` saved by Admin, returning null cleanly when unset or offline. */
-export async function ensureHeaderNav(): Promise<HeaderNavConfig | null> {
+/* ------------------------------ batched site_content ------------------------ */
+
+type SiteContentMap = Map<string, unknown>;
+let siteContentCache: { at: number; map: SiteContentMap } | null = null;
+let siteContentInflight: Promise<SiteContentMap | null> | null = null;
+
+async function fetchSiteContentMap(): Promise<SiteContentMap | null> {
   if (!isSupabaseConfigured) return null;
-  if (navCache && Date.now() - navCache.at < 1_000) return navCache.nav;
-  if (navInflight) return navInflight;
-  navInflight = (async () => {
+  if (siteContentCache && Date.now() - siteContentCache.at < ISOLATE_TTL_MS) return siteContentCache.map;
+  if (siteContentInflight) return siteContentInflight;
+  siteContentInflight = (async () => {
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/site_content?select=value&key=eq.header_nav&limit=1`,
+        `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=in.(header_nav,storefront_theme,hero_config,mid_banner_config)`,
         {
           headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-          cache: "no-store",
-          signal: AbortSignal.timeout(2500)
+          next: { revalidate: REVALIDATE_SECONDS, tags: ["site-content"] },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
         }
       );
-      if (!res.ok) return navCache?.nav ?? null;
-      const rows = (await res.json()) as { value?: unknown }[];
-      const nav = rows?.[0]?.value ? normalizeHeaderNav(rows[0].value) : null;
-      navCache = { at: Date.now(), nav };
-      return nav;
+      if (!res.ok) return siteContentCache?.map ?? null;
+      const rows = (await res.json()) as { key?: string; value?: unknown }[];
+      const map: SiteContentMap = new Map();
+      for (const row of rows ?? []) {
+        if (row.key) map.set(row.key, row.value);
+      }
+      siteContentCache = { at: Date.now(), map };
+      return map;
     } catch {
-      return navCache?.nav ?? null;
+      return siteContentCache?.map ?? null;
     } finally {
-      navInflight = null;
+      siteContentInflight = null;
     }
   })();
-  return navInflight;
+  return siteContentInflight;
+}
+
+async function readSiteContentValue<T>(key: string, normalize: (raw: unknown) => T): Promise<T | null> {
+  const map = await fetchSiteContentMap();
+  const value = map?.get(key);
+  return value ? normalize(value) : null;
+}
+
+/** Reads `site_content.header_nav` saved by Admin, returning null cleanly when unset or offline. */
+export async function ensureHeaderNav(): Promise<HeaderNavConfig | null> {
+  return readSiteContentValue("header_nav", normalizeHeaderNav);
 }
 
 /** Reads `site_content.storefront_theme` saved by Admin, returning null cleanly when unset or offline. */
 export async function ensureStorefrontTheme(): Promise<StorefrontThemeConfig | null> {
-  if (!isSupabaseConfigured) return null;
-  if (themeCache && Date.now() - themeCache.at < 1_000) return themeCache.theme;
-  if (themeInflight) return themeInflight;
-  themeInflight = (async () => {
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/site_content?select=value&key=eq.storefront_theme&limit=1`,
-        {
-          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-          cache: "no-store",
-          signal: AbortSignal.timeout(2500)
-        }
-      );
-      if (!res.ok) return themeCache?.theme ?? null;
-      const rows = (await res.json()) as { value?: unknown }[];
-      const theme = rows?.[0]?.value ? normalizeStorefrontTheme(rows[0].value) : null;
-      themeCache = { at: Date.now(), theme };
-      return theme;
-    } catch {
-      return themeCache?.theme ?? null;
-    } finally {
-      themeInflight = null;
-    }
-  })();
-  return themeInflight;
+  return readSiteContentValue("storefront_theme", normalizeStorefrontTheme);
 }
 
 /** Reads `site_content.hero_config` saved by Admin, returning null cleanly when unset or offline. */
 export async function ensureHeroConfig(): Promise<HeroSectionConfig | null> {
-  if (!isSupabaseConfigured) return null;
-  if (heroCache && Date.now() - heroCache.at < 1_000) return heroCache.hero;
-  if (heroInflight) return heroInflight;
-  heroInflight = (async () => {
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/site_content?select=value&key=eq.hero_config&limit=1`,
-        {
-          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-          cache: "no-store",
-          signal: AbortSignal.timeout(2500)
-        }
-      );
-      if (!res.ok) return heroCache?.hero ?? null;
-      const rows = (await res.json()) as { value?: unknown }[];
-      const hero = rows?.[0]?.value ? normalizeHeroConfig(rows[0].value) : null;
-      heroCache = { at: Date.now(), hero };
-      return hero;
-    } catch {
-      return heroCache?.hero ?? null;
-    } finally {
-      heroInflight = null;
-    }
-  })();
-  return heroInflight;
+  return readSiteContentValue("hero_config", normalizeHeroConfig);
 }
 
 /** Reads `site_content.mid_banner_config` saved by Admin, returning null cleanly when unset or offline. */
 export async function ensureMidBannerConfig(): Promise<MidBannerConfig | null> {
-  if (!isSupabaseConfigured) return null;
-  if (midBannerCache && Date.now() - midBannerCache.at < 1_000) return midBannerCache.mid;
-  if (midBannerInflight) return midBannerInflight;
-  midBannerInflight = (async () => {
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/site_content?select=value&key=eq.mid_banner_config&limit=1`,
-        {
-          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
-          cache: "no-store",
-          signal: AbortSignal.timeout(2500)
-        }
-      );
-      if (!res.ok) return midBannerCache?.mid ?? null;
-      const rows = (await res.json()) as { value?: unknown }[];
-      const mid = rows?.[0]?.value ? normalizeMidBannerConfig(rows[0].value) : null;
-      midBannerCache = { at: Date.now(), mid };
-      return mid;
-    } catch {
-      return midBannerCache?.mid ?? null;
-    } finally {
-      midBannerInflight = null;
-    }
-  })();
-  return midBannerInflight;
+  return readSiteContentValue("mid_banner_config", normalizeMidBannerConfig);
 }

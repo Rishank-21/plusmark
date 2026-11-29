@@ -46,11 +46,6 @@ interface MediaDraft {
   source: MediaAsset["source"];
 }
 
-interface FeatureDraft {
-  key: string;
-  value: string;
-}
-
 interface SpecDraft {
   key: string;
   label: string;
@@ -70,12 +65,9 @@ interface FormState {
   doubleSided: boolean;
   boardType: BoardType;
   surfaceKind: SurfaceKind;
-  usage: string;
   blurb: string;
   description: string;
-  features: FeatureDraft[];
   specs: SpecDraft[];
-  customisation: string;
   hsnCode: string;
   gstRatePercent: string;
   bulkSuggestionQuantity: string;
@@ -133,12 +125,9 @@ function initialValues(product: Product | null, categories: Category[]): FormSta
       doubleSided: false,
       boardType: "n/a",
       surfaceKind: "other",
-      usage: "",
       blurb: "",
       description: "",
-      features: [{ key: "f_1", value: "" }],
       specs: [],
-      customisation: "",
       hsnCode: "",
       gstRatePercent: "12",
       bulkSuggestionQuantity: "10",
@@ -164,14 +153,9 @@ function initialValues(product: Product | null, categories: Category[]): FormSta
     doubleSided: product.doubleSided,
     boardType: product.boardType,
     surfaceKind: product.surfaceKind,
-    usage: product.usage,
     blurb: product.blurb,
     description: product.description,
-    features: product.features.length
-      ? product.features.map((value, index) => ({ key: `f_${index}`, value }))
-      : [{ key: "f_1", value: "" }],
     specs: product.specs.map((spec, index) => ({ key: `s_${index}`, label: spec.label, value: spec.value })),
-    customisation: product.customisation ?? "",
     hsnCode: product.hsnCode ?? "",
     gstRatePercent: String(product.gstRatePercent),
     bulkSuggestionQuantity: String(product.bulkSuggestionQuantity),
@@ -283,12 +267,8 @@ function ProductFormBody({ mode, categories, product }: { mode: "create" | "edit
     if (!slug) next.slug = "A URL handle is required — it is generated from the name if left blank.";
 
     if (!values.categoryId) next.categoryId = "Choose the category this product belongs to.";
-    if (!values.usage.trim()) next.usage = "Describe where this product is used — it drives the category page copy.";
     if (values.blurb.trim().length < 20) next.blurb = "Write at least 20 characters — this is the one-line summary.";
     if (values.description.trim().length < 40) next.description = "Write at least 40 characters of product description.";
-
-    const features = values.features.map((f) => f.value.trim()).filter(Boolean);
-    if (features.length === 0) next.features = "Add at least one feature line.";
 
     if (values.hsnCode.trim() && !/^\d{6,8}$/.test(values.hsnCode.trim())) {
       next.hsnCode = "HSN/SAC is 6 to 8 digits. Leave blank until the accounts team confirms it.";
@@ -356,14 +336,11 @@ function ProductFormBody({ mode, categories, product }: { mode: "create" | "edit
       doubleSided: values.doubleSided,
       boardType: values.boardType,
       surfaceKind: values.surfaceKind,
-      usage: values.usage.trim(),
       blurb: values.blurb.trim(),
       description: values.description.trim(),
-      features: values.features.map((f) => f.value.trim()).filter(Boolean),
       specs: values.specs
         .map((spec) => ({ label: spec.label.trim(), value: spec.value.trim() }))
         .filter((spec): spec is ProductSpec => Boolean(spec.label && spec.value)),
-      customisation: values.customisation.trim() || null,
       media: values.media
         .filter((entry) => entry.publicId.trim())
         .map((entry) => ({
@@ -537,17 +514,6 @@ function ProductFormBody({ mode, categories, product }: { mode: "create" | "edit
           <CheckboxField label="Double-sided" checked={values.doubleSided} onChange={(event) => set("doubleSided", event.target.checked)} />
         </div>
         <div className="mt-4">
-          <TextArea
-            label="Customisation note"
-            optional
-            rows={2}
-            value={values.customisation}
-            hint="Sizes, layouts or colours made to order. Leave blank when the product is only sold as listed."
-            onChange={(event) => set("customisation", event.target.value)}
-          />
-        </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <TextField label="Usage" value={values.usage} error={errors.usage ?? null} required onChange={(event) => set("usage", event.target.value)} placeholder="Classrooms, corridors and staff rooms" />
           <TextArea label="One-line summary" rows={2} value={values.blurb} error={errors.blurb ?? null} required onChange={(event) => set("blurb", event.target.value)} />
         </div>
         <div className="mt-4">
@@ -560,39 +526,6 @@ function ProductFormBody({ mode, categories, product }: { mode: "create" | "edit
             hint="Plain language: what it is, how it is made, and what a price covers."
             onChange={(event) => set("description", event.target.value)}
           />
-        </div>
-      </AdminPanel>
-
-      <AdminPanel
-        title="Feature lines"
-        description="Bullets shown on the product page. Do not state a specification Plusmark has not confirmed."
-        aside={<AddRow label="Add feature" onClick={() => set("features", [...values.features, { key: `f_${Date.now()}`, value: "" }])} />}
-      >
-        <div className="flex flex-col gap-2">
-          {errors.features && <p role="alert" className="text-caption font-medium text-danger">{errors.features}</p>}
-          {values.features.map((feature, index) => (
-            <div key={feature.key} className="flex items-center gap-2">
-              <label className="sr-only" htmlFor={`feature-${feature.key}`}>Feature line {index + 1}</label>
-              <input
-                id={`feature-${feature.key}`}
-                value={feature.value}
-                onChange={(event) =>
-                  set("features", values.features.map((entry) => (entry.key === feature.key ? { ...entry, value: event.target.value } : entry)))
-                }
-                placeholder="Pan-India dispatch from Ahmedabad"
-                className="h-11 w-full rounded-xs border border-hair-strong bg-surface px-3 text-body-sm text-ink placeholder:text-graphite-light"
-              />
-              <button
-                type="button"
-                onClick={() => set("features", values.features.filter((entry) => entry.key !== feature.key))}
-                disabled={values.features.length === 1}
-                aria-label={`Remove feature line ${index + 1}`}
-                className="flex size-11 shrink-0 items-center justify-center rounded-xs border border-hair-strong text-graphite transition-colors hover:border-danger hover:text-danger disabled:opacity-40"
-              >
-                <Trash2 className="size-4" aria-hidden />
-              </button>
-            </div>
-          ))}
         </div>
       </AdminPanel>
 

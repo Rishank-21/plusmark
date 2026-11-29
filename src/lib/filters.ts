@@ -113,7 +113,7 @@ function matches(p: Product, q: string): boolean {
     p.corners,
     p.boardType,
     p.surfaceKind,
-    p.usage,
+    p.blurb,
     ...p.specs.map((spec) => `${spec.label} ${spec.value}`),
     categories.find((c) => c.id === p.categoryId)?.name,
     seriesList.find((s) => s.id === p.seriesId)?.name,

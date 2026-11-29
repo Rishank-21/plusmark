@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Info, Plus, ShieldAlert, TriangleAlert, X } from "lucide-react";
 import { OrderSummary } from "@/components/checkout/OrderSummary";
+import { CaptchaField } from "@/components/account/CaptchaField";
 import { PaymentStep, type PaymentChoice } from "@/components/checkout/PaymentStep";
 import { allLinesPriced, checkCoupon, clearDraft, localId, nextOrderReference, readDraft, writeDraft, type CheckoutDraft } from "@/components/checkout/cart-support";
 import { useLiveCoupons } from "@/components/checkout/coupon-store";
@@ -106,6 +107,7 @@ export function CheckoutFlow() {
   const [placedReference, setPlacedReference] = useState<string | null>(null);
   const [openingPayment, setOpeningPayment] = useState<{ reference: string; id: string } | null>(null);
   const [recovery, setRecovery] = useState<CheckoutDraft | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const initialised = useRef(false);
 
   const couponFeed = useLiveCoupons();
@@ -434,7 +436,7 @@ export function CheckoutFlow() {
       };
 
       /* The server prices and records the order for guests and signed-in customers alike. */
-      const placed = isSupabaseConfigured ? await saveOrder(order) : order;
+      const placed = isSupabaseConfigured ? await saveOrder(order, { captchaToken: captchaToken ?? undefined }) : order;
       session.placeOrder(placed);
 
       if (session.account && !useSaved && keepAddress) {
@@ -931,6 +933,12 @@ export function CheckoutFlow() {
               onlineReason={onlineBlockedReason}
             />
           </section>
+
+          {!signedIn && (
+            <section className="flex flex-col gap-2" aria-label="Security verification">
+              <CaptchaField onToken={setCaptchaToken} />
+            </section>
+          )}
 
           {submitError && (
             <p role="alert" className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-wash px-4 py-3 text-body-sm text-danger">

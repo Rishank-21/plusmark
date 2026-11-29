@@ -14,7 +14,7 @@ import {
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { collections } from "@/components/static/collection-data";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { db, type Json } from "@/lib/backend/admin";
+import { db, revalidateStorefront, type Json } from "@/lib/backend/admin";
 import { categories as builtinCategories, products as builtinProducts, seriesList as builtinSeries } from "@/lib/catalog";
 import { classNames } from "@/lib/format";
 import {
@@ -299,6 +299,7 @@ export function HeaderNavManager() {
       if (error) throw new Error(error.message);
       setDraft(normalized);
       setDirty(false);
+      void revalidateStorefront("site-content");
       toast.push("Header navigation saved to storefront.", "success");
       q.reload();
     } catch (err) {

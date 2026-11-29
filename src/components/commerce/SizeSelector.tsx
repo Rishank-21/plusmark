@@ -57,12 +57,19 @@ export function SizeSelector({
     );
   }
 
+  const gridClass =
+    options.length <= 1
+      ? "flex flex-wrap gap-2"
+      : options.length === 2
+        ? "grid grid-cols-2 gap-2"
+        : "grid grid-cols-2 gap-2 sm:grid-cols-3";
+
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className={classNames("pb-1 text-[0.875rem] font-semibold uppercase tracking-[0.12em] text-muted", !showLegend && "sr-only")}>
         Choose a size
       </legend>
-      <div className="flex flex-wrap gap-2">
+      <div className={gridClass}>
         {options.map((variant) => {
           const selected = variant.id === selectedId;
           return (
@@ -73,24 +80,25 @@ export function SizeSelector({
               aria-pressed={selected}
               disabled={!variant.available}
               className={classNames(
-                "flex min-h-12 min-w-[5.5rem] flex-col items-start justify-center gap-0.5 rounded-md border-2 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                "flex min-h-[3rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-full border px-4 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                options.length <= 1 && "min-w-[8rem]",
                 selected
-                  ? "border-primary bg-primary-soft text-ink"
-                  : "border-line-strong bg-surface text-ink hover:border-ink/45",
-                !variant.available && "cursor-not-allowed opacity-45 hover:border-line-strong"
+                  ? "border-ink bg-subtle/40 text-ink ring-1 ring-ink"
+                  : "border-line-strong/80 bg-surface text-ink hover:border-ink/50",
+                !variant.available && "cursor-not-allowed border-line/60 bg-subtle/40 text-muted opacity-50 line-through hover:border-line/60"
               )}
             >
-              <span className="flex items-center gap-1.5 text-[0.9375rem] font-semibold leading-tight">
-                {variantLabel(variant)}
-                {selected && <Check className="size-3.5 text-ink" strokeWidth={2.5} aria-hidden />}
+              <span className="flex max-w-full items-center justify-center gap-1 text-[0.875rem] font-medium leading-tight">
+                <span className="truncate">{variantLabel(variant)}</span>
+                {selected && <Check className="size-3.5 shrink-0 text-ink" strokeWidth={2.5} aria-hidden />}
               </span>
               {showPrice && variant.priceInr !== null && DEMO_PRICING_ENABLED && (
-                <span className={classNames("tabular text-caption leading-tight max-sm:text-[0.75rem]", selected ? "text-primary-strong" : "text-muted")}>
+                <span className={classNames("tabular text-caption leading-tight max-sm:text-[0.75rem]", selected ? "text-ink" : "text-muted")}>
                   {formatInr(variant.priceInr)}
                 </span>
               )}
               {(!variant.priceInr || !DEMO_PRICING_ENABLED) && (
-                <span className={classNames("text-caption leading-tight max-sm:text-[0.75rem]", selected ? "text-primary-strong" : "text-muted")}>
+                <span className={classNames("text-caption leading-tight max-sm:text-[0.75rem]", selected ? "text-ink" : "text-muted")}>
                   On request
                 </span>
               )}
@@ -99,7 +107,7 @@ export function SizeSelector({
         })}
       </div>
       {showHelper && (
-        <p className="text-[0.9375rem] leading-relaxed text-muted">
+        <p className="text-[0.875rem] leading-relaxed text-muted">
           {product.variants[0]?.size.widthCm
             ? "Non-standard sizes are made to order — ask Plusmark for a price."
             : "This range is made in the size you specify. Share your dimensions with the Plusmark team."}

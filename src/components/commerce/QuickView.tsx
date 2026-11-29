@@ -46,7 +46,7 @@ export function QuickView({ product, open, onClose }: { product: Product | null;
       open={open}
       onClose={onClose}
       title={product.name}
-      description={series ? `${series.name} · ${series.surface}` : product.usage}
+      description={series ? `${series.name} · ${series.surface}` : product.blurb}
       size="lg"
       hideScrollbars
     >

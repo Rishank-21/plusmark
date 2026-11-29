@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Banknote, ExternalLink, Info, MapPin } from "lucide-react";
-import { Badge, DemoBadge, StatusBadge } from "@/components/ui/Badge";
+import { Banknote, ExternalLink, MapPin, PackageCheck } from "lucide-react";
+import { DemoBadge, StatusBadge } from "@/components/ui/Badge";
 import { paymentMethodLabel, paymentWording } from "@/components/checkout/order-display";
 import { classNames, formatInr } from "@/lib/format";
 import { DEMO_PRICING_LABEL, PRICES_ARE_LIVE } from "@/lib/config";
@@ -16,18 +16,17 @@ export function TotalsTable({ order, showDemoFlag = true }: { order: Order; show
       label: "Subtotal",
       value: order.totals.subtotalInr === null ? "On request" : formatInr(order.totals.subtotalInr)
     },
-    {
-      label: "Discount",
-      value: order.totals.discountInr > 0 ? `− ${formatInr(order.totals.discountInr)}` : "None"
-    },
+    ...(order.totals.discountInr > 0
+      ? [{ label: "Discount", value: `− ${formatInr(order.totals.discountInr)}` }]
+      : []),
     { label: "GST", value: formatInr(order.totals.gstInr) },
     {
-      label: "Freight",
+      label: "Shipping",
       value:
         order.totals.shippingInr === null ? (
           <span className="text-warning">To be confirmed</span>
         ) : order.totals.shippingInr === 0 ? (
-          "No charge"
+          "Free"
         ) : (
           formatInr(order.totals.shippingInr)
         )
@@ -61,14 +60,12 @@ export function TotalsTable({ order, showDemoFlag = true }: { order: Order; show
       {showDemoFlag && !PRICES_ARE_LIVE && (
         <p className="mt-2 text-caption leading-relaxed text-muted">
           <DemoBadge label="Demo" className="mr-1.5 align-middle" />
-          {DEMO_PRICING_LABEL}. The GST figure follows the demo rate card; Plusmark’s tax treatment is fixed on the
-          invoice.
+          {DEMO_PRICING_LABEL}.
         </p>
       )}
       {order.totals.shippingInr === null && (
         <p className="mt-2 text-caption leading-relaxed text-warning">
-          Freight is still open on this order, so the total is not final. Plusmark confirms it once the pincode and load
-          are fixed.
+          Freight will be confirmed separately for your delivery PIN code.
         </p>
       )}
     </div>
@@ -77,10 +74,12 @@ export function TotalsTable({ order, showDemoFlag = true }: { order: Order; show
 
 export function AddressBlock({
   title,
-  address
+  address,
+  note
 }: {
   title: string;
   address: AddressBookEntry;
+  note?: string;
 }) {
   return (
     <div className="flex flex-col gap-1 rounded-sm border border-line bg-page p-4">
@@ -97,33 +96,31 @@ export function AddressBlock({
         {address.city}, {address.state} {address.pincode}
       </p>
       <p className="tabular text-caption text-muted">{address.phone}</p>
+      {note && <p className="pt-1 text-caption text-muted/80">{note}</p>}
     </div>
   );
 }
 
 export function OrderLinesTable({ order }: { order: Order }) {
   return (
-    <div className="overflow-x-auto rounded-sm border border-line">
-      <table className="w-full min-w-[36rem] text-body-sm">
+    <div className="w-full min-w-0 overflow-x-auto rounded-sm border border-line">
+      <table className="w-full min-w-[26rem] text-body-sm sm:min-w-[32rem]">
         <caption className="sr-only">Items in this order</caption>
         <thead>
           <tr className="border-b border-line bg-subtle/40 text-left text-caption text-muted">
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="px-3.5 py-2.5 font-medium">
               Item
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="px-3.5 py-2.5 font-medium">
               Size
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              SKU
-            </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">
+            <th scope="col" className="px-3.5 py-2.5 text-right font-medium">
               Qty
             </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">
+            <th scope="col" className="px-3.5 py-2.5 text-right font-medium">
               Unit
             </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">
+            <th scope="col" className="px-3.5 py-2.5 text-right font-medium">
               Total
             </th>
           </tr>
@@ -131,50 +128,47 @@ export function OrderLinesTable({ order }: { order: Order }) {
         <tbody className="divide-y divide-line">
           {order.lines.map((line) => (
             <tr key={line.id}>
-              <td className="px-3 py-2.5">
+              <td className="px-3.5 py-3">
                 <Link
                   href={`/product/${line.slug}`}
-                  className="rounded-xs text-ink transition-colors hover:text-ink hover:underline hover:decoration-line-strong hover:underline-offset-4"
+                  className="font-medium text-ink transition-colors hover:underline hover:decoration-line-strong hover:underline-offset-4"
                 >
                   {line.name}
                 </Link>
+                <p className="tabular text-caption text-muted">{line.sku}</p>
               </td>
-              <td className="px-3 py-2.5 text-muted">{line.variantLabel}</td>
-              <td className="tabular px-3 py-2.5 text-caption text-muted">{line.sku}</td>
-              <td className="tabular px-3 py-2.5 text-right text-ink">{line.quantity}</td>
-              <td className="tabular px-3 py-2.5 text-right text-muted">{formatInr(line.unitPriceInr)}</td>
-              <td className="tabular px-3 py-2.5 text-right font-medium text-ink">{formatInr(line.lineTotalInr)}</td>
+              <td className="px-3.5 py-3 text-muted">{line.variantLabel}</td>
+              <td className="tabular px-3.5 py-3 text-right text-ink">{line.quantity}</td>
+              <td className="tabular px-3.5 py-3 text-right text-muted">{formatInr(line.unitPriceInr)}</td>
+              <td className="tabular px-3.5 py-3 text-right font-medium text-ink">{formatInr(line.lineTotalInr)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {order.lines.length === 0 && (
-        <p className="border-t border-line px-3 py-3 text-caption text-muted">
-          No item detail was stored with this record.
-        </p>
+        <p className="border-t border-line px-3.5 py-3 text-caption text-muted">No items recorded on this order.</p>
       )}
     </div>
   );
 }
 
 export function PaymentStateNote({ order, settled }: { order: Order; settled: boolean }) {
+  const showDetail = !settled && order.paymentStatus !== "unpaid";
   return (
     <div
       className={classNames(
         "flex items-start gap-3 rounded-sm border p-4",
-        settled ? "border-line bg-subtle/40" : "border-warning/30 bg-warning-wash"
+        settled ? "border-line bg-page" : "border-warning/30 bg-warning-wash"
       )}
     >
       <Banknote className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
       <div className="flex flex-col gap-1">
-        <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-          <span>Payment — {order.paymentStatus.replace(/_/g, " ")}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="pm-eyebrow">Payment</span>
           <StatusBadge status={order.paymentStatus} demo={!PRICES_ARE_LIVE} />
-        </p>
-        <p className="text-caption leading-relaxed text-muted">{paymentWording(order.paymentStatus)}</p>
-        <p className="text-caption text-muted">
-          Method: {paymentMethodLabel(order.paymentMethod)}.
-        </p>
+        </div>
+        <p className="text-body-sm font-medium text-ink">{paymentMethodLabel(order.paymentMethod)}</p>
+        {showDetail && <p className="text-caption leading-relaxed text-muted">{paymentWording(order.paymentStatus)}</p>}
       </div>
     </div>
   );
@@ -183,48 +177,36 @@ export function PaymentStateNote({ order, settled }: { order: Order; settled: bo
 export function DispatchBlock({ order }: { order: Order }) {
   const shipment = order.shipment;
   return (
-    <div className="flex flex-col gap-2 rounded-sm border border-line bg-page p-4">
-      <h3 className="pm-eyebrow flex items-center gap-1.5">
-        <Info className="size-3.5" aria-hidden />
-        Dispatch
-      </h3>
-      <p className="text-body-sm text-ink">
-        {shipment?.carrier ?? "Not yet handed to a carrier"}
-        {shipment?.carrier && <span className="text-caption text-muted"> · surface transit</span>}
-      </p>
-      {shipment?.awb && (
-        <p className="tabular text-caption text-muted">
-          Consignment number: {shipment.awb}
-          <DemoBadge label="Carrier feed not integrated" className="ml-1.5 align-middle" />
+    <div className="flex items-start gap-3 rounded-sm border border-line bg-page p-4">
+      <PackageCheck className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+      <div className="flex flex-col gap-1">
+        <h3 className="pm-eyebrow">Dispatch</h3>
+        <p className="text-body-sm font-medium text-ink">
+          {shipment?.carrier ? shipment.carrier : "Preparing for dispatch"}
         </p>
-      )}
-      {order.trackingUrl && (
-        <a
-          href={order.trackingUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex w-fit items-center gap-1.5 text-caption font-medium text-brand underline decoration-brand/30 underline-offset-4 hover:decoration-brand"
-        >
-          Open carrier tracking
-          <ExternalLink className="size-3.5" aria-hidden />
-        </a>
-      )}
-      {shipment?.etaTo && (
-        <p className="text-caption text-muted">
-          Estimated delivery window: {new Date(shipment.etaFrom ?? shipment.etaTo).toLocaleDateString("en-IN")} –{" "}
-          {new Date(shipment.etaTo).toLocaleDateString("en-IN")}
-        </p>
-      )}
-      {!shipment && (
-        <p className="text-caption leading-relaxed text-muted">
-          No consignment exists for this order yet, so there is no tracking number to show. Plusmark publishes one only
-          after the dispatch scan.
-        </p>
-      )}
-      <p className="text-caption text-muted">
-        Delivery dates are not invented here: freight rules and lead times are still being configured by Plusmark.
-      </p>
-      <Badge tone="neutral">Carrier feed not integrated</Badge>
+        {shipment?.awb ? (
+          <p className="tabular text-caption text-muted">AWB: {shipment.awb}</p>
+        ) : (
+          <p className="text-caption text-muted">Tracking details will be emailed once dispatched.</p>
+        )}
+        {order.trackingUrl && (
+          <a
+            href={order.trackingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-0.5 inline-flex w-fit items-center gap-1.5 text-caption font-medium text-brand underline decoration-brand/30 underline-offset-4 hover:decoration-brand"
+          >
+            Track shipment
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        )}
+        {shipment?.etaTo && (
+          <p className="text-caption text-muted">
+            Estimated delivery: {new Date(shipment.etaFrom ?? shipment.etaTo).toLocaleDateString("en-IN")} –{" "}
+            {new Date(shipment.etaTo).toLocaleDateString("en-IN")}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

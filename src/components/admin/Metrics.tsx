@@ -30,11 +30,11 @@ export function AdminPageHeader({
       <Breadcrumbs trail={crumbs} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <h1 className="flex flex-wrap items-center gap-2.5 font-display text-h1 leading-tight text-ink">
+          <h1 className="flex flex-wrap items-center gap-2.5 font-display text-h1 font-extrabold tracking-[-0.02em] leading-tight text-ink">
             <span className="min-w-0">{title}</span>
             {demo && <DemoBadge label="Demo data" />}
           </h1>
-          {lede && <p className="max-w-reading text-body-sm text-graphite">{lede}</p>}
+          {lede && <p className="max-w-reading text-body-sm text-muted">{lede}</p>}
         </div>
         {actions && (
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>
@@ -55,7 +55,7 @@ export function StatStrip({
   return (
     <section aria-label={caption ?? "Key figures"}>
       {caption && <h2 className="pm-eyebrow pb-2">{caption}</h2>}
-      <dl className="grid grid-cols-2 gap-px border border-hair bg-hair sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
         {items.map((item) => (
           <div key={item.label} className="flex flex-col gap-1 bg-surface px-3.5 py-3">
             <dt className="text-label font-medium uppercase tracking-[0.1em] text-graphite">{item.label}</dt>
@@ -185,15 +185,15 @@ export function AdminPanel({
   padded?: boolean;
 }) {
   return (
-    <section className={classNames("flex min-w-0 flex-col rounded-sm border border-hair bg-surface", className)}>
-      <div className="flex flex-col gap-1 border-b border-hair px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <section className={classNames("flex min-w-0 flex-col rounded-2xl border border-line bg-surface", className)}>
+      <div className="flex flex-col gap-1 border-b border-line px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 className="font-display text-h4 leading-tight text-ink">{title}</h2>
-          {description && <p className="text-caption text-graphite">{description}</p>}
+          <h2 className="font-display text-h4 font-bold leading-tight text-ink">{title}</h2>
+          {description && <p className="text-caption text-muted">{description}</p>}
         </div>
         {aside && <div className="flex shrink-0 items-center gap-2 pt-1 sm:pt-0">{aside}</div>}
       </div>
-      <div className={classNames("min-w-0", padded && "p-4")}>{children}</div>
+      <div className={classNames("min-w-0", padded && "p-5")}>{children}</div>
     </section>
   );
 }

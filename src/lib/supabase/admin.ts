@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { revalidateStorefront } from "@/lib/backend/admin";
 import { requireSupabaseBrowserClient } from "./client";
 import type {
   CategoryRow,
@@ -86,7 +87,7 @@ function mediaFromJson(value: unknown): MediaAsset[] {
       alt: raw.alt ?? "",
       width: raw.width ?? 1400,
       height: raw.height ?? 1400,
-      source: raw.source === "video-poster" ? "video-poster" as const : "product" as const
+      source: raw.source === "video-poster" ? "video-poster" as const : raw.source === "a_plus" ? "a_plus" as const : "product" as const
     }];
   });
 }
@@ -135,13 +136,11 @@ export function productFromRow(row: ProductRow & { product_variants?: ProductVar
     doubleSided: row.double_sided,
     boardType: row.board_type,
     surfaceKind: row.surface_kind,
-    usage: row.usage,
     blurb: row.blurb,
     description: row.description,
-    features: row.features ?? [],
     specs: specsFromJson(row.specs),
-    customisation: row.customisation,
-    media: mediaFromJson(row.media),
+    media: mediaFromJson(row.media).filter((m) => m.source !== "a_plus"),
+    aPlusMedia: mediaFromJson(row.media).filter((m) => m.source === "a_plus"),
     videoId: row.video_id,
     variants,
     priceMode: row.price_mode,
@@ -206,18 +205,21 @@ export async function saveCategory(input: {
   if (input.isNew) {
     const { data, error } = await supabase.from("categories").insert(row).select("*").single();
     if (error) throw failure(error, "The category could not be created.");
+    void revalidateStorefront("catalog");
     return categoryFromRow(data);
   }
   const { data, error } = await supabase.from("categories").update({
     name: row.name, description: row.description, subject: row.subject, image: row.image, subcategories: row.subcategories
   }).eq("id", row.id).select("*").single();
   if (error) throw failure(error, "The category could not be saved.");
+  void revalidateStorefront("catalog");
   return categoryFromRow(data);
 }
 
 export async function deleteCategory(id: string): Promise<void> {
   const { error } = await client().from("categories").delete().eq("id", id);
   if (error) throw failure(error, "The category could not be deleted.");
+  void revalidateStorefront("catalog");
 }
 
 /* --------------------------------- Products ------------------------------ */
@@ -260,12 +262,9 @@ export interface AdminProductInput {
   doubleSided: boolean;
   boardType: "non-magnetic" | "magnetic" | "ceramic" | "n/a";
   surfaceKind: "marker" | "chalk" | "pin-up" | "other";
-  usage: string;
   blurb: string;
   description: string;
-  features: string[];
   specs: ProductSpec[];
-  customisation: string | null;
   media: MediaAsset[];
   videoId: string | null;
   priceMode: "fixed" | "on_request";
@@ -293,12 +292,9 @@ function productDbRow(input: AdminProductInput) {
     double_sided: input.doubleSided,
     board_type: input.boardType,
     surface_kind: input.surfaceKind,
-    usage: input.usage,
     blurb: input.blurb,
     description: input.description,
-    features: input.features,
     specs: input.specs as unknown as Json,
-    customisation: input.customisation || null,
     media: input.media.map((asset) => ({
       publicId: asset.publicId,
       alt: asset.alt,
@@ -340,6 +336,7 @@ export async function createAdminProduct(input: AdminProductInput): Promise<Prod
 
   const stored = await getAdminProduct(input.slug);
   if (!stored) throw new AdminError("The product was saved but could not be read back.");
+  void revalidateStorefront("catalog", input.slug);
   return stored;
 }
 
@@ -398,12 +395,14 @@ export async function updateAdminProduct(
 
   const stored = await getAdminProduct(input.slug);
   if (!stored) throw new AdminError("The product was saved but could not be read back.");
+  void revalidateStorefront("catalog", input.slug);
   return stored;
 }
 
 export async function setProductPublished(id: string, published: boolean): Promise<void> {
   const { error } = await client().from("products").update({ published }).eq("id", id);
   if (error) throw failure(error, "The publishing state could not be saved.");
+  void revalidateStorefront("catalog");
 }
 
 export async function deleteAdminProduct(id: string): Promise<void> {
@@ -411,6 +410,7 @@ export async function deleteAdminProduct(id: string): Promise<void> {
   const { data: product } = await supabase.from("products").select("media, video_id").eq("id", id).maybeSingle();
   const { error } = await supabase.from("products").delete().eq("id", id);
   if (error) throw failure(error, "The product could not be deleted.");
+  void revalidateStorefront("catalog");
 
   /* The catalogue row is gone; Cloudinary files are removed best-effort so a
      storage hiccup never blocks the delete the admin asked for. */
@@ -447,6 +447,7 @@ export async function updateVariant(
   if (patch.priceInr !== undefined) row.price_inr = patch.priceInr;
   const { error } = await client().from("product_variants").update(row).eq("id", id);
   if (error) throw failure(error, "That size row could not be saved.");
+  void revalidateStorefront("catalog");
 }
 
 /* ---------------------------------- Orders ------------------------------- */
@@ -734,6 +735,7 @@ export async function saveSiteContent(key: string, value: unknown): Promise<void
     updated_by: auth.user?.id ?? null
   });
   if (error) throw failure(error, "The content could not be saved.");
+  void revalidateStorefront("site-content");
 }
 
 function shippingFromRow(row: ShippingMethodRow): ShippingMethod {

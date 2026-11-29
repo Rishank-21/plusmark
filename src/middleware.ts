@@ -6,9 +6,80 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/sup
 const ACCOUNT_PREFIX = "/account";
 const ADMIN_PREFIX = "/admin";
 
+const STOREFRONT_ONLY_PREFIXES = [
+  "/shop",
+  "/product",
+  "/collections",
+  "/cart",
+  "/checkout",
+  "/wishlist",
+  "/policies",
+  "/search",
+  "/contact",
+  "/faq",
+  "/account",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/track-order",
+  "/order-confirmation"
+];
+
+function matchesPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+function redirectToOrigin(baseUrl: string, pathname: string, search: string): NextResponse | null {
+  try {
+    const target = new URL(`${pathname}${search}`, baseUrl);
+    return NextResponse.redirect(target, 307);
+  } catch {
+    return null;
+  }
+}
+
 export async function middleware(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const surface = (process.env.APP_SURFACE ?? "").trim().toLowerCase();
+
+  if (surface === "storefront") {
+    if (matchesPrefix(pathname, ADMIN_PREFIX)) {
+      const adminBase = process.env.NEXT_PUBLIC_ADMIN_APP_URL?.trim();
+      if (adminBase && new URL(adminBase).origin !== request.nextUrl.origin) {
+        return redirectToOrigin(adminBase, pathname, search) ?? NextResponse.next({ request });
+      }
+      return new NextResponse("Not Found", { status: 404 });
+    }
+    if (pathname.startsWith("/api/media") || pathname.startsWith("/api/admin/hero")) {
+      return NextResponse.json({ error: "Not available on storefront server." }, { status: 404 });
+    }
+  } else if (surface === "admin") {
+    if (pathname === "/") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/admin";
+      return NextResponse.redirect(url, 307);
+    }
+    if (STOREFRONT_ONLY_PREFIXES.some((prefix) => matchesPrefix(pathname, prefix))) {
+      const siteBase = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+      if (siteBase && new URL(siteBase).origin !== request.nextUrl.origin) {
+        return redirectToOrigin(siteBase, pathname, search) ?? NextResponse.next({ request });
+      }
+    }
+  }
+
   let response = NextResponse.next({ request });
   if (!isSupabaseConfigured) return response;
+
+  const isAccount = matchesPrefix(pathname, ACCOUNT_PREFIX);
+  const isAdmin = matchesPrefix(pathname, ADMIN_PREFIX);
+  const onAdminLogin = pathname === `${ADMIN_PREFIX}/login`;
+
+  /* Skip remote Supabase auth verification on public storefront pages & prefetches. */
+  if (!isAccount && (!isAdmin || onAdminLogin)) {
+    return response;
+  }
 
   const supabase = createServerClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
@@ -27,11 +98,6 @@ export async function middleware(request: NextRequest) {
   const {
     data: { user }
   } = await supabase.auth.getUser();
-
-  const { pathname, search } = request.nextUrl;
-  const isAccount = pathname === ACCOUNT_PREFIX || pathname.startsWith(`${ACCOUNT_PREFIX}/`);
-  const isAdmin = pathname === ADMIN_PREFIX || pathname.startsWith(`${ADMIN_PREFIX}/`);
-  const onAdminLogin = pathname === `${ADMIN_PREFIX}/login`;
 
   if (isAccount && !user) {
     const url = request.nextUrl.clone();

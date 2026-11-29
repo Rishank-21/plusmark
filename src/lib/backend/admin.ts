@@ -96,3 +96,34 @@ export function downloadText(filename: string, text: string, type = "text/csv"):
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5_000);
 }
+
+/** Best-effort on-demand storefront cache invalidation after an admin publish/save. */
+export async function revalidateStorefront(
+  scope: "all" | "catalog" | "site-content" = "all",
+  slug?: string
+): Promise<void> {
+  try {
+    const { data } = await db().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    const payload = JSON.stringify({ scope, ...(slug ? { slug } : {}) });
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`
+    };
+    const targets = ["/api/admin/revalidate"];
+    const remoteSite = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+    if (
+      typeof window !== "undefined" &&
+      remoteSite &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1" &&
+      window.location.origin !== remoteSite
+    ) {
+      targets.push(`${remoteSite}/api/admin/revalidate`);
+    }
+    await Promise.allSettled(targets.map((url) => fetch(url, { method: "POST", headers, body: payload })));
+  } catch {
+    /* Non-blocking: Next.js Data Cache revalidates automatically every 60s. */
+  }
+}

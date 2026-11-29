@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { Check as CheckIcon, Moon, RotateCcw, Save, Sparkles, Sun } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Check, ErrorLine, Loading, Pick, Pill, Section } from "@/components/admin/kit";
+import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
-import { Button, ButtonLink } from "@/components/ui/Button";
-import { db, type Json } from "@/lib/backend/admin";
+import { Button } from "@/components/ui/Button";
+import { db, revalidateStorefront, type Json } from "@/lib/backend/admin";
 import { classNames } from "@/lib/format";
 import {
   bestContrastInk,
@@ -198,6 +199,7 @@ export function ThemeManager() {
       if (error) throw new Error(error.message);
       setDraft(normalized);
       setDirty(false);
+      void revalidateStorefront("site-content");
       toast.push("Storefront theme saved & published.", "success");
       q.reload();
     } catch (err) {
@@ -230,9 +232,13 @@ export function ThemeManager() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {dirty && <Pill tone="amber">Unsaved changes</Pill>}
-            <ButtonLink href="/" size="sm" variant="secondary" target="_blank">
+            <StorefrontLink
+              href="/"
+              target="_blank"
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-caption font-semibold text-ink transition-colors hover:border-ink/45 hover:bg-subtle"
+            >
               Preview storefront
-            </ButtonLink>
+            </StorefrontLink>
             <Button type="button" size="sm" variant="secondary" onClick={resetToDefault}>
               <RotateCcw className="size-3.5" aria-hidden />
               Reset default

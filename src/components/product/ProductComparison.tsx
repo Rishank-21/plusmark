@@ -9,7 +9,7 @@ function listAnd(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-export function ProductComparison({ slug, pickedSlugs }: { slug: string; pickedSlugs?: string[] }) {
+function computeComparisonModel(slug: string, pickedSlugs?: string[]) {
   const current = getCompareEntry(slug);
   if (!current) return null;
 
@@ -29,38 +29,43 @@ export function ProductComparison({ slug, pickedSlugs }: { slug: string; pickedS
   // A table of identical rows (or a lone model number) is padding, not help.
   if (differing.length < 2) return null;
 
-  const differentRows = differing.length;
-  const peerNames = listAnd(peers.map((entry) => entry.name));
-  const guide = current.guide;
+  return {
+    current,
+    peers,
+    columns,
+    rows,
+    differentRows: differing.length,
+    peerNames: listAnd(peers.map((entry) => entry.name)),
+    guide: current.guide
+  };
+}
 
-  return (
-    <section id="compare-similar" aria-labelledby="compare-similar-heading" className="pm-shell !max-w-[90rem] border-t border-line py-8 lg:py-14">
-      <h2
-        id="compare-similar-heading"
-        className="font-display text-[1.375rem] font-extrabold leading-7 text-ink sm:text-h2 sm:leading-[1.15]"
-      >
-        Compare with similar products
-      </h2>
+export function hasComparison(slug: string, pickedSlugs?: string[]): boolean {
+  return computeComparisonModel(slug, pickedSlugs) !== null;
+}
 
-      <p className="max-w-3xl pt-3 text-body-sm leading-relaxed text-ink-soft">
-        Compare {current.name} with {peerNames}.
-        {guide && (
-          <>
-            {" "}
-            <a
-              href={guide.href}
-              className="font-medium text-primary-strong underline-offset-4 hover:underline"
-            >
-              Read the {guide.label}
-            </a>
-            .
-          </>
-        )}
-      </p>
+export function ProductComparison({
+  slug,
+  pickedSlugs,
+  embedded = false
+}: {
+  slug: string;
+  pickedSlugs?: string[];
+  embedded?: boolean;
+}) {
+  const model = computeComparisonModel(slug, pickedSlugs);
+  if (!model) return null;
 
-      <div className="pt-4">
-        <ComparisonFrame differentRows={differentRows}>
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+  const { current, columns, rows, differentRows, peerNames, guide } = model;
+
+  const frame = (
+    <ComparisonFrame
+      differentRows={differentRows}
+      subtitle={`Side-by-side specs with ${peerNames}`}
+      guide={guide}
+      embedded={embedded}
+    >
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
             {/* relative anchors sr-only cell text inside the scroller, so it cannot widen the document */}
             <table className="relative w-full min-w-[70rem] table-fixed border-collapse text-left sm:table-auto">
               <caption className="sr-only">
@@ -165,9 +170,21 @@ export function ProductComparison({ slug, pickedSlugs }: { slug: string; pickedS
                 ))}
               </tbody>
             </table>
-          </div>
-        </ComparisonFrame>
       </div>
+    </ComparisonFrame>
+  );
+
+  if (embedded) {
+    return (
+      <div id="compare-similar" className="scroll-mt-24">
+        {frame}
+      </div>
+    );
+  }
+
+  return (
+    <section id="compare-similar" aria-labelledby="compare-similar-heading" className="pm-shell border-t border-line">
+      {frame}
     </section>
   );
 }

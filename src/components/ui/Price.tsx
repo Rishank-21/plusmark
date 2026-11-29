@@ -103,11 +103,11 @@ export function PriceRange({
         </span>
       </span>
       {compareAt !== null && discountPct >= 1 && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <span className="text-[0.6875rem] sm:text-caption tabular-nums text-muted line-through">
             {formatInr(compareAt)}
           </span>
-          <span className="inline-flex items-center rounded-full bg-danger/10 px-1.5 py-0.5 text-[0.625rem] sm:text-[0.6875rem] font-semibold leading-none tabular-nums text-danger">
+          <span className="inline-flex items-center rounded-full bg-danger px-2 py-0.5 text-[0.625rem] sm:text-[0.6875rem] font-bold leading-none tracking-wide tabular-nums text-onprimary">
             -{discountPct}%
           </span>
         </span>

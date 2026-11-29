@@ -1,3 +1,4 @@
+export const revalidate = 60;
 import { ensureLiveCatalog } from "@/lib/backend/server";
 import type { Metadata } from "next";
 import Link from "next/link";

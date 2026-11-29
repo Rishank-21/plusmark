@@ -31,8 +31,8 @@ export interface MediaAsset {
   alt: string;
   width: number;
   height: number;
-  /** "product" = real Plusmark product render, "video-poster" = frame of a Plusmark video. */
-  source: "product" | "video-poster" | "industry";
+  /** "product" = product photo/render, "video-poster" = video frame, "a_plus" = A+ story panel. */
+  source: "product" | "video-poster" | "industry" | "a_plus";
 }
 
 export interface Variant {
@@ -79,15 +79,13 @@ export interface Product {
   doubleSided: boolean;
   boardType: BoardType;
   surfaceKind: SurfaceKind;
-  usage: string;
   blurb: string;
   description: string;
-  features: string[];
   /** Spec rows supplied by Plusmark's own product data. */
   specs: ProductSpec[];
-  /** Made to a customer's size, colour or layout rather than a fixed list. */
-  customisation: string | null;
   media: MediaAsset[];
+  /** Product story / A+ listing banners managed per product. */
+  aPlusMedia?: MediaAsset[];
   videoId: PublicId | null;
   variants: Variant[];
   priceMode: PriceMode;

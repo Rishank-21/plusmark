@@ -17,7 +17,7 @@ export interface MediaItem {
   alt: string;
   width: number;
   height: number;
-  source: "product" | "video-poster" | "industry";
+  source: "product" | "video-poster" | "industry" | "a_plus";
 }
 
 interface UploadJob {

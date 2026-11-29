@@ -56,7 +56,6 @@ interface RawProduct {
   surfaceKind?: SurfaceKind;
   enquiryOnly?: boolean;
   needsData?: boolean;
-  customisation?: string | null;
   specs?: ProductSpec[];
   sourceDescription?: string | null;
   published?: boolean;
@@ -162,52 +161,22 @@ function descriptionFor(product: RawProduct, series: Series | null, copy?: Catal
 
   if (copy) {
     paragraphs.push(...copy.about);
-    const dimensionalSizes = product.sizes.filter((size) => /\d/.test(size));
-    if (dimensionalSizes.length) {
-      paragraphs.push(
-        `Standard sizes on this page are ${dimensionalSizes.join(", ")}. Larger or non-standard sizes are made to order — send the size you need and the team will quote it.`
-      );
-    }
   } else if (product.sourceDescription) {
     paragraphs.push(product.sourceDescription);
   } else {
     paragraphs.push(
-      `${product.name} is part of the Plusmark ${subject.toLowerCase()} range${
-        series ? ` in the ${series.name} series` : ""
-      }. Plusmark manufactures it in Ahmedabad and dispatches across India.`
+      `${product.name} is part of the Plusmark ${subject.toLowerCase()} range${series ? ` in the ${series.name} series` : ""
+      }.`
     );
 
     if (series) {
       paragraphs.push(
-        `Writing face: ${series.surface}. Frame: ${series.frame}. Corners: ${series.corners}. These are the three points where Plusmark's series differ, and they are what each series is priced on.`
-      );
-    }
-
-    if (product.sizes.length) {
-      paragraphs.push(
-        `Standard sizes on this page are ${product.sizes.join(", ")}. Larger or non-standard sizes are made to order — send the size you need and the team will quote it.`
+        `Surface: ${series.surface}. Frame: ${series.frame}. Corners: ${series.corners}.`
       );
     }
   }
-
-  paragraphs.push(
-    `Prices depend on series, size and quantity, so Plusmark confirms the figure for your exact requirement instead of publishing a list price. There is no minimum order — a single board can go straight in the cart.`
-  );
 
   return paragraphs.join("\n\n");
-  }
-
-function featuresFor(product: RawProduct): string[] {
-  const features: string[] = [];
-  if (product.surface) features.push(`Surface — ${product.surface}`);
-  if (product.frame) features.push(`Frame — ${product.frame}`);
-  if (product.corners) features.push(`Corners — ${product.corners}`);
-  features.push(product.magnetic ? "Magnetic face — holds charts, timetables and papers" : "Non-magnetic face");
-  if (product.doubleSided) features.push("Two writing faces on one frame");
-  if (product.sizes.length) features.push(`Sizes made — ${product.sizes.join(", ")}`);
-  features.push("Custom sizes made to order");
-  features.push("Pan-India dispatch from Ahmedabad");
-  return features;
 }
 
 function buildVariants(product: RawProduct): Variant[] {
@@ -320,12 +289,10 @@ export const allProducts: Product[] = (raw.products as RawProduct[])
       doubleSided: Boolean(p.doubleSided),
       boardType: p.boardType ?? "n/a",
       surfaceKind: p.surfaceKind ?? "other",
-      usage: copy?.usage ?? categoryById.get(p.categoryId)?.description ?? "Classrooms, offices and workspaces",
       blurb: blurbFor(p, copy),
       description: descriptionFor(p, series, copy),
-      features: copy?.built ?? featuresFor(p),
-      customisation: p.customisation ?? null,
       media: mediaFor(p, series),
+      aPlusMedia: [],
       videoId: p.videoId,
       variants,
       priceMode: variants.every((v) => v.priceMode === "on_request") ? "on_request" : "fixed",
@@ -440,12 +407,9 @@ export interface LiveRow {
   double_sided: boolean;
   board_type: BoardType;
   surface_kind: SurfaceKind;
-  usage: string | null;
   blurb: string | null;
   description: string | null;
-  features: string[] | null;
   specs: ProductSpec[] | null;
-  customisation: string | null;
   video_id: string | null;
   price_mode: "fixed" | "on_request";
   gst_rate: number | string;
@@ -486,10 +450,35 @@ export interface LiveCategoryRow {
   active: boolean;
 }
 
+export interface LiveProductOverride {
+  variants: Record<string, Pick<Variant, "priceInr" | "compareAtInr" | "available" | "stock" | "trackInventory" | "leadTimeDays">>;
+  added: Variant[];
+  featured: boolean;
+  name: string;
+  surface: string | null;
+  frame: string | null;
+  corners: string | null;
+  magnetic: boolean;
+  doubleSided: boolean;
+  boardType: BoardType;
+  surfaceKind: SurfaceKind;
+  blurb?: string | null;
+  description?: string | null;
+  specs?: ProductSpec[] | null;
+  videoId?: string | null;
+  gstRatePercent: number;
+  hsnCode: string | null;
+  bulkSuggestionQuantity: number;
+  enquiryOnly: boolean;
+  needsData: boolean;
+  media?: MediaAsset[];
+  aPlusMedia?: MediaAsset[];
+}
+
 export interface LiveCatalog {
   publishedSlugs: string[];
-  /** Variants of built-in products, keyed by the storefront variant id. */
-  overrides: Record<string, { variants: Record<string, Pick<Variant, "priceInr" | "compareAtInr" | "available" | "stock" | "trackInventory" | "leadTimeDays">>; added: Variant[]; featured: boolean }>;
+  /** Live database state for built-in products, keyed by slug. */
+  overrides: Record<string, LiveProductOverride>;
   /** Products that exist only in the database. */
   extra: Product[];
   /** Live active categories and subcategories from Supabase. */
@@ -522,9 +511,27 @@ function variantFromRow(row: LiveRow["product_variants"][number], slug: string):
   };
 }
 
+function splitRowMedia(row: LiveRow, subject: string): { media: MediaAsset[]; aPlusMedia: MediaAsset[] } {
+  const sorted = [...row.product_media]
+    .filter((m) => m.public_id && !isDeadSeedMediaId(m.public_id))
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((m) => ({
+      publicId: m.public_id,
+      alt: m.alt ?? `${row.name} - ${subject} by Plusmark`,
+      width: m.width ?? 1400,
+      height: m.height ?? 1400,
+      source: ((m.source as MediaAsset["source"]) ?? "product")
+    }));
+  return {
+    media: sorted.filter((m) => m.source !== "a_plus"),
+    aPlusMedia: sorted.filter((m) => m.source === "a_plus")
+  };
+}
+
 function productFromRow(row: LiveRow): Product {
   const variants = [...row.product_variants].sort((a, b) => a.sort_order - b.sort_order).map((v) => variantFromRow(v, row.slug));
   const subject = categoryById.get(row.category_id)?.subject ?? "product";
+  const { media, aPlusMedia } = splitRowMedia(row, subject);
   return {
     id: row.slug,
     slug: row.slug,
@@ -539,22 +546,11 @@ function productFromRow(row: LiveRow): Product {
     doubleSided: row.double_sided,
     boardType: row.board_type,
     surfaceKind: row.surface_kind,
-    usage: row.usage ?? categoryById.get(row.category_id)?.description ?? "",
     blurb: row.blurb ?? row.name,
     description: row.description ?? row.blurb ?? row.name,
-    features: row.features ?? [],
     specs: row.specs ?? [],
-    customisation: row.customisation,
-    media: [...row.product_media]
-      .filter((m) => !isDeadSeedMediaId(m.public_id))
-      .sort((a, b) => a.sort_order - b.sort_order)
-      .map((m) => ({
-        publicId: m.public_id,
-        alt: m.alt ?? `${row.name} - ${subject} by Plusmark`,
-        width: m.width ?? 1400,
-        height: m.height ?? 1400,
-        source: (m.source as MediaAsset["source"]) ?? "product"
-      })),
+    media,
+    aPlusMedia,
     videoId: row.video_id,
     variants,
     priceMode: variants.every((v) => v.priceMode === "on_request") ? "on_request" : "fixed",
@@ -624,7 +620,33 @@ export function buildLiveCatalog(rows: LiveRow[], liveCategories?: LiveCategoryR
       continue;
     }
     const known = BASE_VARIANT_IDS.get(row.slug) ?? new Set<string>();
-    const entry: LiveCatalog["overrides"][string] = { variants: {}, added: [], featured: row.featured };
+    const subject = categoryById.get(row.category_id)?.subject ?? "product";
+    const { media, aPlusMedia } = splitRowMedia(row, subject);
+    const hasCustomMedia = media.some((m) => /^https?:|^\//.test(m.publicId)) || (!localProductImages(row.slug) && media.length > 0);
+    const entry: LiveProductOverride = {
+      variants: {},
+      added: [],
+      featured: row.featured,
+      name: row.name,
+      surface: row.surface,
+      frame: row.frame,
+      corners: row.corners,
+      magnetic: row.magnetic,
+      doubleSided: row.double_sided,
+      boardType: row.board_type,
+      surfaceKind: row.surface_kind,
+      blurb: row.blurb,
+      description: row.description,
+      specs: row.specs,
+      videoId: row.video_id,
+      gstRatePercent: Number(row.gst_rate),
+      hsnCode: row.hsn_code,
+      bulkSuggestionQuantity: row.bulk_suggestion_quantity,
+      enquiryOnly: row.enquiry_only,
+      needsData: row.needs_data,
+      ...(hasCustomMedia ? { media } : {}),
+      aPlusMedia
+    };
     for (const v of row.product_variants) {
       const mapped = variantFromRow(v, row.slug);
       if (known.has(mapped.id)) {
@@ -647,6 +669,51 @@ export function buildLiveCatalog(rows: LiveRow[], liveCategories?: LiveCategoryR
     overrides,
     extra,
     ...(liveCategories && liveCategories.length > 0 ? { categories: liveCategories } : {})
+  };
+}
+
+/**
+ * Strips heavy PDP-only copy (descriptions, specs, A+ galleries) from the layout
+ * hydration payload so route transitions only carry fields client UI components need.
+ */
+export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null {
+  if (!live) return null;
+  const overrides: LiveCatalog["overrides"] = {};
+  for (const [slug, entry] of Object.entries(live.overrides)) {
+    overrides[slug] = {
+      variants: entry.variants,
+      added: entry.added,
+      featured: entry.featured,
+      name: entry.name,
+      surface: entry.surface,
+      frame: entry.frame,
+      corners: entry.corners,
+      magnetic: entry.magnetic,
+      doubleSided: entry.doubleSided,
+      boardType: entry.boardType,
+      surfaceKind: entry.surfaceKind,
+      gstRatePercent: entry.gstRatePercent,
+      hsnCode: entry.hsnCode,
+      bulkSuggestionQuantity: entry.bulkSuggestionQuantity,
+      enquiryOnly: entry.enquiryOnly,
+      needsData: entry.needsData,
+      ...(entry.media && entry.media.length > 0 ? { media: entry.media.slice(0, 1) } : {})
+    };
+  }
+  const extra = live.extra.map((p) => ({
+    ...p,
+    blurb: p.blurb,
+    description: "",
+    specs: [],
+    media: p.media.slice(0, 1),
+    aPlusMedia: [],
+    videoId: null
+  }));
+  return {
+    publishedSlugs: live.publishedSlugs,
+    overrides,
+    extra,
+    ...(live.categories ? { categories: live.categories } : {})
   };
 }
 
@@ -675,6 +742,25 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
     product.published = published.has(product.slug);
     if (!entry) continue;
     product.featured = entry.featured;
+    product.name = entry.name;
+    product.surface = entry.surface;
+    product.frame = entry.frame;
+    product.corners = entry.corners;
+    product.magnetic = entry.magnetic;
+    product.doubleSided = entry.doubleSided;
+    product.boardType = entry.boardType;
+    product.surfaceKind = entry.surfaceKind;
+    if (entry.blurb !== undefined && entry.blurb !== null) product.blurb = entry.blurb;
+    if (entry.description !== undefined && entry.description !== null) product.description = entry.description;
+    if (entry.specs !== undefined && entry.specs !== null) product.specs = entry.specs;
+    if (entry.videoId !== undefined) product.videoId = entry.videoId;
+    product.gstRatePercent = entry.gstRatePercent;
+    product.hsnCode = entry.hsnCode;
+    product.bulkSuggestionQuantity = entry.bulkSuggestionQuantity;
+    product.enquiryOnly = entry.enquiryOnly;
+    product.needsData = entry.needsData;
+    if (entry.media) product.media = entry.media;
+    if (entry.aPlusMedia !== undefined) product.aPlusMedia = entry.aPlusMedia;
     for (const variant of product.variants) {
       const o = entry.variants[variant.id];
       if (!o) {

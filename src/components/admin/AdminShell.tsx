@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, Menu, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { ExternalLink, LogOut, Menu, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { useSession } from "@/state/session";
 import { classNames } from "@/lib/format";
 import { useFocusTrap } from "@/lib/useFocusTrap";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/States";
+import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import { ADMIN_AREA_LABELS, ADMIN_NAV, isAdminArea } from "@/components/admin/adminNav";
 
 const HEAD_VAR = "--pm-admin-head";
@@ -42,9 +43,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (!hydrated || (adminLoading && !onLoginPage)) {
     return (
-      <div style={shellStyle} className="min-h-dvh bg-canvas">
+      <div style={shellStyle} className="min-h-dvh bg-page">
         <AdminBand />
-        <div className="border-b border-hair bg-surface px-4 py-4">
+        <div className="border-b border-line bg-surface px-4 py-4">
           <Skeleton className="h-5 w-40" />
         </div>
         <div className="mx-auto flex max-w-page flex-col gap-4 px-4 py-8 sm:px-6" role="status" aria-live="polite">
@@ -59,10 +60,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (!adminSignedIn && !onLoginPage) {
     return (
-      <div style={shellStyle} className="min-h-dvh bg-canvas">
+      <div style={shellStyle} className="min-h-dvh bg-page">
         <AdminBand />
-        <div className="px-4 py-16 text-center text-body-sm text-graphite">
-          <ShieldAlert className="mx-auto mb-3 size-6 text-graphite" aria-hidden />
+        <div className="px-4 py-16 text-center text-body-sm text-muted">
+          <ShieldAlert className="mx-auto mb-3 size-6 text-ink-soft" aria-hidden />
           Administrative access is required for this screen.
           <div className="mt-4">
             <Link href="/admin/login" className="pm-link text-body-sm">
@@ -76,16 +77,17 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (onLoginPage && !adminSignedIn) {
     return (
-      <div style={shellStyle} className="flex min-h-dvh flex-col bg-canvas">
+      <div style={shellStyle} className="flex min-h-dvh flex-col bg-page">
         <AdminBand />
-        <div className="flex h-14 items-center gap-3 border-b border-hair bg-surface px-4">
+        <div className="flex h-14 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6">
           <Link href="/admin" className="flex items-baseline gap-2.5">
-            <span className="font-display text-h4 leading-none">Plusmark</span>
-            <span className="pm-eyebrow">Admin</span>
+            <span className="font-display text-h4 font-extrabold tracking-tight text-ink">Plusmark</span>
+            <span className="rounded-full bg-subtle px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-muted">Admin</span>
           </Link>
-          <Link href="/" className="ml-auto text-caption font-medium text-graphite underline decoration-hair-strong underline-offset-4 transition-colors hover:text-ink">
+          <StorefrontLink href="/" target="_self" className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:border-ink/40 hover:bg-subtle">
             Storefront
-          </Link>
+            <ExternalLink className="size-3.5" aria-hidden />
+          </StorefrontLink>
         </div>
         <main id="main" className="flex-1">
           {children}
@@ -98,51 +100,63 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const areaLabel = isAdminArea(area) ? ADMIN_AREA_LABELS[area] : ADMIN_AREA_LABELS[""];
 
   return (
-    <div style={shellStyle} className="min-h-dvh bg-canvas">
+    <div style={shellStyle} className="min-h-dvh bg-page">
       <header className="sticky top-0 z-50">
         <AdminBand />
-        <div className="flex h-14 items-center gap-3 border-b border-hair bg-surface px-3 sm:px-4">
+        <div className="flex h-14 items-center gap-3 border-b border-line bg-surface/95 px-3 backdrop-blur sm:px-5">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open admin navigation"
             aria-expanded={drawerOpen}
             aria-controls="pm-admin-drawer"
-            className="flex size-11 shrink-0 items-center justify-center rounded-xs border border-hair-strong text-ink transition-colors hover:bg-sand/60 lg:hidden"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line-strong text-ink transition-colors hover:bg-subtle lg:hidden"
           >
             <Menu className="size-5" aria-hidden />
           </button>
 
-          <Link href="/admin" className="flex min-w-0 items-baseline gap-2.5">
-            <span className="font-display text-h4 leading-none">Plusmark</span>
-            <span className="pm-eyebrow hidden sm:inline">Admin</span>
+          <Link href="/admin" className="flex min-w-0 items-center gap-2">
+            <span className="font-display text-h4 font-extrabold tracking-tight text-ink">Plusmark</span>
+            <span className="hidden rounded-full bg-subtle px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-muted sm:inline-flex">
+              Admin
+            </span>
           </Link>
 
-          <span className="hidden shrink-0 text-caption text-graphite-light md:inline">/</span>
-          <span className="hidden shrink-0 text-caption font-medium text-graphite md:inline">{areaLabel}</span>
+          <span className="hidden shrink-0 text-caption text-muted md:inline">/</span>
+          <span className="hidden shrink-0 text-caption font-medium text-ink-soft md:inline">{areaLabel}</span>
 
           <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+            <StorefrontLink
+              href="/"
+              target="_blank"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-caption font-medium text-ink transition-colors hover:border-ink/45 hover:bg-subtle"
+            >
+              <span className="hidden sm:inline">View storefront</span>
+              <span className="sm:hidden">Shop</span>
+              <ExternalLink className="size-3.5 text-muted" aria-hidden />
+            </StorefrontLink>
             <div className="hidden flex-col items-end leading-tight sm:flex">
               <span className="text-caption font-medium text-ink">{account?.fullName || "Administrator"}</span>
-              <span className="text-[0.6875rem] text-graphite">{account?.email}</span>
+              <span className="text-[0.6875rem] text-muted">{account?.email}</span>
             </div>
             <Button
               variant="secondary"
               size="sm"
+              className="rounded-full"
               onClick={() => {
                 void adminSignOut();
                 router.replace("/admin/login");
               }}
             >
               <LogOut className="size-4" aria-hidden />
-              Sign out
+              <span className="hidden sm:inline">Sign out</span>
             </Button>
           </div>
         </div>
       </header>
 
       <aside
-        className="fixed bottom-0 left-0 top-0 hidden w-[16rem] border-r border-hair bg-surface pt-[var(--pm-admin-head)] lg:block"
+        className="fixed bottom-0 left-0 top-0 hidden w-[16rem] border-r border-line bg-surface pt-[var(--pm-admin-head)] lg:block"
         aria-label="Admin sections"
       >
         <div className="h-full overflow-y-auto pb-10">
@@ -151,7 +165,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="lg:pl-[16rem]">
-        <main id="main" className="mx-auto w-full max-w-[88rem] px-3 py-5 sm:px-5 sm:py-7">
+        <main id="main" className="mx-auto w-full max-w-[90rem] px-3 py-5 sm:px-6 sm:py-8">
           {children}
         </main>
       </div>
@@ -190,11 +204,11 @@ function SidebarNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Admin" className="flex flex-col gap-6 px-3 py-4">
+      <nav aria-label="Admin" className="flex flex-col gap-5 px-3 py-4">
       {ADMIN_NAV.map((section) => (
         <div key={section.title} className="flex flex-col gap-1">
-          <p className="pm-eyebrow px-2 pb-1">{section.title}</p>
-          <ul className="flex flex-col">
+          <p className="px-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.09em] text-muted">{section.title}</p>
+          <ul className="flex flex-col gap-0.5">
             {section.items.map((item) => {
               const active =
                 item.href === "/admin"
@@ -207,8 +221,10 @@ function SidebarNav() {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={classNames(
-                      "flex h-11 items-center gap-2.5 rounded-xs px-2 text-body-sm transition-colors",
-                      active ? "bg-navy-wash font-medium text-navy-deep" : "text-graphite hover:bg-sand/60 hover:text-ink"
+                      "flex h-10 items-center gap-2.5 rounded-xl px-3 text-body-sm transition-colors",
+                      active
+                        ? "bg-primary-soft font-semibold text-primary-strong"
+                        : "text-ink-soft hover:bg-subtle hover:text-ink"
                     )}
                   >
                     <Icon className="size-4 shrink-0" aria-hidden />
@@ -220,9 +236,9 @@ function SidebarNav() {
           </ul>
         </div>
       ))}
-      <p className="flex items-start gap-2 border-t border-hair px-2 pt-3 text-[0.6875rem] leading-relaxed text-graphite">
+      <p className="flex items-start gap-2 border-t border-line px-3 pt-3 text-[0.6875rem] leading-relaxed text-muted">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        Every change here is saved to Supabase and checked against your administrator role.
+        Live sync with Plusmark Supabase under your admin role.
       </p>
     </nav>
   );

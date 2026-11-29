@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, ShieldCheck } from "lucide-react";
+import { CaptchaField } from "@/components/account/CaptchaField";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/States";
@@ -23,6 +24,7 @@ function AdminLogin() {
   const [code, setCode] = useState("");
   const [factorId, setFactorId] = useState("");
   const [enroll, setEnroll] = useState<{ secret: string; qr: string } | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const proceeding = useRef<Promise<void> | null>(null);
@@ -105,7 +107,11 @@ function AdminLogin() {
     }
     setBusy(true);
     try {
-      const { error: signError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      const { error: signError } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+        ...(captchaToken ? { options: { captchaToken } } : {})
+      });
       if (signError) {
         setError("Those details did not match an account.");
         return;
@@ -162,6 +168,7 @@ function AdminLogin() {
           <form onSubmit={signIn} noValidate className="flex flex-col gap-3">
             <TextField label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
             <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <CaptchaField onToken={setCaptchaToken} />
             {error && <p role="alert" className="text-body-sm font-medium text-danger">{error}</p>}
             <Button type="submit" loading={busy} disabled={busy}>Continue</Button>
             <p className="text-caption text-muted">Next you will be asked for the 6 digit code from your authenticator app.</p>

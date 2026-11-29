@@ -1,0 +1,29 @@
+project_id = "tlosrpkmkomdxfbjivvu"
+
+[auth]
+additional_redirect_urls = ["https://plusmark-storefront.palhariom698.workers.dev/**", "https://plusmark-admin.palhariom698.workers.dev/**", "http://localhost:3000/**"]
+site_url = "https://plusmark-storefront.palhariom698.workers.dev"
+
+[auth.captcha]
+enabled = true
+provider = "turnstile"
+secret = "env(TURNSTILE_SECRET_KEY)"
+
+[auth.email]
+enable_confirmations = true
+max_frequency = "1m0s"
+otp_length = 8
+
+[auth.sms]
+enable_confirmations = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+[storage.vector]
+enabled = false

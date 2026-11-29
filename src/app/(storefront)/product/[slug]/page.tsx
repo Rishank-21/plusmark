@@ -3,7 +3,7 @@ import { ensureLiveCatalog } from "@/lib/backend/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductApp } from "@/components/product/ProductApp";
-import { ProductComparison } from "@/components/product/ProductComparison";
+import { hasComparison, ProductComparison } from "@/components/product/ProductComparison";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { getCategory, getProduct, getSeries, products, productsInCategory, relatedProducts } from "@/lib/catalog";
 import { fetchRelations } from "@/lib/backend/server";
@@ -88,6 +88,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     { name: product.name, path: `/product/${product.slug}` }
   ]);
 
+  const showComparison = hasComparison(product.slug, relations?.compare);
+
   return (
     <>
       <script
@@ -100,8 +102,21 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }}
       />
-      <ProductApp product={product} related={related} comparison={<ProductComparison slug={product.slug} pickedSlugs={relations?.compare} />} />
-      {companions.length > 0 && <RelatedProducts products={companions} title="Completes the setup" />}
+      <ProductApp
+        product={product}
+        related={related}
+        comparison={showComparison ? <ProductComparison slug={product.slug} pickedSlugs={relations?.compare} embedded /> : null}
+        companions={
+          companions.length > 0 ? (
+            <RelatedProducts
+              products={companions}
+              title="Completes the setup"
+              embedded
+              subtitle="Compatible floor and stand hardware for this board range."
+            />
+          ) : null
+        }
+      />
     </>
   );
 }

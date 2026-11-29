@@ -27,7 +27,26 @@ export const STORAGE_KEYS = {
 /** Link to the separate sales site for schools, offices and dealers. */
 export const B2B_SITE_URL = process.env.NEXT_PUBLIC_B2B_SITE_URL ?? "https://plusmarkboards.com";
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://plusmark.vercel.app";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://plusmark-storefront.palhariom698.workers.dev";
+
+export const ADMIN_SITE_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? "";
+
+/** Resolves storefront destination cleanly on both single-host dev and split Admin/Storefront workers. */
+export function storefrontHref(path: string): string {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") return normalized;
+    if (SITE_URL) {
+      try {
+        if (window.location.origin === new URL(SITE_URL).origin) return normalized;
+      } catch {
+        /* ignore invalid URL */
+      }
+    }
+  }
+  return SITE_URL ? `${SITE_URL.replace(/\/$/, "")}${normalized}` : normalized;
+}
 
 export const META_TITLE_SUFFIX = "Plusmark — Writing & Display Systems";
 

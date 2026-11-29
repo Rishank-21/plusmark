@@ -1029,7 +1029,6 @@ export type Database = {
       }
       products: {
         Row: {
-          attributes: Json
           blurb: string | null
           board_type: string
           brand: string | null
@@ -1037,13 +1036,11 @@ export type Database = {
           category_id: string
           corners: string | null
           created_at: string
-          customisation: string | null
           deleted_at: string | null
           description: string | null
           double_sided: boolean
           enquiry_only: boolean
           featured: boolean
-          features: string[]
           frame: string | null
           gst_rate: number
           hsn_code: string | null
@@ -1064,11 +1061,9 @@ export type Database = {
           surface_kind: string
           tags: string[]
           updated_at: string
-          usage: string | null
           video_id: string | null
         }
         Insert: {
-          attributes?: Json
           blurb?: string | null
           board_type?: string
           brand?: string | null
@@ -1076,13 +1071,11 @@ export type Database = {
           category_id: string
           corners?: string | null
           created_at?: string
-          customisation?: string | null
           deleted_at?: string | null
           description?: string | null
           double_sided?: boolean
           enquiry_only?: boolean
           featured?: boolean
-          features?: string[]
           frame?: string | null
           gst_rate?: number
           hsn_code?: string | null
@@ -1103,11 +1096,9 @@ export type Database = {
           surface_kind?: string
           tags?: string[]
           updated_at?: string
-          usage?: string | null
           video_id?: string | null
         }
         Update: {
-          attributes?: Json
           blurb?: string | null
           board_type?: string
           brand?: string | null
@@ -1115,13 +1106,11 @@ export type Database = {
           category_id?: string
           corners?: string | null
           created_at?: string
-          customisation?: string | null
           deleted_at?: string | null
           description?: string | null
           double_sided?: boolean
           enquiry_only?: boolean
           featured?: boolean
-          features?: string[]
           frame?: string | null
           gst_rate?: number
           hsn_code?: string | null
@@ -1142,7 +1131,6 @@ export type Database = {
           surface_kind?: string
           tags?: string[]
           updated_at?: string
-          usage?: string | null
           video_id?: string | null
         }
         Relationships: [
@@ -1576,7 +1564,6 @@ export type Database = {
     Views: {
       product_listing: {
         Row: {
-          attributes: Json | null
           blurb: string | null
           board_type: string | null
           brand: string | null
@@ -1585,13 +1572,11 @@ export type Database = {
           corners: string | null
           cover_image: string | null
           created_at: string | null
-          customisation: string | null
           deleted_at: string | null
           description: string | null
           double_sided: boolean | null
           enquiry_only: boolean | null
           featured: boolean | null
-          features: string[] | null
           frame: string | null
           gst_rate: number | null
           hsn_code: string | null
@@ -1615,11 +1600,9 @@ export type Database = {
           surface_kind: string | null
           tags: string[] | null
           updated_at: string | null
-          usage: string | null
           video_id: string | null
         }
         Insert: {
-          attributes?: Json | null
           blurb?: string | null
           board_type?: string | null
           brand?: string | null
@@ -1628,13 +1611,11 @@ export type Database = {
           corners?: string | null
           cover_image?: never
           created_at?: string | null
-          customisation?: string | null
           deleted_at?: string | null
           description?: string | null
           double_sided?: boolean | null
           enquiry_only?: boolean | null
           featured?: boolean | null
-          features?: string[] | null
           frame?: string | null
           gst_rate?: number | null
           hsn_code?: string | null
@@ -1658,11 +1639,9 @@ export type Database = {
           surface_kind?: string | null
           tags?: string[] | null
           updated_at?: string | null
-          usage?: string | null
           video_id?: string | null
         }
         Update: {
-          attributes?: Json | null
           blurb?: string | null
           board_type?: string | null
           brand?: string | null
@@ -1671,13 +1650,11 @@ export type Database = {
           corners?: string | null
           cover_image?: never
           created_at?: string | null
-          customisation?: string | null
           deleted_at?: string | null
           description?: string | null
           double_sided?: boolean | null
           enquiry_only?: boolean | null
           featured?: boolean | null
-          features?: string[] | null
           frame?: string | null
           gst_rate?: number | null
           hsn_code?: string | null
@@ -1701,7 +1678,6 @@ export type Database = {
           surface_kind?: string | null
           tags?: string[] | null
           updated_at?: string | null
-          usage?: string | null
           video_id?: string | null
         }
         Relationships: [

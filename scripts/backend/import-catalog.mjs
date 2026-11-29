@@ -77,21 +77,21 @@ try {
     const priced = p.variants.some((v) => v.priceInr !== null);
     const { rows } = await c.query(
       `insert into public.products (slug, name, brand, category_id, series_id, subcategory_ids, surface, frame, corners, magnetic,
-         double_sided, board_type, surface_kind, usage, blurb, description, features, specs, customisation, video_id,
+         double_sided, board_type, surface_kind, blurb, description, specs, video_id,
          price_mode, gst_rate, hsn_code, minimum_order_quantity, bulk_suggestion_quantity, enquiry_only, needs_data,
          published, featured, sort_order)
-       values ($1,$2,'Plusmark',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21,$22,1,$23,$24,$25,$26,$27,$28)
+       values ($1,$2,'Plusmark',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,1,$20,$21,$22,$23,$24,$25)
        on conflict (slug) do update set name=excluded.name, category_id=excluded.category_id, series_id=excluded.series_id,
          subcategory_ids=excluded.subcategory_ids, surface=excluded.surface, frame=excluded.frame, corners=excluded.corners,
          magnetic=excluded.magnetic, double_sided=excluded.double_sided, board_type=excluded.board_type,
-         surface_kind=excluded.surface_kind, usage=excluded.usage, blurb=excluded.blurb, description=excluded.description,
-         features=excluded.features, specs=excluded.specs, customisation=excluded.customisation, video_id=excluded.video_id,
+         surface_kind=excluded.surface_kind, blurb=excluded.blurb, description=excluded.description,
+         specs=excluded.specs, video_id=excluded.video_id,
          price_mode=excluded.price_mode, gst_rate=excluded.gst_rate, enquiry_only=excluded.enquiry_only,
          needs_data=excluded.needs_data, published=excluded.published, featured=excluded.featured, sort_order=excluded.sort_order,
          deleted_at=null
        returning id`,
       [p.slug, p.name, p.categoryId, p.seriesId, p.subcategoryIds, p.surface, p.frame, p.corners, p.magnetic, p.doubleSided,
-        p.boardType, p.surfaceKind, p.usage, p.blurb, p.description, p.features, JSON.stringify(p.specs), p.customisation,
+        p.boardType, p.surfaceKind, p.blurb, p.description, JSON.stringify(p.specs),
         p.videoId, priced ? "fixed" : "on_request", p.gstRatePercent, p.hsnCode, p.bulkSuggestionQuantity, p.enquiryOnly,
         p.needsData, p.published, p.featured, pOrder++],
     );

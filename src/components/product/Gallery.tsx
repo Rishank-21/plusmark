@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight, Play, Share2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Expand, Play, Share2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { BrokenImageFallback, ProductImage } from "@/components/ui/ProductImage";
 import { cloudinaryLoader, imageUrl, videoPoster, videoUrl, galleryLoader, zoomLoader, isCloudinaryPublicId } from "@/lib/media";
@@ -17,7 +17,6 @@ import type { Product } from "@/types";
 const ZOOM = 2.5;
 const LENS = 240;
 const LENS_RADIUS = LENS / 2;
-const THUMB_LIMIT = 5;
 
 function deliveryProps(publicId: string, loader = galleryLoader) {
   return isCloudinaryPublicId(publicId) ? { loader } : { unoptimized: true as const };
@@ -25,7 +24,6 @@ function deliveryProps(publicId: string, loader = galleryLoader) {
 
 export function Gallery({ product }: { product: Product }) {
   const [active, setActive] = useState(0);
-  const [showAll, setShowAll] = useState(false);
   const [pointer, setPointer] = useState<{ x: number; y: number; fx: number; fy: number; w: number; h: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [origin, setOrigin] = useState("50% 50%");
@@ -52,8 +50,6 @@ export function Gallery({ product }: { product: Product }) {
   const media = rawMedia.filter((asset, idx) => idx === 0 || !failedIds[asset.publicId]);
   const safeActive = active < media.length ? active : 0;
   const current = media[safeActive] ?? media[0] ?? null;
-  const visible = showAll ? media : media.slice(0, THUMB_LIMIT);
-  const hiddenCount = Math.max(0, media.length - visible.length);
   const lightboxAsset = lightboxIndex !== null ? media[lightboxIndex] ?? media[0] ?? null : null;
 
   if (!current) {
@@ -117,16 +113,19 @@ export function Gallery({ product }: { product: Product }) {
     }
   };
 
+  const hasMultipleMedia = media.length + (product.videoId ? 1 : 0) > 1;
+
   return (
-    <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
+    <div className="flex min-w-0 flex-col gap-2.5 lg:flex-row lg:items-start lg:gap-4">
       <div
         className={classNames(
-          "order-2 flex gap-2 overflow-x-auto pb-1 no-scrollbar lg:order-1 lg:w-16 lg:flex-col lg:overflow-x-visible",
-          showAll && "lg:max-h-[34rem] lg:overflow-y-auto"
+          "order-2 gap-2 overflow-x-auto pb-1 no-scrollbar max-lg:-mx-md max-lg:px-md lg:order-1 lg:max-h-[34rem] lg:w-[4.25rem] lg:shrink-0 lg:flex-col lg:overflow-x-visible lg:overflow-y-auto lg:pb-0",
+          hasMultipleMedia ? "flex" : "hidden lg:flex"
         )}
         aria-label={`${product.name} media`}
       >
-        {visible.map((asset, index) => {
+        {media.map((asset, index) => {
+          const isSelected = !playing && index === safeActive;
           return (
             <button
               key={asset.publicId + index}
@@ -134,11 +133,13 @@ export function Gallery({ product }: { product: Product }) {
               onMouseEnter={() => preview(index)}
               onFocus={() => preview(index)}
               onClick={() => preview(index)}
-              aria-current={!playing && index === safeActive}
+              aria-current={isSelected}
               aria-label={`Show image ${index + 1} of ${media.length} for ${product.name}`}
               className={classNames(
-                "relative aspect-square w-16 shrink-0 overflow-hidden rounded-sm border-2 bg-surface transition-colors",
-                !playing && index === safeActive ? "border-primary" : "border-line hover:border-graphite-light"
+                "relative aspect-square w-16 shrink-0 overflow-hidden rounded-md bg-surface transition-all lg:w-[4.25rem]",
+                isSelected
+                  ? "opacity-100 after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:ring-1 after:ring-inset after:ring-ink/75"
+                  : "opacity-70 hover:opacity-100"
               )}
             >
               <Image
@@ -163,8 +164,10 @@ export function Gallery({ product }: { product: Product }) {
             onClick={() => setPlaying(true)}
             aria-label={`Play the video for ${product.name}`}
             className={classNames(
-              "relative aspect-square w-16 shrink-0 overflow-hidden rounded-sm border-2 bg-surface transition-colors",
-              playing ? "border-primary" : "border-line hover:border-graphite-light"
+              "relative aspect-square w-16 shrink-0 overflow-hidden rounded-md bg-surface transition-all lg:w-[4.25rem]",
+              playing
+                ? "opacity-100 after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:ring-1 after:ring-inset after:ring-ink/75"
+                : "opacity-80 hover:opacity-100"
             )}
           >
             <Image
@@ -185,36 +188,10 @@ export function Gallery({ product }: { product: Product }) {
             </span>
           </button>
         )}
-
-        {!showAll && hiddenCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowAll(true)}
-            aria-label={`+${hiddenCount} more images — show all ${media.length} for ${product.name}`}
-            className="flex aspect-square w-16 shrink-0 items-center justify-center rounded-sm border-2 border-line bg-surface text-body-sm font-medium text-ink transition-colors hover:border-graphite-light"
-          >
-            +{hiddenCount}
-          </button>
-        )}
       </div>
 
       <div className="order-1 min-w-0 flex-1 lg:order-2">
-        <div className="flex items-center justify-end pb-1.5">
-          <span className="sr-only" role="status" aria-live="polite">
-            {shareNote}
-          </span>
-          {shareNote && <span className="pr-2 text-caption text-muted">{shareNote}</span>}
-          <button
-            type="button"
-            onClick={share}
-            aria-label={`Share ${product.name}`}
-            className="flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-subtle hover:text-ink lg:size-9"
-          >
-            <Share2 className="size-4" aria-hidden />
-          </button>
-        </div>
-
-        <div className="relative overflow-hidden rounded-lg bg-surface max-md:-mx-md max-md:rounded-none">
+        <div className="relative overflow-hidden rounded-xl bg-surface max-md:-mx-md max-md:rounded-none">
           {playing && product.videoId ? (
             <video
               src={videoUrl(product.videoId)}
@@ -237,7 +214,7 @@ export function Gallery({ product }: { product: Product }) {
               height={900}
               priority
               {...deliveryProps(current.publicId)}
-              sizes="(max-width: 767px) 100vw, (max-width: 1023px) 48vw, (max-width: 1279px) 52vw, 40vw"
+              sizes="(max-width: 767px) 100vw, (max-width: 1023px) 52vw, 50vw"
               onMouseEnter={(event) => {
                 setZoomed(true);
                 trackPointer(event);
@@ -245,7 +222,7 @@ export function Gallery({ product }: { product: Product }) {
               onMouseLeave={clearPointer}
               onMouseMove={trackPointer}
               onError={() => markFailed(current.publicId)}
-              onClick={() => setLightboxIndex(active)}
+              onClick={() => setLightboxIndex(safeActive)}
               className={classNames(
                 "aspect-[4/3] w-full cursor-zoom-in bg-surface object-contain transition-transform duration-300",
                 zoomed && "scale-[2] xl:scale-100"
@@ -254,13 +231,60 @@ export function Gallery({ product }: { product: Product }) {
             />
           )}
 
-          {!playing && media.length > 1 && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute bottom-2 right-2 rounded-md border border-line bg-surface px-2.5 py-1 text-[0.75rem] font-semibold tabular text-ink md:hidden"
-            >
-              {active + 1} / {media.length}
+          <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
+            <span className="sr-only" role="status" aria-live="polite">
+              {shareNote}
             </span>
+            {shareNote && (
+              <span className="rounded-full bg-surface/95 px-2.5 py-1 text-caption font-medium text-ink shadow-sm">
+                {shareNote}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={share}
+              aria-label={`Share ${product.name}`}
+              className="flex size-9 items-center justify-center rounded-full bg-surface/90 text-ink/75 shadow-sm backdrop-blur-sm transition-colors hover:bg-subtle hover:text-ink"
+            >
+              <Share2 className="size-4" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(playing ? 0 : safeActive)}
+              aria-label={`View full size images for ${product.name}`}
+              className="flex size-9 items-center justify-center rounded-full bg-surface/90 text-ink/75 shadow-sm backdrop-blur-sm transition-colors hover:bg-subtle hover:text-ink"
+            >
+              <Expand className="size-4" aria-hidden />
+            </button>
+          </div>
+
+          {!playing && media.length > 1 && (
+            <>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-full bg-surface/90 px-2.5 py-1 text-[0.75rem] font-medium tabular text-ink shadow-sm md:hidden"
+              >
+                {safeActive + 1} / {media.length}
+              </span>
+              <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => preview((safeActive - 1 + media.length) % media.length)}
+                  aria-label="Previous image"
+                  className="flex size-9 items-center justify-center rounded-full bg-surface/95 text-ink shadow-sm transition-colors hover:bg-subtle"
+                >
+                  <ChevronLeft className="size-4" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => preview((safeActive + 1) % media.length)}
+                  aria-label="Next image"
+                  className="flex size-9 items-center justify-center rounded-full bg-surface/95 text-ink shadow-sm transition-colors hover:bg-subtle"
+                >
+                  <ChevronRight className="size-4" aria-hidden />
+                </button>
+              </div>
+            </>
           )}
 
           {pointer && !playing && !failedIds[current.publicId] && (
@@ -294,16 +318,6 @@ export function Gallery({ product }: { product: Product }) {
               />
             </div>
           )}
-        </div>
-
-        <div className="pt-3 text-center">
-          <button
-            type="button"
-            onClick={() => setLightboxIndex(playing ? 0 : safeActive)}
-            className="-my-2 inline-flex min-h-11 items-center px-3 text-body-sm text-primary-strong underline-offset-4 hover:underline"
-          >
-            Click to see full view
-          </button>
         </div>
       </div>
 

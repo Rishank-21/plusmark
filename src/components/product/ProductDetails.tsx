@@ -18,7 +18,6 @@ export function ProductDetails({ product }: { product: Product }) {
     ...(product.corners ? [{ term: "Corners", detail: product.corners }] : []),
     { term: "Magnetic", detail: product.magnetic ? "Yes" : "No" },
     { term: "Sides", detail: product.doubleSided ? "Both side usable" : "Single side" },
-    ...(product.usage ? [{ term: "Typical use", detail: product.usage }] : []),
     ...(product.hsnCode ? [{ term: "HSN code", detail: product.hsnCode }] : []),
     { term: "Retail minimum", detail: "1 board" }
   ];
@@ -34,12 +33,7 @@ export function ProductDetails({ product }: { product: Product }) {
     .map((paragraph) => paragraph.trim())
     .filter(Boolean);
 
-  const features = product.features.map((feature, index) => {
-    const separator = feature.indexOf(" — ");
-    const title = separator > -1 ? feature.slice(0, separator) : `Feature ${index + 1}`;
-    const detail = separator > -1 ? feature.slice(separator + 3) : feature;
-    return { feature, title, detail };
-  });
+  const features: { feature: string; title: string; detail: string }[] = [];
 
   const accordions: AccordionEntry[] = [
     {
@@ -180,15 +174,6 @@ export function ProductDetails({ product }: { product: Product }) {
           </div>
           <Accordion items={accordions} defaultOpenId="installation" />
         </section>
-
-        {product.usage && (
-          <section aria-labelledby="applications-heading" className="product-detail-row">
-            <div className="product-detail-label">
-              <h2 id="applications-heading" className="font-display text-h2 leading-tight text-ink">Applications</h2>
-            </div>
-            <p className="text-body leading-relaxed text-muted">{product.usage}</p>
-          </section>
-        )}
       </div>
     </div>
   );

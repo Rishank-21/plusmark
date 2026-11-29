@@ -8,57 +8,94 @@ export interface AccordionEntry {
   id: string;
   question: string;
   answer: React.ReactNode;
-  meta?: string;
+  meta?: React.ReactNode;
 }
 
 export function Accordion({
   items,
-  defaultOpenId
+  defaultOpenId,
+  allowMultiple = false,
+  openIds: controlledOpenIds,
+  onToggleId,
+  indicator = "plus-minus",
+  headingTag = "h3",
+  className
 }: {
   items: AccordionEntry[];
-  defaultOpenId?: string;
+  /** Pass explicit `null` to keep all rows collapsed initially. */
+  defaultOpenId?: string | null;
+  allowMultiple?: boolean;
+  openIds?: string[];
+  onToggleId?: (id: string) => void;
+  indicator?: "plus-minus" | "chevron";
+  headingTag?: "h2" | "h3";
+  className?: string;
 }) {
-  const [openId, setOpenId] = useState<string | null>(defaultOpenId ?? items[0]?.id ?? null);
+  const initialId = defaultOpenId !== undefined ? defaultOpenId : items[0]?.id ?? null;
+  const [internalOpenIds, setInternalOpenIds] = useState<string[]>(() => (initialId ? [initialId] : []));
   const baseId = useId();
+  const activeIds = controlledOpenIds ?? internalOpenIds;
+
+  const toggle = (id: string) => {
+    if (onToggleId) {
+      onToggleId(id);
+      return;
+    }
+    setInternalOpenIds((prev) => {
+      const isOpen = prev.includes(id);
+      if (allowMultiple) {
+        return isOpen ? prev.filter((item) => item !== id) : [...prev, id];
+      }
+      return isOpen ? [] : [id];
+    });
+  };
+
+  const Heading = headingTag;
 
   return (
-    <div className="divide-y divide-line border-y border-line">
+    <div className={classNames("divide-y divide-line border-y border-line", className)}>
       {items.map((item) => {
-        const open = openId === item.id;
+        const open = activeIds.includes(item.id);
         const panelId = `${baseId}-${item.id}-panel`;
         const buttonId = `${baseId}-${item.id}-button`;
         return (
-          <div key={item.id}>
-            <h3>
+          <div key={item.id} id={`accordion-${item.id}`}>
+            <Heading>
               <button
                 id={buttonId}
                 type="button"
                 aria-expanded={open}
                 aria-controls={panelId}
-                onClick={() => setOpenId(open ? null : item.id)}
-                className="group flex w-full items-center justify-between gap-6 py-4 text-left sm:py-5"
+                onClick={() => toggle(item.id)}
+                className="group flex w-full items-center justify-between gap-4 py-4 text-left sm:py-5"
               >
                 <span className="font-display text-[0.9375rem] font-semibold leading-snug text-ink sm:text-[1.0625rem]">
                   {item.question}
                 </span>
-                <span className="flex shrink-0 items-center gap-4">
+                <span className="flex shrink-0 items-center gap-3">
                   {item.meta && (
-                    <span className="hidden text-caption text-muted sm:inline">{item.meta}</span>
+                    <span className="inline-flex items-center gap-1.5 text-caption text-muted">{item.meta}</span>
                   )}
                   <span className="text-muted transition-colors group-hover:text-ink" aria-hidden>
-                    {open ? <Minus className="size-4" /> : <Plus className="size-4" />}
+                    {indicator === "chevron" ? (
+                      <ChevronDown className={classNames("size-4 transition-transform duration-200", open && "rotate-180")} />
+                    ) : open ? (
+                      <Minus className="size-4" />
+                    ) : (
+                      <Plus className="size-4" />
+                    )}
                   </span>
                 </span>
               </button>
-            </h3>
+            </Heading>
             <div
               id={panelId}
               role="region"
               aria-labelledby={buttonId}
               hidden={!open}
-              className="pb-5 text-body-sm leading-relaxed text-muted sm:pr-12"
+              className="pb-5 text-body-sm leading-relaxed text-muted"
             >
-              <div className="max-w-reading">{item.answer}</div>
+              {item.answer}
             </div>
           </div>
         );
