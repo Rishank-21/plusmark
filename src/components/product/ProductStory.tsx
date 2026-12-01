@@ -68,7 +68,7 @@ export function ProductStory({
   if (visible.length === 0) return null;
 
   const bannerStack = (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-line/70 bg-white">
+    <div className="flex flex-col overflow-hidden rounded-2xl bg-white">
       {visible.map((panel) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -94,7 +94,7 @@ export function ProductStory({
   return (
     <section
       id="product-story"
-      className="pm-shell border-t border-line"
+      className="pm-shell"
       aria-labelledby="product-story-heading"
     >
       <h2 id="product-story-heading">

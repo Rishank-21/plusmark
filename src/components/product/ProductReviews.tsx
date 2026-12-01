@@ -261,7 +261,7 @@ export function ProductReviews({
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
           {!session.user ? (
-            <ButtonLink href={signInHref} variant="secondary" size="sm" className="rounded-full">
+            <ButtonLink href={signInHref} variant="secondary" size="sm" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">
               Sign in to write a review
             </ButtonLink>
           ) : (
@@ -298,7 +298,7 @@ export function ProductReviews({
       </div>
 
       <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3">
           <h3 className="text-body-sm font-semibold text-ink">
             {embedded ? "Customer reviews" : "Reviews from Plusmark customers"}
           </h3>
@@ -310,7 +310,7 @@ export function ProductReviews({
                 <select
                   value={sort}
                   onChange={(event) => setSort(event.target.value as SortOrder)}
-                  className="h-9 rounded-full border border-line bg-surface px-3 text-caption text-ink"
+                  className="h-9 rounded-full border-0 bg-subtle px-3 text-caption text-ink"
                 >
                   <option value="recent">Most recent</option>
                   <option value="highest">Highest rating</option>
@@ -328,7 +328,7 @@ export function ProductReviews({
           )}
 
           {formOpen && (
-            <div ref={formRef} className="scroll-mt-56 border-b border-line py-5">
+            <div ref={formRef} className="mb-4 scroll-mt-56 rounded-2xl bg-subtle/45 p-4 sm:p-5">
               <form onSubmit={submit} noValidate className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-body font-semibold text-ink">{myReview ? "Edit your review" : "Write a review"}</h4>
@@ -439,11 +439,11 @@ export function ProductReviews({
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-line">
+            <div className="flex flex-col gap-3">
               {visible.map((review) => {
                 const mine = review.userId === session.user?.id;
                 return (
-                  <article key={review.id} className="flex gap-3 py-5">
+                  <article key={review.id} className="flex gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
                     <span
                       aria-hidden
                       className="flex size-9 shrink-0 items-center justify-center rounded-full bg-subtle text-caption font-semibold text-ink"
@@ -486,7 +486,7 @@ export function ProductReviews({
               type="button"
               onClick={() => setShowAll((value) => !value)}
               aria-expanded={showAll}
-              className="mt-4 h-10 rounded-full border border-line-strong bg-surface px-5 text-body-sm font-medium text-ink hover:border-primary hover:bg-primary-soft"
+              className="mt-4 h-10 rounded-full border-0 bg-subtle px-5 text-body-sm font-medium text-ink transition-colors hover:bg-hair"
             >
               {showAll ? "Show fewer reviews" : `See all ${sorted.length} reviews`}
             </button>
@@ -520,7 +520,7 @@ export function ProductReviews({
     <section
       id="customer-reviews"
       aria-label={`Customer reviews for ${productName}`}
-      className="pm-shell !max-w-[90rem] scroll-mt-24 border-t border-line py-8 lg:scroll-mt-56 lg:py-12"
+      className="pm-shell !max-w-[90rem] scroll-mt-24 py-8 lg:scroll-mt-56 lg:py-12"
     >
       {innerContent}
       {confirmDialog}

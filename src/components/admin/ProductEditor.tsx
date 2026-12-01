@@ -396,24 +396,24 @@ export function ProductEditor({ slug }: { slug?: string }) {
       o.map((x, j) =>
         j === i
           ? {
-              ...x,
-              values: [
-                ...x.values,
-                ...parts
-                  .filter((p) => !x.values.some((v) => v.value === p))
-                  .map((value) => {
-                    const std = x.kind === "size"
-                      ? STANDARD_BOARD_SIZES.find((s) => s.label.toLowerCase() === value.toLowerCase())
-                      : undefined;
-                    return {
-                      value,
-                      swatch_hex: "",
-                      width_cm: std ? String(std.width_cm) : "",
-                      height_cm: std ? String(std.height_cm) : ""
-                    };
-                  })
-              ]
-            }
+            ...x,
+            values: [
+              ...x.values,
+              ...parts
+                .filter((p) => !x.values.some((v) => v.value === p))
+                .map((value) => {
+                  const std = x.kind === "size"
+                    ? STANDARD_BOARD_SIZES.find((s) => s.label.toLowerCase() === value.toLowerCase())
+                    : undefined;
+                  return {
+                    value,
+                    swatch_hex: "",
+                    width_cm: std ? String(std.width_cm) : "",
+                    height_cm: std ? String(std.height_cm) : ""
+                  };
+                })
+            ]
+          }
           : x
       )
     );
@@ -582,13 +582,13 @@ export function ProductEditor({ slug }: { slug?: string }) {
           ...prev,
           ...(kind === "amazon"
             ? {
-                amazon_url: json.finalUrl || rawUrl,
-                amazon_price_inr: String(json.priceInr)
-              }
+              amazon_url: json.finalUrl || rawUrl,
+              amazon_price_inr: String(json.priceInr)
+            }
             : {
-                flipkart_url: json.finalUrl || rawUrl,
-                flipkart_price_inr: String(json.priceInr)
-              }),
+              flipkart_url: json.finalUrl || rawUrl,
+              flipkart_price_inr: String(json.priceInr)
+            }),
           marketplace_updated_at: json.fetchedAt || new Date().toISOString()
         }));
         if (!opts?.silent) {

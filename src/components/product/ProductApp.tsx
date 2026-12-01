@@ -25,7 +25,7 @@ import { useCart } from "@/state/cart";
 import { useToast } from "@/state/toast";
 import type { Product, Variant } from "@/types";
 
-type DetailSectionId = "details" | "delivery" | "care" | "reviews" | "showcase" | "compare" | "companions";
+type DetailSectionId = "details" | "delivery" | "care" | "compare" | "companions";
 
 /** Set a badge only when a real merchandising flag exists for the product. */
 const PRODUCT_BADGES: Record<string, { label: string; context?: string }> = {};
@@ -176,14 +176,15 @@ export function ProductApp({
       const hash = window.location.hash;
       const hashMap: Record<string, DetailSectionId> = {
         "#product-details": "details",
-        "#customer-reviews": "reviews",
         "#care-delivery": "care",
         "#shipping-gst": "delivery",
-        "#product-story": "showcase",
         "#compare-similar": "compare"
       };
       const target = hashMap[hash];
       if (target) setActiveSection(target);
+      else if (hash === "#customer-reviews" || hash === "#product-story") {
+        document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     };
     syncHash();
     window.addEventListener("hashchange", syncHash);
@@ -199,17 +200,6 @@ export function ProductApp({
     { id: "details", label: "Product Details & Specifications" },
     { id: "delivery", label: "Delivery, Pickup & GST" },
     { id: "care", label: "Installation & Care" },
-    {
-      id: "reviews",
-      label: `Reviews (${reviewSummary ? reviewSummary.count : 0})`,
-      trailing: reviewSummary && reviewSummary.count > 0 ? (
-        <span className="inline-flex items-center gap-1 text-caption">
-          <RatingStars rating={reviewSummary.average} />
-          <span className="tabular font-medium text-ink">{reviewSummary.average.toFixed(1)}</span>
-        </span>
-      ) : undefined
-    },
-    ...(hasShowcase ? [{ id: "showcase" as const, label: "Product Showcase" }] : []),
     ...(comparison ? [{ id: "compare" as const, label: "Compare Similar" }] : []),
     ...(companions ? [{ id: "companions" as const, label: "Completes the Setup" }] : [])
   ];
@@ -280,18 +270,6 @@ export function ProductApp({
         </div>
       </div>
     ),
-    reviews: (
-      <ProductReviews
-        productName={product.name}
-        productSlug={product.slug}
-        onSummaryChange={setReviewSummary}
-        embedded
-        embeddedLayout="wide"
-      />
-    ),
-    showcase: hasShowcase ? (
-      <ProductStory slug={product.slug} name={product.name} media={product.aPlusMedia} embedded />
-    ) : null,
     compare: comparison ?? null,
     companions: companions ?? null
   };
@@ -328,6 +306,16 @@ export function ProductApp({
                 </h1>
                 {subtitle && (
                   <p className="line-clamp-2 text-body-sm leading-snug text-muted">{subtitle}</p>
+                )}
+                {reviewSummary && reviewSummary.count > 0 && (
+                  <a
+                    href="#customer-reviews"
+                    className="mt-0.5 inline-flex w-fit items-center gap-1.5 text-caption font-medium text-ink transition-colors hover:text-muted"
+                  >
+                    <RatingStars rating={reviewSummary.average} />
+                    <span className="tabular font-semibold">{reviewSummary.average.toFixed(1)}</span>
+                    <span className="text-muted">({reviewSummary.count})</span>
+                  </a>
                 )}
               </div>
 
@@ -449,7 +437,7 @@ export function ProductApp({
 
         <section
           id="pdp-details-menu"
-          aria-label="Product specifications, delivery, care, reviews and comparisons"
+          aria-label="Product specifications, delivery, care and comparisons"
           className="pm-shell scroll-mt-24 pt-2 lg:scroll-mt-32 lg:pt-4"
         >
           <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2 lg:py-3">
@@ -497,6 +485,18 @@ export function ProductApp({
             })}
           </div>
         </section>
+
+        {hasShowcase && (
+          <section aria-label="Product showcase" className="pm-shell scroll-mt-24 pt-6 lg:scroll-mt-32 lg:pt-10">
+            <ProductStory slug={product.slug} name={product.name} media={product.aPlusMedia} embedded />
+          </section>
+        )}
+
+        <ProductReviews
+          productName={product.name}
+          productSlug={product.slug}
+          onSummaryChange={setReviewSummary}
+        />
 
         <RelatedProducts products={related} title="You May Also Like" />
       </div>
