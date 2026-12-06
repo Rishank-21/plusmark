@@ -8,6 +8,7 @@ import { brand } from "@/lib/catalog";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Notice, Skeleton } from "@/components/ui/States";
 import { formatDate, formatInr } from "@/lib/format";
+import { orderDetailHref } from "@/lib/order-links";
 import { listOrders } from "@/lib/supabase/account";
 import { useSession } from "@/state/session";
 import type { Order } from "@/types";
@@ -85,7 +86,7 @@ export function InvoiceView({ orderId }: { orderId: string }) {
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
       <div className="pm-print-hide mb-5 flex flex-wrap items-center justify-between gap-3">
-        <ButtonLink href={`/account/orders/${order.id}`} variant="secondary" size="sm" className="h-10 rounded-lg">
+        <ButtonLink href={orderDetailHref(order.id)} variant="secondary" size="sm" className="h-10 rounded-lg">
           <ArrowLeft className="size-4" aria-hidden />
           Back to order
         </ButtonLink>

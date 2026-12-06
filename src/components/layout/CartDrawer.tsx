@@ -2,17 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { X, Trash2 } from "lucide-react";
+import { X, Trash2, Ticket, Copy } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { allLinesPriced } from "@/components/checkout/cart-support";
 import { EmptyState } from "@/components/ui/States";
 import { formatInr, variantLabel } from "@/lib/format";
+import { couponBenefitShort, useCouponCopy, useOfferSummary } from "@/lib/use-offer-summary";
 import { useCart } from "@/state/cart";
 
 export function CartDrawer() {
   const cart = useCart();
+  const { leadCoupon, freeShippingThreshold } = useOfferSummary();
+  const { copiedCode, copyCoupon } = useCouponCopy();
   const panelRef = useRef<HTMLElement | null>(null);
   const open = cart.drawerOpen;
   const closeDrawer = cart.closeDrawer;
@@ -85,6 +88,65 @@ export function CartDrawer() {
         </header>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
+          {cart.hydrated && cart.views.length > 0 && showSubtotal && (leadCoupon || (freeShippingThreshold !== null && freeShippingThreshold > 0)) && (() => {
+            const subtotal = cart.totals.subtotalInr ?? 0;
+            const threshold = Math.max(leadCoupon?.minimumOrderInr ?? 0, freeShippingThreshold ?? 0) || 999;
+            const remaining = Math.max(0, threshold - subtotal);
+            const pct = Math.min(100, Math.round((subtotal / threshold) * 100));
+            const unlocked = remaining === 0;
+            const copied = Boolean(leadCoupon && copiedCode === leadCoupon.code);
+
+            return (
+              <div
+                className="pm-paper-slip mb-4 rounded-xl px-3.5 py-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-[0.75rem] font-semibold leading-snug">
+                    <Ticket className="size-3.5 shrink-0" style={{ color: "var(--pm-paper-accent)" }} aria-hidden />
+                    <span>
+                      {unlocked
+                        ? leadCoupon
+                          ? `Free delivery & ${couponBenefitShort(leadCoupon)} unlocked!`
+                          : "Qualifies for Free Pan-India Delivery!"
+                        : `Add ${formatInr(remaining)} more for ${
+                            leadCoupon ? `${couponBenefitShort(leadCoupon)} & Free Delivery` : "Free Delivery"
+                          }`}
+                    </span>
+                  </p>
+                  {leadCoupon && unlocked && (
+                    <button
+                      type="button"
+                      onClick={() => void copyCoupon(leadCoupon.code)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded border-0 px-2 py-0.5 font-mono text-[0.6875rem] font-bold tracking-wider"
+                      style={{
+                        backgroundColor: "var(--pm-offer-accent)",
+                        color: "var(--pm-offer-on-accent)"
+                      }}
+                    >
+                      <span>{copied ? "COPIED" : leadCoupon.code}</span>
+                      {!copied && <Copy className="size-2.5" aria-hidden />}
+                    </button>
+                  )}
+                </div>
+                <div
+                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface/80"
+                  role="progressbar"
+                  aria-valuenow={pct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: "var(--pm-paper-accent)"
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
           {!cart.hydrated ? (
             <div className="flex flex-col gap-4">
               {[0, 1].map((i) => (
@@ -108,7 +170,7 @@ export function CartDrawer() {
             <ul className="flex flex-col gap-1">
               {cart.views.map((line) => (
                 <li key={line.id} className="flex gap-3.5 rounded-xl px-2 py-3 transition-colors hover:bg-subtle/50">
-                  <Link href={`/product/${line.product.slug}`} onClick={cart.closeDrawer} className="size-[4.5rem] shrink-0 overflow-hidden rounded-md border border-line bg-surface lg:size-20 lg:rounded-lg">
+                  <Link href={`/product/${line.product.slug}`} onClick={cart.closeDrawer} className="size-[4.5rem] shrink-0 overflow-hidden rounded-md bg-white lg:size-20 lg:rounded-lg">
                     <ProductImage
                       asset={line.product.media[0] ?? null}
                       name={line.product.name}

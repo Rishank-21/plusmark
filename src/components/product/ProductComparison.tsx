@@ -117,12 +117,14 @@ export function ProductComparison({
                         </div>
                         <Link
                           href={entry.url}
+                          prefetch={false}
                           className="font-display text-body font-bold leading-snug text-ink underline-offset-2 hover:underline"
                         >
                           {entry.name}
                         </Link>
                         <Link
                           href={entry.url}
+                          prefetch={false}
                           className="inline-flex min-h-11 items-center text-caption font-semibold text-primary-strong underline-offset-4 hover:underline lg:min-h-0"
                         >
                           View details

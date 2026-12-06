@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronDown, ExternalLink, Mail, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { categories, brand } from "@/lib/catalog";
 import { BrandMark } from "@/components/layout/BrandMark";
+import { StorefrontThemeToggle } from "@/components/layout/StorefrontThemeToggle";
 import { Breadcrumbs } from "@/components/ui/Nav";
 
 export { Breadcrumbs };
@@ -24,7 +25,8 @@ const POLICY_LINKS = [
 
 export function Footer() {
   return (
-    <footer className="mt-10 bg-shell text-shell-on md:mt-16">
+    <footer className="relative mt-10 bg-shell text-shell-on md:mt-16">
+      <div className="pm-footer-paper-edge pointer-events-none -mt-[7px]" aria-hidden />
       <div className="pm-shell py-9 md:py-14 lg:py-16">
         <div className="grid gap-7 md:grid-cols-2 md:gap-10 lg:grid-cols-[1.35fr_1fr_1fr_1fr] lg:gap-12">
           <div className="flex flex-col gap-4 md:col-span-2 lg:col-span-1">
@@ -173,8 +175,11 @@ export function Footer() {
       </div>
 
       <div className="border-t border-shell-on/15 pb-16 md:pb-0">
-        <div className="pm-shell flex flex-col gap-2 py-5 text-caption text-shell-on/55 max-md:text-[0.75rem] lg:flex-row lg:items-center lg:justify-between">
-          <p>© {new Date().getFullYear()} {brand.legalName}. All rights reserved.</p>
+        <div className="pm-shell flex flex-col gap-3 py-5 text-caption text-shell-on/55 max-md:text-[0.75rem] lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <p>© {new Date().getFullYear()} {brand.legalName}. All rights reserved.</p>
+            <StorefrontThemeToggle surface="shell" />
+          </div>
           <p className="max-w-2xl lg:text-right">
             Made-to-order sizes show as price on request until Plusmark confirms the figure. Catalogue reference:{" "}
             <a href="https://plusmarkboards.com/" className="text-shell-on/80 underline decoration-shell-on/30 underline-offset-4 hover:text-shell-on" target="_blank" rel="noopener noreferrer">
@@ -209,7 +214,7 @@ function MobileGroup({
 
 function MobileFooterLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="flex min-h-11 items-center rounded-xs text-body-sm text-shell-on/72 transition-colors hover:text-shell-on">
+    <Link href={href} prefetch={false} className="flex min-h-11 items-center rounded-xs text-body-sm text-shell-on/72 transition-colors hover:text-shell-on">
       {children}
     </Link>
   );
@@ -250,7 +255,7 @@ function FooterColumn({ title, children }: { title: string; children: React.Reac
 
 function FooterLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="inline-block rounded-xs text-body-sm text-shell-on/72 transition-colors hover:text-shell-on">
+    <Link href={href} prefetch={false} className="inline-block rounded-xs text-body-sm text-shell-on/72 transition-colors hover:text-shell-on">
       {children}
     </Link>
   );

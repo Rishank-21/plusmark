@@ -56,6 +56,7 @@ export async function middleware(request: NextRequest) {
       pathname.startsWith("/api/media") ||
       pathname.startsWith("/api/admin/agent") ||
       pathname.startsWith("/api/admin/hero") ||
+      pathname.startsWith("/api/admin/import-prices") ||
       pathname.startsWith("/api/admin/marketplace-price") ||
       pathname.startsWith("/api/admin/team") ||
       pathname.startsWith("/api/internal")

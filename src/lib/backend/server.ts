@@ -71,13 +71,15 @@ export async function fetchRelations(slug: string, limit = 6): Promise<ProductRe
 /* ------------------------------ live catalogue ------------------------------ */
 
 const PRODUCT_COLUMNS =
-  "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,blurb,description,specs,video_id,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,created_at," +
+  "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,blurb,description,specs,tags,video_id,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,created_at," +
   "product_media(public_id,alt,width,height,source,sort_order)," +
-  "product_variants(id,sku,external_ref,title,options,price_mode,price_inr,compare_at_inr,stock,track_inventory,allow_backorder,available,lead_time_days,pack_qty,sort_order)";
+  "product_options(kind,name,sort_order,product_option_values(value,swatch_hex,sort_order))," +
+  "product_variants(id,sku,external_ref,title,options,price_mode,price_inr,compare_at_inr,stock,track_inventory,allow_backorder,available,lead_time_days,pack_qty,weight_g,sort_order)";
 const PRODUCT_COLUMNS_WITH_MP =
-  "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,blurb,description,specs,video_id,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,amazon_url,amazon_price_inr,flipkart_url,flipkart_price_inr,created_at," +
+  "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,blurb,description,specs,tags,video_id,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,amazon_url,amazon_price_inr,flipkart_url,flipkart_price_inr,created_at," +
   "product_media(public_id,alt,width,height,source,sort_order)," +
-  "product_variants(id,sku,external_ref,title,options,price_mode,price_inr,compare_at_inr,stock,track_inventory,allow_backorder,available,lead_time_days,pack_qty,sort_order)";
+  "product_options(kind,name,sort_order,product_option_values(value,swatch_hex,sort_order))," +
+  "product_variants(id,sku,external_ref,title,options,price_mode,price_inr,compare_at_inr,stock,track_inventory,allow_backorder,available,lead_time_days,pack_qty,weight_g,sort_order)";
 
 let liveCache: { at: number; live: LiveCatalog | null } | null = null;
 let liveInflight: Promise<LiveCatalog | null> | null = null;
@@ -153,7 +155,16 @@ export async function ensureLiveCatalog(): Promise<LiveCatalog | null> {
           active: row.active ?? meta?.active ?? true
         };
       });
-      const live = buildLiveCatalog(productRows, categoryRows, seriesRows, marketplaceMap, compareCurationMap);
+      // Guard against stale pre-Excel Supabase snapshots overriding built-in Excel SKUs & Drive media
+      // before `scripts/sync-catalog-to-supabase.mjs --apply` has been run against the database.
+      const hasSyncedExcelCatalog = productRows.some(
+        (r) =>
+          r.slug === "eco-premium-chalk-board" &&
+          r.product_variants?.some((v) => String(v.sku ?? "").startsWith("CB-11-P1"))
+      );
+      const effectiveRows = hasSyncedExcelCatalog ? productRows : [];
+      const effectiveSeriesRows = hasSyncedExcelCatalog ? seriesRows : undefined;
+      const live = buildLiveCatalog(effectiveRows, categoryRows, effectiveSeriesRows, marketplaceMap, compareCurationMap);
       applyLiveCatalog(live);
       liveCache = { at: Date.now(), live };
       return live;

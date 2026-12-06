@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   Expand,
+  FolderTree,
   Heart,
   ImagePlus,
   Layers,
@@ -25,6 +26,7 @@ import {
   UploadCloud,
   X
 } from "lucide-react";
+import { PickerFieldButton } from "@/components/admin/CatalogPickerDrawers";
 import { SpecBuilder } from "@/components/admin/SpecBuilder";
 import { AmazonBlackLogo, FlipkartBlackLogo, MarketplaceChips } from "@/components/product/MarketplaceChips";
 import type {
@@ -38,17 +40,29 @@ import type {
 } from "@/components/admin/product-editor-types";
 import { Button } from "@/components/ui/Button";
 import { STANDARD_BOARD_SIZES, type AdminProductPresetsConfig, type ReusableSpecTemplate } from "@/lib/admin-presets";
+import {
+  FRAME_TAG_PREFIX,
+  canonicalFrameSeries,
+  deriveFrameGroupKey,
+  parseFrameTag
+} from "@/lib/catalog";
+import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr } from "@/lib/format";
 import type { ProductCompareMeta } from "@/lib/compare-meta";
 import { localProductImages } from "@/lib/local-assets";
-import { imageUrl } from "@/lib/media";
+import { extractGoogleDriveId, imageUrl, normalizeMediaInput } from "@/lib/media";
+import { swatchHexForColour } from "@/lib/product-colours";
 import type { BoardType, SurfaceKind, UsageLevel } from "@/types";
+
+const NOTICE_BOARD_DEFAULT_COLOURS = ["Royal Blue", "Navy Blue", "Green", "Maroon", "Light Grey", "Red"];
 
 function resolveEditorMediaSrc(slug: string, publicId: string, index: number): string | null {
   const id = publicId.trim();
   if (!id) return null;
-  if (id.startsWith("http://") || id.startsWith("https://") || id.startsWith("/")) return id;
+  if (extractGoogleDriveId(id) || id.startsWith("http://") || id.startsWith("https://") || id.startsWith("/")) {
+    return imageUrl(id, { fit: "limit", width: 1000 });
+  }
   if (id.startsWith("plusmark/products/")) {
     return imageUrl(id, { fit: "limit", width: 1000 });
   }
@@ -105,6 +119,10 @@ export function AdminProductStudio({
   onPatchValue,
   onBuildCombinations,
   onAddSingleVariant,
+  onAddCustomSizeVariant,
+  onApplyQuickFillPrice,
+  onOpenCategoryPicker,
+  onOpenCollectionPicker,
   onPatchVariant,
   onApplyBulkDiscount,
   onDiscountVariantRow,
@@ -128,7 +146,17 @@ export function AdminProductStudio({
   setVariants: (next: Variant[]) => void;
   categories: CategoryRecord[];
   seriesList: SeriesRecord[];
-  products: { id: string; name: string; slug: string }[];
+  products: {
+    id: string;
+    name: string;
+    slug: string;
+    category_id?: string;
+    series_id?: string | null;
+    board_type?: string;
+    surface_kind?: string;
+    double_sided?: boolean;
+    tags?: string[] | null;
+  }[];
   compare: string[];
   setCompare: (ids: string[]) => void;
   alsoBought: string[];
@@ -156,6 +184,10 @@ export function AdminProductStudio({
   onPatchValue: (i: number, k: number, patch: Partial<Option["values"][number]>) => void;
   onBuildCombinations: () => void;
   onAddSingleVariant: () => void;
+  onAddCustomSizeVariant?: (label: string, price: string, stock: string) => void;
+  onApplyQuickFillPrice?: (price: string, onlyBlank: boolean) => void;
+  onOpenCategoryPicker?: () => void;
+  onOpenCollectionPicker?: () => void;
   onPatchVariant: (i: number, patch: Partial<Variant>) => void;
   onApplyBulkDiscount: (pct: number) => void;
   onDiscountVariantRow: (v: Variant, pct: number) => Variant;
@@ -174,11 +206,99 @@ export function AdminProductStudio({
   );
   const [activeMenuTab, setActiveMenuTab] = useState<"details" | "delivery" | "care" | "reviews" | "showcase" | "compare" | null>("details");
   const [topDrawer, setTopDrawer] = useState<"basics" | "tax" | "sizes" | null>(id ? null : "basics");
+  const [customSizeLabel, setCustomSizeLabel] = useState("");
+  const [customSizePrice, setCustomSizePrice] = useState("");
+  const [customSizeStock, setCustomSizeStock] = useState("");
 
   const topCategories = categories.filter((c) => !c.parent_id);
   const childCategories = categories.filter((c) => c.parent_id === form.category_id);
   const selectedCategory = topCategories.find((c) => c.id === form.category_id);
   const selectedSeries = seriesList.find((s) => s.id === form.series_id) ?? null;
+
+  const rawTagsList = form.tags
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const explicitFrameOverride = parseFrameTag(rawTagsList);
+  const resolvedFrameGroup = deriveFrameGroupKey({
+    slug: form.slug,
+    name: form.name,
+    categoryId: form.category_id,
+    boardType: form.board_type,
+    surfaceKind: form.surface_kind,
+    doubleSided: form.double_sided,
+    tags: rawTagsList
+  });
+  const linkedFrameSiblings = resolvedFrameGroup
+    ? products
+        .filter((p) => {
+          if (p.id === id || p.slug === form.slug) return true;
+          const group = deriveFrameGroupKey({
+            slug: p.slug,
+            name: p.name,
+            categoryId: p.category_id,
+            boardType: p.board_type,
+            surfaceKind: p.surface_kind,
+            doubleSided: p.double_sided,
+            tags: p.tags
+          });
+          return group === resolvedFrameGroup;
+        })
+        .map((p) => {
+          const isCurrent = p.id === id || p.slug === form.slug;
+          const sid = isCurrent
+            ? canonicalFrameSeries(form.series_id, form.slug, form.frame)
+            : canonicalFrameSeries(p.series_id, p.slug, null);
+          const serObj = seriesList.find((s) => s.id === sid);
+          return {
+            slug: p.slug,
+            name: isCurrent ? form.name || p.name : p.name,
+            seriesId: sid,
+            seriesLabel: serObj?.name ?? sid ?? p.name,
+            isCurrent
+          };
+        })
+        .sort((a, b) => {
+          const order = ["metallic-premium", "eco-premium", "deluxe-standard", "eco-regular"];
+          const ra = a.seriesId ? order.indexOf(a.seriesId) : 99;
+          const rb = b.seriesId ? order.indexOf(b.seriesId) : 99;
+          return (ra === -1 ? 99 : ra) - (rb === -1 ? 99 : rb) || a.name.localeCompare(b.name);
+        })
+    : [];
+
+  const updateFrameOverrideTag = (nextGroup: string) => {
+    const clean = nextGroup.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
+    const withoutFrame = rawTagsList.filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX));
+    if (clean) withoutFrame.push(`${FRAME_TAG_PREFIX}${clean}`);
+    setField("tags", withoutFrame.join(", "));
+  };
+
+  const applyNoticeBoardColours = () => {
+    const labelText = NOTICE_BOARD_DEFAULT_COLOURS.join(", ");
+    const idx = specs.findIndex((s) => /^(?:felt\s+)?colou?rs?$/i.test(s.label.trim()));
+    if (idx >= 0) {
+      setSpecs(specs.map((s, j) => (j === idx ? { ...s, value: labelText } : s)));
+    } else {
+      setSpecs([...specs, { label: "Colours", value: labelText }]);
+    }
+    const hasColorAxis = options.some((o) => o.kind === "color");
+    if (!hasColorAxis) {
+      setOptions([
+        ...options,
+        {
+          name: "Colour",
+          kind: "color",
+          priceBy: {},
+          values: NOTICE_BOARD_DEFAULT_COLOURS.map((name) => ({
+            value: name,
+            swatch_hex: swatchHexForColour(name),
+            width_cm: "",
+            height_cm: ""
+          }))
+        }
+      ]);
+    }
+  };
 
   const safePhotoIdx = activePhotoIdx < media.length ? activePhotoIdx : 0;
   const activePhoto = media[safePhotoIdx] ?? null;
@@ -326,66 +446,37 @@ export function AdminProductStudio({
         </div>
 
         {topDrawer === "basics" && (
-          <div className="grid gap-3 rounded-2xl bg-subtle/40 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="flex flex-col gap-1">
-              <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Category *</span>
-              <select
-                value={form.category_id}
-                onChange={(e) => {
-                  const nextCatId = e.target.value;
-                  setField("category_id", nextCatId);
-                  const cat = topCategories.find((c) => c.id === nextCatId);
-                  if (!id && cat?.default_gst_rate) {
-                    setField("gst_rate", String(cat.default_gst_rate));
-                  }
-                }}
-                className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption font-medium text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
-              >
-                <option value="">Choose category…</option>
-                {topCategories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Collection / Series</span>
-              <select
-                value={form.series_id}
-                onChange={(e) => setField("series_id", e.target.value)}
-                className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption font-medium text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
-              >
-                <option value="">None</option>
-                {seriesList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.kind === "collection" ? "Collection" : "Series"})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Slug *</span>
-              <div className="flex items-center gap-1.5">
-                <Link2 className="size-3.5 shrink-0 text-muted" aria-hidden />
-                <input
-                  value={form.slug}
-                  onChange={(e) => setField("slug", e.target.value)}
-                  placeholder="product-url-slug"
-                  className="h-9 w-full rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
-                />
-              </div>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Brand</span>
-              <input
-                value={form.brand}
-                onChange={(e) => setField("brand", e.target.value)}
-                placeholder="Plusmark"
-                className="h-9 w-full rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+          <div className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-2xs">
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <PickerFieldButton
+                label="Category"
+                required
+                icon="category"
+                valueText={selectedCategory?.name}
+                placeholder="Choose category from side panel…"
+                badge={selectedCategory?.default_gst_rate ? `${selectedCategory.default_gst_rate}% GST` : null}
+                subText={
+                  form.subcategory_ids.length > 0
+                    ? `${form.subcategory_ids.length} subcategor${form.subcategory_ids.length === 1 ? "y" : "ies"} linked`
+                    : childCategories.length > 0
+                      ? "Subcategories available"
+                      : "Only categories created in Admin → Categories"
+                }
+                onClick={() => onOpenCategoryPicker?.()}
               />
-            </label>
+              <PickerFieldButton
+                label="Collection / Series"
+                icon="collection"
+                valueText={selectedSeries?.name}
+                placeholder="Optional: choose collection or series…"
+                badge={selectedSeries ? (selectedSeries.kind === "collection" ? "Collection" : "Series") : null}
+                subText={selectedSeries?.surface || "Groups products into collections or 4-frame comparison sets"}
+                onClick={() => onOpenCollectionPicker?.()}
+              />
+            </div>
 
             {selectedSeries && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary-soft/55 px-3 py-2 sm:col-span-2 lg:col-span-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-soft/55 px-3.5 py-2.5">
                 <span className="text-caption text-ink-soft">
                   Auto-fill specs from <strong>{selectedSeries.name}</strong>
                 </span>
@@ -404,7 +495,7 @@ export function AdminProductStudio({
             )}
 
             {childCategories.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 sm:col-span-2 lg:col-span-4">
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-page/60 px-3 py-2">
                 <span className="mr-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Subcategories:</span>
                 {childCategories.map((sub) => {
                   const active = form.subcategory_ids.includes(sub.id);
@@ -414,8 +505,8 @@ export function AdminProductStudio({
                       type="button"
                       onClick={() => toggleSubcategory(sub.id)}
                       className={classNames(
-                        "rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium transition-colors",
-                        active ? "bg-ink text-page" : "bg-surface text-ink-soft hover:bg-hair"
+                        "rounded-full border px-2.5 py-0.5 text-[0.6875rem] font-medium transition-colors",
+                        active ? "border-ink bg-ink text-page" : "border-line bg-surface text-ink-soft hover:border-ink/40"
                       )}
                     >
                       {sub.name}
@@ -425,35 +516,140 @@ export function AdminProductStudio({
               </div>
             )}
 
-            <label className="flex flex-col gap-1 sm:col-span-2">
-              <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">SEO summary</span>
-              <input
-                value={form.blurb}
-                onChange={(e) => setField("blurb", e.target.value)}
-                placeholder="One-line summary"
-                className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
-              />
-            </label>
-            <label className="flex flex-col gap-1 sm:col-span-2">
-              <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Keywords</span>
-              <input
-                value={form.tags}
-                onChange={(e) => setField("tags", e.target.value)}
-                placeholder="Comma-separated search tags"
-                className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
-              />
-            </label>
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
+                  Short Summary (Card &amp; Search Blurb)
+                </span>
+                <textarea
+                  rows={3}
+                  value={form.blurb}
+                  onChange={(e) => setField("blurb", e.target.value)}
+                  placeholder="Write a concise 1–2 line summary shown on shop cards, category pages, and search results..."
+                  className="min-h-[5.75rem] w-full rounded-xl border border-line-strong bg-page p-3 text-caption leading-relaxed text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                />
+              </label>
+
+              <div className="flex flex-col gap-1">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
+                    Keywords &amp; Search Tags
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={form.tags}
+                    onChange={(e) => setField("tags", e.target.value)}
+                    placeholder="Comma-separated keywords e.g. magnetic whiteboard, office board, wall mounted, coaching"
+                    className="min-h-[5.75rem] w-full rounded-xl border border-line-strong bg-page p-3 text-caption leading-relaxed text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                  />
+                </label>
+                {rawTagsList.filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX)).length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {rawTagsList
+                      .filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX))
+                      .slice(0, 10)
+                      .map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-line bg-subtle px-2 py-0.5 text-[0.6875rem] font-medium text-ink-soft"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <details className="rounded-xl border border-line bg-page/65 px-3.5 py-2.5">
+              <summary className="flex cursor-pointer list-none items-center justify-between text-caption font-semibold text-ink">
+                <span>Advanced &amp; SEO Details (Web Address Slug, Brand &amp; Frame Switcher)</span>
+                <span className="text-[0.6875rem] font-normal text-muted">
+                  /product/{form.slug || slugify(form.name || "product-name")}
+                </span>
+              </summary>
+              <div className="mt-3 grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
+                      Web Address Slug (Auto)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setField("slug", slugify(form.name))}
+                      className="text-[0.6875rem] font-medium text-primary hover:underline"
+                    >
+                      Auto from name
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Link2 className="size-3.5 shrink-0 text-muted" aria-hidden />
+                    <input
+                      value={form.slug}
+                      onChange={(e) => setField("slug", e.target.value)}
+                      placeholder="auto-generated-from-name"
+                      className="h-9 w-full rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex flex-col gap-1">
+                  <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Brand</span>
+                  <input
+                    value={form.brand}
+                    onChange={(e) => setField("brand", e.target.value)}
+                    placeholder="Plusmark"
+                    className="h-9 w-full rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                  />
+                </label>
+
+                <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
+                        4-Frame Switcher Linking
+                      </p>
+                      <p className="text-caption text-ink-soft">
+                        Auto-links boards sharing Category, Board Type &amp; Surface across Series ({linkedFrameSiblings.length} {linkedFrameSiblings.length === 1 ? "frame" : "frames"} found).
+                      </p>
+                    </div>
+                    <input
+                      value={explicitFrameOverride === null ? "off" : explicitFrameOverride ?? ""}
+                      onChange={(e) => updateFrameOverrideTag(e.target.value)}
+                      placeholder={resolvedFrameGroup || "Auto group or custom key (or 'off')"}
+                      aria-label="Frame switcher group override"
+                      className="h-8 w-56 rounded-lg border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+                    />
+                  </div>
+                  {linkedFrameSiblings.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {linkedFrameSiblings.map((sib) => (
+                        <span
+                          key={sib.slug}
+                          className={classNames(
+                            "rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium",
+                            sib.isCurrent ? "bg-ink text-page" : "bg-subtle text-ink-soft"
+                          )}
+                        >
+                          {sib.seriesLabel}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </details>
           </div>
         )}
 
         {topDrawer === "tax" && (
-          <div className="grid gap-3 rounded-2xl bg-subtle/40 p-3.5 text-caption sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid gap-3 rounded-2xl border border-line bg-surface p-4 text-caption shadow-2xs sm:grid-cols-3 lg:grid-cols-6">
             <label className="flex flex-col gap-1 sm:col-span-2">
               <span className="text-[0.6875rem] font-medium text-muted">Selling mode</span>
               <select
                 value={form.price_mode}
                 onChange={(e) => setField("price_mode", e.target.value)}
-                className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption"
+                className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
               >
                 <option value="fixed">Online at listed prices</option>
                 <option value="on_request">Price on request</option>
@@ -461,19 +657,19 @@ export function AdminProductStudio({
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[0.6875rem] font-medium text-muted">GST %</span>
-              <input type="number" step="0.01" value={form.gst_rate} onChange={(e) => setField("gst_rate", e.target.value)} className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption" />
+              <input type="number" step="0.01" value={form.gst_rate} onChange={(e) => setField("gst_rate", e.target.value)} className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none" />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[0.6875rem] font-medium text-muted">HSN code</span>
-              <input value={form.hsn_code} onChange={(e) => setField("hsn_code", e.target.value)} placeholder="96100000" className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption" />
+              <input value={form.hsn_code} onChange={(e) => setField("hsn_code", e.target.value)} placeholder="96100000" className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none" />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[0.6875rem] font-medium text-muted">Min qty</span>
-              <input type="number" min={1} value={form.minimum_order_quantity} onChange={(e) => setField("minimum_order_quantity", e.target.value)} className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption" />
+              <input type="number" min={1} value={form.minimum_order_quantity} onChange={(e) => setField("minimum_order_quantity", e.target.value)} className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none" />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[0.6875rem] font-medium text-muted">Bulk quote at</span>
-              <input type="number" min={1} value={form.bulk_suggestion_quantity} onChange={(e) => setField("bulk_suggestion_quantity", e.target.value)} className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption" />
+              <input type="number" min={1} value={form.bulk_suggestion_quantity} onChange={(e) => setField("bulk_suggestion_quantity", e.target.value)} className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none" />
             </label>
             <div className="flex flex-wrap items-center gap-4 sm:col-span-3 lg:col-span-6">
               <label className="flex items-center gap-2 text-caption text-ink-soft">
@@ -489,31 +685,31 @@ export function AdminProductStudio({
         )}
 
         {topDrawer === "sizes" && (
-          <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-3.5">
+          <div className="flex flex-col gap-3.5 rounded-2xl border border-line bg-surface p-4 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-caption font-semibold text-ink">Sizes &amp; Bulk Discount</span>
+              <div>
+                <span className="text-caption font-semibold text-ink">Board Sizes &amp; Selling Prices (Single Unit)</span>
+                <p className="text-[0.75rem] text-muted">
+                  Click standard board sizes below to add/remove them immediately, then enter each size&apos;s Selling Price directly.
+                </p>
+              </div>
               <div className="flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => onAddOption("size")} className="rounded-full bg-surface px-3 py-1 text-[0.6875rem] font-medium hover:bg-hair">
-                  + Size Axis
-                </button>
-                <button type="button" onClick={() => onAddOption("color")} className="rounded-full bg-surface px-3 py-1 text-[0.6875rem] font-medium hover:bg-hair">
+                <button type="button" onClick={() => onAddOption("color")} className="rounded-full border border-line bg-page px-3 py-1 text-[0.6875rem] font-medium hover:border-ink/40">
                   + Colour Axis
                 </button>
-                <Button type="button" size="sm" variant="secondary" onClick={onBuildCombinations} className="h-7 rounded-full !border-0 !bg-surface px-3 text-[0.6875rem]">
-                  Build
-                </Button>
-                <Button type="button" size="sm" variant="secondary" onClick={onAddSingleVariant} className="h-7 rounded-full !border-0 !bg-surface px-3 text-[0.6875rem]">
-                  + Custom
-                </Button>
+                <button type="button" onClick={applyNoticeBoardColours} className="rounded-full border border-line bg-page px-3 py-1 text-[0.6875rem] font-medium text-primary hover:border-primary">
+                  + Notice Felt Colours
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowAllVariantsTable((v) => !v)}
-                  className="rounded-full bg-primary-soft/70 px-3 py-1 text-[0.6875rem] font-semibold text-primary"
+                  className="rounded-full border border-primary/30 bg-primary-soft/70 px-3 py-1 text-[0.6875rem] font-semibold text-primary"
                 >
-                  {showAllVariantsTable ? "Hide table" : `Table (${variants.length})`}
+                  {showAllVariantsTable ? "Hide table" : `All Rows (${variants.length})`}
                 </button>
               </div>
             </div>
+
             <div className="flex flex-wrap gap-1.5">
               {STANDARD_BOARD_SIZES.map((sz) => {
                 const active = addedSizeLabels.has(sz.label.toLowerCase());
@@ -523,8 +719,8 @@ export function AdminProductStudio({
                     type="button"
                     onClick={() => onToggleStandardSize(sz)}
                     className={classNames(
-                      "rounded-full px-3 py-1 text-[0.6875rem] font-medium transition-colors",
-                      active ? "bg-ink text-page" : "bg-surface text-ink-soft hover:bg-hair"
+                      "rounded-full border px-3 py-1 text-[0.6875rem] font-medium transition-colors",
+                      active ? "border-ink bg-ink text-page" : "border-line bg-page text-ink-soft hover:border-ink/40"
                     )}
                   >
                     {active ? "✓ " : "+ "}
@@ -533,45 +729,124 @@ export function AdminProductStudio({
                 );
               })}
             </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input
-                type="number"
-                value={basePrice}
-                onChange={(e) => setBasePrice(e.target.value)}
-                placeholder="Base ₹ for new variants"
-                className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
-              />
-              <input
-                type="number"
-                value={baseStock}
-                onChange={(e) => setBaseStock(e.target.value)}
-                placeholder="Starting stock (0)"
-                className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
-              />
-              <div className="flex items-center gap-1.5">
-                <Percent className="size-3.5 shrink-0 text-muted" aria-hidden />
-                <input
-                  type="number"
-                  min={0}
-                  max={95}
-                  value={bulkDiscount}
-                  onChange={(e) => setBulkDiscount(e.target.value)}
-                  placeholder="Bulk Disc %"
-                  className="h-8 w-full rounded-xl border-0 bg-surface px-2.5 text-caption"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    const pct = Number(bulkDiscount);
-                    if (Number.isFinite(pct) && pct > 0 && pct <= 95) onApplyBulkDiscount(pct);
-                    else onApplyBulkDiscount(0);
-                  }}
-                  className="h-8 rounded-full !border-0 !bg-surface px-3 text-[0.6875rem]"
-                >
-                  Apply
-                </Button>
+
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div className="flex flex-col gap-2 rounded-xl border border-line bg-page/60 p-3">
+                <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
+                  Add Custom Size Directly
+                </span>
+                <div className="grid gap-2 sm:grid-cols-[1fr_7.5rem_5.5rem_auto]">
+                  <input
+                    value={customSizeLabel}
+                    onChange={(e) => setCustomSizeLabel(e.target.value)}
+                    placeholder="e.g. 5 x 4 ft or 150 x 120 cm"
+                    className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={customSizePrice}
+                    onChange={(e) => setCustomSizePrice(e.target.value)}
+                    placeholder="Price ₹"
+                    className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    value={customSizeStock}
+                    onChange={(e) => setCustomSizeStock(e.target.value)}
+                    placeholder={baseStock || "10"}
+                    className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const lbl = customSizeLabel.trim();
+                      if (!lbl) {
+                        onAddSingleVariant();
+                        return;
+                      }
+                      onAddCustomSizeVariant?.(lbl, customSizePrice, customSizeStock || baseStock);
+                      setCustomSizeLabel("");
+                      setCustomSizePrice("");
+                    }}
+                    className="h-9 rounded-full px-4 text-caption"
+                  >
+                    <Plus className="size-3.5" aria-hidden />
+                    Add
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-xl border border-line bg-page/60 p-3">
+                <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
+                  Quick Fill Prices &amp; Bulk Discount
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    value={basePrice}
+                    onChange={(e) => setBasePrice(e.target.value)}
+                    placeholder="Quick price ₹"
+                    className="h-9 w-28 rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onApplyQuickFillPrice?.(basePrice, true)}
+                    className="h-9 rounded-full border border-line bg-surface px-3 text-[0.6875rem]"
+                  >
+                    Fill blanks
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onApplyQuickFillPrice?.(basePrice, false)}
+                    className="h-9 rounded-full border border-line bg-surface px-3 text-[0.6875rem]"
+                  >
+                    Set all
+                  </Button>
+                  <input
+                    type="number"
+                    value={baseStock}
+                    onChange={(e) => setBaseStock(e.target.value)}
+                    placeholder="Default stock"
+                    title="Default stock for newly clicked sizes"
+                    className="h-9 w-24 rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                  />
+                  <div className="flex items-center gap-1">
+                    <Percent className="size-3.5 shrink-0 text-muted" aria-hidden />
+                    <input
+                      type="number"
+                      min={0}
+                      max={95}
+                      value={bulkDiscount}
+                      onChange={(e) => setBulkDiscount(e.target.value)}
+                      placeholder="Disc %"
+                      className="h-9 w-20 rounded-xl border border-line-strong bg-surface px-2 text-caption text-ink focus:border-primary focus:outline-none"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const pct = Number(bulkDiscount);
+                        if (Number.isFinite(pct) && pct > 0 && pct <= 95) onApplyBulkDiscount(pct);
+                        else onApplyBulkDiscount(0);
+                      }}
+                      className="h-9 rounded-full border border-line bg-surface px-3 text-[0.6875rem]"
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                  {options.filter((o) => o.kind !== "size" && o.values.length > 0).length > 0 && (
+                    <Button type="button" size="sm" variant="secondary" onClick={onBuildCombinations} className="h-9 rounded-full border border-line bg-surface px-3 text-[0.6875rem]">
+                      Combine axes
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -644,6 +919,7 @@ export function AdminProductStudio({
                           <img
                             src={thumbSrc}
                             alt={m.alt || `Photo ${i + 1}`}
+                            referrerPolicy="no-referrer"
                             onError={() => setFailedPhotoKeys((prev) => ({ ...prev, [`${i}-${thumbSrc}`]: true }))}
                             className="size-full object-contain"
                           />
@@ -675,6 +951,7 @@ export function AdminProductStudio({
                       <img
                         src={activePhotoSrc}
                         alt={activePhoto?.alt || form.name}
+                        referrerPolicy="no-referrer"
                         onError={() => setFailedPhotoKeys((prev) => ({ ...prev, [`main-${safePhotoIdx}-${activePhotoSrc}`]: true }))}
                         className="h-full w-full object-contain"
                       />
@@ -741,9 +1018,13 @@ export function AdminProductStudio({
                     <input
                       value={activePhoto.public_id}
                       onChange={(e) =>
-                        setMedia(media.map((m, i) => (i === safePhotoIdx ? { ...m, public_id: e.target.value } : m)))
+                        setMedia(
+                          media.map((m, i) =>
+                            i === safePhotoIdx ? { ...m, public_id: normalizeMediaInput(e.target.value) } : m
+                          )
+                        )
                       }
-                      aria-label="Selected photo URL or Cloudinary ID"
+                      aria-label="Selected photo URL, Google Drive link, or ID"
                       className="h-8 rounded-xl border-0 bg-subtle/50 px-3 text-[0.6875rem] text-muted focus:bg-subtle focus:text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
                     />
                   )}
@@ -768,7 +1049,7 @@ export function AdminProductStudio({
                 <input
                   value={photoLinkInput}
                   onChange={(e) => setPhotoLinkInput(e.target.value)}
-                  placeholder="Paste image URL or ID"
+                  placeholder="Paste Google Drive share link, image URL, or ID"
                   className="h-8 w-full rounded-full border-0 bg-surface px-3.5 text-[0.6875rem] focus:outline-none focus:ring-2 focus:ring-ink/15"
                 />
                 <Button
@@ -777,7 +1058,9 @@ export function AdminProductStudio({
                   variant="secondary"
                   disabled={!photoLinkInput.trim()}
                   onClick={() => {
-                    setMedia([...media, { public_id: photoLinkInput.trim(), alt: form.name, source: "product" }]);
+                    const clean = normalizeMediaInput(photoLinkInput);
+                    if (!clean) return;
+                    setMedia([...media, { public_id: clean, alt: form.name, source: "product" }]);
                     setActivePhotoIdx(media.length);
                     setPhotoLinkInput("");
                   }}
@@ -817,8 +1100,8 @@ export function AdminProductStudio({
                 }}
                 placeholder="Enter product name"
                 className={classNames(
-                  "w-full rounded-xl border-0 px-2 py-1 font-display text-[1.5rem] font-bold leading-[1.2] tracking-[-0.015em] text-ink placeholder:text-muted/50 focus:bg-subtle/45 focus:outline-none sm:text-[1.75rem]",
-                  form.name.trim() ? "bg-transparent" : "bg-amber-50/50"
+                  "w-full rounded-xl border px-3 py-1.5 font-display text-[1.5rem] font-bold leading-[1.2] tracking-[-0.015em] text-ink placeholder:text-muted/50 focus:border-primary focus:outline-none sm:text-[1.75rem]",
+                  form.name.trim() ? "border-line-strong bg-surface" : "border-amber-300 bg-amber-50/50"
                 )}
               />
               <p className="text-body-sm leading-snug text-muted">
@@ -826,15 +1109,29 @@ export function AdminProductStudio({
                   selectedCategory?.name ||
                   "Surface & frame subtitle"}
               </p>
-              {!form.category_id && (
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setTopDrawer("basics")}
-                  className="self-start rounded-full bg-amber-50 px-3 py-1 text-caption font-medium text-amber-900"
+                  onClick={() => (onOpenCategoryPicker ? onOpenCategoryPicker() : setTopDrawer("basics"))}
+                  className={classNames(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-caption font-medium transition-colors",
+                    selectedCategory
+                      ? "border-line-strong bg-surface text-ink hover:border-primary"
+                      : "border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-500"
+                  )}
                 >
-                  + Choose category
+                  <FolderTree className="size-3.5 text-primary" aria-hidden />
+                  {selectedCategory ? `Category: ${selectedCategory.name}` : "+ Choose category"}
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => (onOpenCollectionPicker ? onOpenCollectionPicker() : setTopDrawer("basics"))}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-caption font-medium text-ink-soft transition-colors hover:border-primary hover:text-ink"
+                >
+                  <Layers className="size-3.5 text-muted" aria-hidden />
+                  {selectedSeries ? `${selectedSeries.kind === "collection" ? "Collection" : "Series"}: ${selectedSeries.name}` : "+ Collection"}
+                </button>
+              </div>
             </div>
 
             {/* Unified Price Display (matches storefront + GST & Prominent Discount) */}
@@ -850,7 +1147,9 @@ export function AdminProductStudio({
                     <span className="tabular font-display text-[1.625rem] font-bold leading-none text-ink sm:text-[1.75rem]">
                       {formatInr(previewPrice)}
                     </span>
-                    <span className="text-caption font-medium text-muted sm:text-body-sm">+ GST</span>
+                    <span className="text-caption font-medium text-muted sm:text-body-sm">
+                      {PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"}
+                    </span>
                     {previewMrp && previewDiscPct >= 1 && (
                       <span className="inline-flex items-center rounded-full bg-danger px-2.5 py-0.5 text-[0.75rem] font-bold tracking-wide text-onprimary tabular-nums">
                         {previewDiscPct}% OFF
@@ -894,7 +1193,7 @@ export function AdminProductStudio({
                 <div className="mt-1 flex flex-col gap-2.5 rounded-2xl bg-subtle/50 p-3">
                   {/* Amazon Row */}
                   <div className="grid items-center gap-2 sm:grid-cols-[1fr_7rem_auto]">
-                    <div className="flex min-w-0 items-center gap-2 rounded-xl bg-surface px-2.5">
+                    <div className="flex min-w-0 items-center gap-2 rounded-xl border border-line-strong bg-surface px-2.5">
                       <AmazonBlackLogo className="size-4 shrink-0 text-ink" />
                       <input
                         type="url"
@@ -923,7 +1222,7 @@ export function AdminProductStudio({
                       onChange={(e) => setField("amazon_price_inr", e.target.value)}
                       placeholder="Price ₹"
                       aria-label="Amazon price INR"
-                      className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                      className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                     />
                     <Button
                       type="button"
@@ -932,7 +1231,7 @@ export function AdminProductStudio({
                       loading={fetchingMarketplace === "amazon"}
                       disabled={!form.amazon_url.trim() || Boolean(fetchingMarketplace)}
                       onClick={() => void onFetchMarketplacePrice?.("amazon")}
-                      className="h-9 rounded-full !border-0 !bg-surface px-3 text-caption !text-ink hover:!bg-hair"
+                      className="h-9 rounded-full border border-line bg-surface px-3 text-caption !text-ink hover:!bg-hair"
                     >
                       Fetch
                     </Button>
@@ -940,7 +1239,7 @@ export function AdminProductStudio({
 
                   {/* Flipkart Row */}
                   <div className="grid items-center gap-2 sm:grid-cols-[1fr_7rem_auto]">
-                    <div className="flex min-w-0 items-center gap-2 rounded-xl bg-surface px-2.5">
+                    <div className="flex min-w-0 items-center gap-2 rounded-xl border border-line-strong bg-surface px-2.5">
                       <FlipkartBlackLogo className="size-4 shrink-0 text-ink" />
                       <input
                         type="url"
@@ -969,7 +1268,7 @@ export function AdminProductStudio({
                       onChange={(e) => setField("flipkart_price_inr", e.target.value)}
                       placeholder="Price ₹"
                       aria-label="Flipkart price INR"
-                      className="h-9 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                      className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                     />
                     <Button
                       type="button"
@@ -978,7 +1277,7 @@ export function AdminProductStudio({
                       loading={fetchingMarketplace === "flipkart"}
                       disabled={!form.flipkart_url.trim() || Boolean(fetchingMarketplace)}
                       onClick={() => void onFetchMarketplacePrice?.("flipkart")}
-                      className="h-9 rounded-full !border-0 !bg-surface px-3 text-caption !text-ink hover:!bg-hair"
+                      className="h-9 rounded-full border border-line bg-surface px-3 text-caption !text-ink hover:!bg-hair"
                     >
                       Fetch
                     </Button>
@@ -1091,26 +1390,44 @@ export function AdminProductStudio({
               )}
 
               {previewVariant && (
-                <div className="grid grid-cols-2 gap-2 rounded-2xl bg-subtle/50 p-3 sm:grid-cols-5">
-                  <label className="col-span-2 flex flex-col gap-0.5 sm:col-span-1">
+                <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-line bg-surface p-3.5 shadow-2xs sm:grid-cols-6">
+                  <label className="flex flex-col gap-0.5 sm:col-span-2">
                     <span className="text-[0.625rem] font-medium text-muted">Size</span>
                     <input
                       value={previewVariant.title}
                       onChange={(e) => onPatchVariant(safeVariantIdx, { title: e.target.value })}
-                      className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
+                      className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
                     />
                   </label>
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[0.625rem] font-medium text-muted">Price ₹</span>
+                  <label className="flex flex-col gap-0.5 sm:col-span-2">
+                    <span className="text-[0.625rem] font-medium text-muted">SKU</span>
+                    <input
+                      value={previewVariant.sku}
+                      onChange={(e) => onPatchVariant(safeVariantIdx, { sku: e.target.value })}
+                      className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-0.5 sm:col-span-2">
+                    <span className="text-[0.625rem] font-medium text-muted">Weight (g)</span>
+                    <input
+                      type="number"
+                      value={String(previewVariant.weight_g)}
+                      onChange={(e) => onPatchVariant(safeVariantIdx, { weight_g: e.target.value })}
+                      placeholder="grams"
+                      className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-0.5 sm:col-span-2">
+                    <span className="text-[0.625rem] font-medium text-muted">Selling Price ₹ ({PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})</span>
                     <input
                       type="number"
                       step="0.01"
                       value={previewVariant.price_inr}
                       onChange={(e) => onPatchVariant(safeVariantIdx, { price_inr: e.target.value })}
-                      className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
+                      className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
                     />
                   </label>
-                  <label className="flex flex-col gap-0.5">
+                  <label className="flex flex-col gap-0.5 sm:col-span-2">
                     <span className="text-[0.625rem] font-medium text-muted">M.R.P. ₹</span>
                     <input
                       type="number"
@@ -1118,7 +1435,7 @@ export function AdminProductStudio({
                       value={previewVariant.compare_at_inr}
                       onChange={(e) => onPatchVariant(safeVariantIdx, { compare_at_inr: e.target.value })}
                       placeholder="None"
-                      className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
+                      className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
                     />
                   </label>
                   <label className="flex flex-col gap-0.5">
@@ -1136,7 +1453,7 @@ export function AdminProductStudio({
                           onPatchVariant(safeVariantIdx, onDiscountVariantRow(previewVariant, Math.min(95, pct)));
                         }
                       }}
-                      className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
+                      className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
                     />
                   </label>
                   <label className="flex flex-col gap-0.5">
@@ -1145,9 +1462,40 @@ export function AdminProductStudio({
                       type="number"
                       value={previewVariant.stock}
                       onChange={(e) => onPatchVariant(safeVariantIdx, { stock: e.target.value })}
-                      className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
+                      className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
                     />
                   </label>
+                </div>
+              )}
+
+              {linkedFrameSiblings.length > 1 && (
+                <div className="pt-0.5" aria-label="Linked 4-frame switcher preview">
+                  <div className="flex items-center justify-between gap-2 pb-1.5">
+                    <p className="text-body-sm">
+                      <span className="font-medium text-ink">Frame</span>
+                      {selectedSeries && <span className="text-muted"> · {selectedSeries.name}</span>}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setTopDrawer("basics")}
+                      className="text-[0.6875rem] font-medium text-primary hover:underline"
+                    >
+                      Configure group
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {linkedFrameSiblings.map((sib) => (
+                      <span
+                        key={sib.slug}
+                        className={classNames(
+                          "inline-flex items-center rounded-full px-3 py-1 text-[0.75rem] font-medium",
+                          sib.isCurrent ? "bg-ink text-page" : "bg-subtle/60 text-ink-soft"
+                        )}
+                      >
+                        {sib.seriesLabel}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -1211,9 +1559,9 @@ export function AdminProductStudio({
 
         {/* Optional Expanded Options & Full Variants Drawer when requested */}
         {showAllVariantsTable && (
-          <div className="mt-6 rounded-2xl bg-subtle/50 p-5">
+          <div className="mt-6 rounded-2xl border border-line bg-surface p-5 shadow-2xs">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-h4 font-bold text-ink">Options & All Variant Rows</h3>
+              <h3 className="font-display text-h4 font-bold text-ink">All Size Variants &amp; Direct Pricing</h3>
               <button type="button" onClick={() => setShowAllVariantsTable(false)} className="text-caption font-medium text-primary hover:underline">
                 Collapse
               </button>
@@ -1222,18 +1570,18 @@ export function AdminProductStudio({
             {options.length > 0 && (
               <div className="mb-4 flex flex-col gap-3">
                 {options.map((o, i) => (
-                  <div key={i} className="rounded-2xl bg-surface p-3.5">
+                  <div key={i} className="rounded-2xl border border-line bg-page/55 p-3.5">
                     <div className="grid gap-2 sm:grid-cols-[1fr_9rem_auto]">
                       <input
                         value={o.name}
                         onChange={(e) => onPatchOption(i, { name: e.target.value })}
                         placeholder="Option name (Size, Colour...)"
-                        className="h-9 rounded-xl border-0 bg-subtle/55 px-2.5 text-caption font-semibold"
+                        className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption font-semibold"
                       />
                       <select
                         value={o.kind}
                         onChange={(e) => onPatchOption(i, { kind: e.target.value as Option["kind"] })}
-                        className="h-9 rounded-xl border-0 bg-subtle/55 px-2 text-caption"
+                        className="h-9 rounded-xl border border-line-strong bg-surface px-2 text-caption"
                       >
                         <option value="size">Size</option>
                         <option value="color">Colour</option>
@@ -1246,14 +1594,14 @@ export function AdminProductStudio({
                     <div className="mt-2 flex flex-col gap-1.5">
                       {o.values.map((v, k) => (
                         <div key={k} className="grid items-center gap-1.5 sm:grid-cols-[1fr_5rem_5rem_7rem_auto]">
-                          <input value={v.value} onChange={(e) => onPatchValue(i, k, { value: e.target.value })} className="h-8 rounded-xl border-0 bg-subtle/55 px-2 text-caption" />
+                          <input value={v.value} onChange={(e) => onPatchValue(i, k, { value: e.target.value })} className="h-8 rounded-xl border border-line-strong bg-surface px-2 text-caption" />
                           {o.kind === "size" ? (
-                            <input type="number" placeholder="W cm" value={String(v.width_cm)} onChange={(e) => onPatchValue(i, k, { width_cm: e.target.value })} className="h-8 rounded-xl border-0 bg-subtle/55 px-2 text-caption" />
+                            <input type="number" placeholder="W cm" value={String(v.width_cm)} onChange={(e) => onPatchValue(i, k, { width_cm: e.target.value })} className="h-8 rounded-xl border border-line-strong bg-surface px-2 text-caption" />
                           ) : <span />}
                           {o.kind === "size" ? (
-                            <input type="number" placeholder="H cm" value={String(v.height_cm)} onChange={(e) => onPatchValue(i, k, { height_cm: e.target.value })} className="h-8 rounded-xl border-0 bg-subtle/55 px-2 text-caption" />
+                            <input type="number" placeholder="H cm" value={String(v.height_cm)} onChange={(e) => onPatchValue(i, k, { height_cm: e.target.value })} className="h-8 rounded-xl border border-line-strong bg-surface px-2 text-caption" />
                           ) : <span />}
-                          <input type="number" placeholder="Price ₹" value={o.priceBy[v.value] ?? ""} onChange={(e) => onPatchOption(i, { priceBy: { ...o.priceBy, [v.value]: e.target.value } })} className="h-8 rounded-xl border-0 bg-subtle/55 px-2 text-caption" />
+                          <input type="number" placeholder="Price ₹" value={o.priceBy[v.value] ?? ""} onChange={(e) => onPatchOption(i, { priceBy: { ...o.priceBy, [v.value]: e.target.value } })} className="h-8 rounded-xl border border-line-strong bg-surface px-2 text-caption" />
                           <button type="button" onClick={() => onPatchOption(i, { values: o.values.filter((_, m) => m !== k) })} className="px-2 text-muted hover:text-danger">×</button>
                         </div>
                       ))}
@@ -1266,8 +1614,8 @@ export function AdminProductStudio({
                           inp.value = "";
                         }}
                       >
-                        <input name="v" className="h-8 flex-1 rounded-xl border-0 bg-subtle/55 px-2.5 text-caption" placeholder="Add values separated by commas..." />
-                        <Button type="submit" size="sm" variant="secondary" className="h-8 rounded-full !border-0 !bg-subtle px-3 text-caption">Add</Button>
+                        <input name="v" className="h-8 flex-1 rounded-xl border border-line-strong bg-surface px-2.5 text-caption" placeholder="Add values separated by commas..." />
+                        <Button type="submit" size="sm" variant="secondary" className="h-8 rounded-full border border-line bg-surface px-3 text-caption">Add</Button>
                       </form>
                     </div>
                   </div>
@@ -1276,25 +1624,25 @@ export function AdminProductStudio({
             )}
 
             {variants.length > 0 && (
-              <div className="overflow-x-auto rounded-xl bg-surface p-2">
+              <div className="overflow-x-auto rounded-xl border border-line bg-page p-2">
                 <table className="w-full min-w-[54rem] border-collapse text-caption">
                   <thead>
-                    <tr className="text-left text-[0.6875rem] uppercase text-muted">
-                      {["Title", "SKU", "Price ₹", "MRP ₹", "Disc %", "Stock", "Sell", ""].map((h) => (
-                        <th key={h} className="px-1.5 py-1.5 font-medium">{h}</th>
+                    <tr className="border-b border-line text-left text-[0.6875rem] uppercase text-muted">
+                      {["Title", "SKU", `Selling ₹ (${PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})`, "MRP ₹", "Disc %", "Wt (g)", "Stock", "Sell", ""].map((h) => (
+                        <th key={h} className="px-1.5 py-2 font-medium">{h}</th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-line/60">
                     {variants.map((v, i) => {
                       const d = computeDiscountPercent(num(String(v.price_inr)), num(String(v.compare_at_inr)));
                       return (
                         <tr key={v.id ?? i}>
-                          <td className="px-1.5 py-1"><input className="h-8 w-36 rounded-lg border-0 bg-subtle/55 px-2" value={v.title} onChange={(e) => onPatchVariant(i, { title: e.target.value })} /></td>
-                          <td className="px-1.5 py-1"><input className="h-8 w-40 rounded-lg border-0 bg-subtle/55 px-2" value={v.sku} onChange={(e) => onPatchVariant(i, { sku: e.target.value })} /></td>
-                          <td className="px-1.5 py-1"><input type="number" className="h-8 w-24 rounded-lg border-0 bg-subtle/55 px-2" value={v.price_inr} onChange={(e) => onPatchVariant(i, { price_inr: e.target.value })} /></td>
-                          <td className="px-1.5 py-1"><input type="number" className="h-8 w-24 rounded-lg border-0 bg-subtle/55 px-2" value={v.compare_at_inr} onChange={(e) => onPatchVariant(i, { compare_at_inr: e.target.value })} /></td>
-                          <td className="px-1.5 py-1">
+                          <td className="px-1.5 py-1.5"><input className="h-8 w-36 rounded-lg border border-line-strong bg-surface px-2" value={v.title} onChange={(e) => onPatchVariant(i, { title: e.target.value })} /></td>
+                          <td className="px-1.5 py-1.5"><input className="h-8 w-40 rounded-lg border border-line-strong bg-surface px-2" value={v.sku} onChange={(e) => onPatchVariant(i, { sku: e.target.value })} /></td>
+                          <td className="px-1.5 py-1.5"><input type="number" className="h-8 w-24 rounded-lg border border-line-strong bg-surface px-2" value={v.price_inr} onChange={(e) => onPatchVariant(i, { price_inr: e.target.value })} /></td>
+                          <td className="px-1.5 py-1.5"><input type="number" className="h-8 w-24 rounded-lg border border-line-strong bg-surface px-2" value={v.compare_at_inr} onChange={(e) => onPatchVariant(i, { compare_at_inr: e.target.value })} /></td>
+                          <td className="px-1.5 py-1.5">
                             <input
                               type="number"
                               min={0}
@@ -1306,12 +1654,13 @@ export function AdminProductStudio({
                                 const pct = raw === "" ? 0 : Number(raw);
                                 if (Number.isFinite(pct) && pct >= 0) onPatchVariant(i, onDiscountVariantRow(v, Math.min(95, pct)));
                               }}
-                              className="h-8 w-16 rounded-lg border-0 bg-subtle/55 px-1 text-center"
+                              className="h-8 w-16 rounded-lg border border-line-strong bg-surface px-1 text-center"
                             />
                           </td>
-                          <td className="px-1.5 py-1"><input type="number" className="h-8 w-20 rounded-lg border-0 bg-subtle/55 px-2" value={v.stock} onChange={(e) => onPatchVariant(i, { stock: e.target.value })} /></td>
-                          <td className="px-1.5 py-1 text-center"><input type="checkbox" checked={v.available} onChange={(e) => onPatchVariant(i, { available: e.target.checked })} /></td>
-                          <td className="px-1.5 py-1"><button type="button" onClick={() => setVariants(variants.filter((_, j) => j !== i))} className="text-muted hover:text-danger">Remove</button></td>
+                          <td className="px-1.5 py-1.5"><input type="number" className="h-8 w-20 rounded-lg border border-line-strong bg-surface px-2" placeholder="g" value={String(v.weight_g)} onChange={(e) => onPatchVariant(i, { weight_g: e.target.value })} /></td>
+                          <td className="px-1.5 py-1.5"><input type="number" className="h-8 w-20 rounded-lg border border-line-strong bg-surface px-2" value={v.stock} onChange={(e) => onPatchVariant(i, { stock: e.target.value })} /></td>
+                          <td className="px-1.5 py-1.5 text-center"><input type="checkbox" checked={v.available} onChange={(e) => onPatchVariant(i, { available: e.target.checked })} /></td>
+                          <td className="px-1.5 py-1.5"><button type="button" onClick={() => setVariants(variants.filter((_, j) => j !== i))} className="text-muted hover:text-danger">Remove</button></td>
                         </tr>
                       );
                     })}
@@ -1338,13 +1687,13 @@ export function AdminProductStudio({
                           First paragraph appears directly beneath Add to cart; remaining paragraphs & specs appear inside this tab.
                         </p>
                         <textarea
-                          rows={7}
+                          rows={8}
                           value={form.description}
                           onChange={(e) => setField("description", e.target.value)}
-                          placeholder="Write overview..."
+                          placeholder="Write detailed product description, features, room usage, and benefits..."
                           className={classNames(
-                            "mt-3 w-full rounded-2xl border-0 p-4 text-body-sm leading-relaxed text-ink focus:outline-none focus:ring-2 focus:ring-ink/15",
-                            form.description.trim() ? "bg-subtle/45 focus:bg-subtle/60" : "bg-amber-50/60"
+                            "mt-3 min-h-[12rem] w-full rounded-2xl border p-4 text-body-sm leading-relaxed text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15",
+                            form.description.trim() ? "border-line-strong bg-surface" : "border-amber-300 bg-amber-50/50"
                           )}
                         />
                       </div>
@@ -1352,14 +1701,14 @@ export function AdminProductStudio({
                       <div className="flex flex-col gap-4">
                         <h3 className="font-display text-lg font-bold text-ink">Specifications</h3>
 
-                        <div className="rounded-2xl bg-subtle/45 p-3.5 text-body-sm">
+                        <div className="rounded-2xl border border-line bg-surface p-4 text-body-sm">
                           <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 py-1.5">
                             <span className="font-medium text-muted">Surface</span>
                             <input
                               value={form.surface}
                               onChange={(e) => setField("surface", e.target.value)}
                               placeholder="e.g. High Gloss Marker HPL"
-                              className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                              className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                             />
                           </div>
                           <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 py-1.5">
@@ -1368,7 +1717,7 @@ export function AdminProductStudio({
                               value={form.frame}
                               onChange={(e) => setField("frame", e.target.value)}
                               placeholder="e.g. Anodized aluminium"
-                              className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                              className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                             />
                           </div>
                           <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 py-1.5">
@@ -1377,7 +1726,7 @@ export function AdminProductStudio({
                               value={form.corners}
                               onChange={(e) => setField("corners", e.target.value)}
                               placeholder="e.g. ABS Dual-Tone"
-                              className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                              className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                             />
                           </div>
                           <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 py-1.5">
@@ -1387,7 +1736,7 @@ export function AdminProductStudio({
                                 value={form.board_type}
                                 onChange={(e) => setField("board_type", e.target.value as BoardType)}
                                 aria-label="Board type"
-                                className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
+                                className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption"
                               >
                                 <option value="n/a">Not applicable</option>
                                 <option value="non-magnetic">Non-magnetic</option>
@@ -1398,7 +1747,7 @@ export function AdminProductStudio({
                                 value={form.surface_kind}
                                 onChange={(e) => setField("surface_kind", e.target.value as SurfaceKind)}
                                 aria-label="Surface kind"
-                                className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption"
+                                className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption"
                               >
                                 <option value="other">Other</option>
                                 <option value="marker">Marker (white)</option>
@@ -1426,7 +1775,7 @@ export function AdminProductStudio({
                           )}
                         </div>
 
-                        <div className="rounded-2xl bg-subtle/45 p-4">
+                        <div className="rounded-2xl border border-line bg-surface p-4">
                           <SpecBuilder
                             specs={specs}
                             onChange={setSpecs}
@@ -1454,22 +1803,22 @@ export function AdminProductStudio({
                           GST {form.gst_rate || "12"}%{form.hsn_code ? ` · HSN ${form.hsn_code}` : ""} (bulk at {form.bulk_suggestion_quantity || "5"} units)
                         </p>
                       </div>
-                      <div className="grid gap-2.5 rounded-2xl bg-subtle/45 p-4 sm:grid-cols-2">
+                      <div className="grid gap-2.5 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2">
                         <label className="flex flex-col gap-1">
                           <span className="text-[0.6875rem] font-medium text-muted">GST %</span>
-                          <input type="number" step="0.01" value={form.gst_rate} onChange={(e) => setField("gst_rate", e.target.value)} className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption" />
+                          <input type="number" step="0.01" value={form.gst_rate} onChange={(e) => setField("gst_rate", e.target.value)} className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption" />
                         </label>
                         <label className="flex flex-col gap-1">
                           <span className="text-[0.6875rem] font-medium text-muted">HSN code</span>
-                          <input value={form.hsn_code} onChange={(e) => setField("hsn_code", e.target.value)} className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption" />
+                          <input value={form.hsn_code} onChange={(e) => setField("hsn_code", e.target.value)} className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption" />
                         </label>
                         <label className="flex flex-col gap-1">
                           <span className="text-[0.6875rem] font-medium text-muted">Min order qty</span>
-                          <input type="number" min={1} value={form.minimum_order_quantity} onChange={(e) => setField("minimum_order_quantity", e.target.value)} className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption" />
+                          <input type="number" min={1} value={form.minimum_order_quantity} onChange={(e) => setField("minimum_order_quantity", e.target.value)} className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption" />
                         </label>
                         <label className="flex flex-col gap-1">
                           <span className="text-[0.6875rem] font-medium text-muted">Bulk suggestion qty</span>
-                          <input type="number" min={1} value={form.bulk_suggestion_quantity} onChange={(e) => setField("bulk_suggestion_quantity", e.target.value)} className="h-8 rounded-xl border-0 bg-surface px-2.5 text-caption" />
+                          <input type="number" min={1} value={form.bulk_suggestion_quantity} onChange={(e) => setField("bulk_suggestion_quantity", e.target.value)} className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption" />
                         </label>
                       </div>
                     </div>
@@ -1541,6 +1890,7 @@ export function AdminProductStudio({
                                 <img
                                   src={imageUrl(m.public_id.trim(), { fit: "scale", width: 1600 })}
                                   alt={m.alt || `A+ banner ${i + 1}`}
+                                  referrerPolicy="no-referrer"
                                   className="block h-auto w-full object-cover"
                                 />
                               ) : (
@@ -1552,8 +1902,8 @@ export function AdminProductStudio({
                                 <span className="font-semibold text-muted">#{i + 1}</span>
                                 <input
                                   value={m.public_id}
-                                  onChange={(e) => setAPlusMedia(aPlusMedia.map((x, j) => (j === i ? { ...x, public_id: e.target.value } : x)))}
-                                  placeholder="Image link or ID"
+                                  onChange={(e) => setAPlusMedia(aPlusMedia.map((x, j) => (j === i ? { ...x, public_id: normalizeMediaInput(e.target.value) } : x)))}
+                                  placeholder="Google Drive share link, image URL, or ID"
                                   className="h-7 min-w-[12rem] flex-1 rounded-lg border-0 bg-surface px-2.5 text-caption"
                                 />
                                 <input
@@ -1595,7 +1945,7 @@ export function AdminProductStudio({
                         <input
                           value={aPlusLinkInput}
                           onChange={(e) => setAPlusLinkInput(e.target.value)}
-                          placeholder="Paste A+ banner URL / ID"
+                          placeholder="Paste Google Drive link, A+ banner URL, or ID"
                           className="h-9 min-w-[14rem] flex-1 rounded-full border-0 bg-subtle/55 px-4 text-caption"
                         />
                         <Button
@@ -1604,7 +1954,9 @@ export function AdminProductStudio({
                           variant="secondary"
                           disabled={!aPlusLinkInput.trim()}
                           onClick={() => {
-                            setAPlusMedia([...aPlusMedia, { public_id: aPlusLinkInput.trim(), alt: `${form.name || "Product"} showcase` }]);
+                            const clean = normalizeMediaInput(aPlusLinkInput);
+                            if (!clean) return;
+                            setAPlusMedia([...aPlusMedia, { public_id: clean, alt: `${form.name || "Product"} showcase` }]);
                             setAPlusLinkInput("");
                           }}
                           className="h-9 rounded-full !border-0 !bg-subtle px-4 text-caption"

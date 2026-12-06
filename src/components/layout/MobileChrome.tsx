@@ -90,24 +90,32 @@ export function MobileChromeProvider({ children }: { children: React.ReactNode }
     <MobileChromeContext.Provider value={value}>
       {children}
       {searchOpen && (
-        <div className="fixed inset-0 z-[700] flex flex-col bg-page pt-[env(safe-area-inset-top)] lg:hidden">
-          <div className="flex items-center px-3 py-2.5">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(false)}
-              aria-label="Close search"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-subtle"
-            >
-              <ArrowLeft className="size-5" aria-hidden />
-            </button>
-          </div>
-          <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2">
-            <SearchPanel
-              id="mobile-search-overlay"
-              label="Search products (mobile overlay)"
-              variant="inline"
-              autoFocus
-            />
+        <div
+          className="fixed inset-0 z-[700] flex flex-col bg-page pt-[env(safe-area-inset-top)] lg:items-center lg:justify-start lg:bg-scrim/45 lg:px-6 lg:pt-20 lg:backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSearchOpen(false);
+          }}
+        >
+          <div className="flex w-full flex-col lg:max-w-2xl lg:overflow-hidden lg:rounded-2xl lg:bg-page lg:p-5 lg:shadow-lift">
+            <div className="flex items-center justify-between px-3 py-2.5 lg:px-0 lg:pb-3 lg:pt-0">
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                aria-label="Close search"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-subtle lg:size-9"
+              >
+                <ArrowLeft className="size-5 lg:size-4" aria-hidden />
+              </button>
+              <span className="hidden text-caption font-medium text-muted lg:inline">Press Esc to close</span>
+            </div>
+            <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2 lg:max-h-[70vh] lg:px-1 lg:pb-1 lg:pt-1">
+              <SearchPanel
+                id="global-search-overlay"
+                label="Search products"
+                variant="inline"
+                autoFocus
+              />
+            </div>
           </div>
         </div>
       )}
@@ -130,6 +138,7 @@ export function MobileChromeProvider({ children }: { children: React.ReactNode }
           >
             <Link
               href="/shop"
+              prefetch={false}
               onClick={() => setCategoriesOpen(false)}
               className="flex min-h-[3.5rem] items-center gap-3 border-b border-line text-body font-medium text-ink"
             >
@@ -141,6 +150,7 @@ export function MobileChromeProvider({ children }: { children: React.ReactNode }
                 <li key={category.id} className="border-b border-line">
                   <Link
                     href={`/shop/${category.slug}`}
+                    prefetch={false}
                     onClick={() => setCategoriesOpen(false)}
                     className="flex min-h-[3.75rem] items-center gap-3 py-2 text-body-sm font-medium text-ink"
                   >

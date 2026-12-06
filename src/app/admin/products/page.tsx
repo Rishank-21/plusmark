@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { LayoutGrid, List, Plus, RefreshCw } from "lucide-react";
+import { FileSpreadsheet, LayoutGrid, List, Plus, RefreshCw } from "lucide-react";
+import { AdminPriceImportModal, type ExportSkuRow } from "@/components/admin/AdminPriceImportModal";
 import { AdminProductCard, type AdminCardVariant, type AdminListingProduct } from "@/components/admin/AdminProductCard";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { ErrorLine, Input, Loading, Pick, Pill, SimpleTable } from "@/components/admin/kit";
@@ -24,6 +25,7 @@ export default function AdminProductsPage() {
   const [discountPctInput, setDiscountPctInput] = useState("");
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [syncingMp, setSyncingMp] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const syncMarketplacePrices = async () => {
     setSyncingMp(true);
@@ -82,7 +84,8 @@ export default function AdminProductsPage() {
       client.from("series").select("id,name").order("rank"),
       client
         .from("product_variants")
-        .select("id,product_id,sku,title,price_mode,price_inr,compare_at_inr,stock,track_inventory,available,sort_order")
+        .select("id,product_id,sku,title,price_mode,price_inr,compare_at_inr,stock,track_inventory,available,sort_order,pack_qty")
+        .eq("pack_qty", 1)
         .order("sort_order")
         .limit(5000)
     ]);
@@ -200,10 +203,41 @@ export default function AdminProductsPage() {
       }));
   }, [discountTarget, discountPctInput, variantsByProduct]);
 
+  const exportSkuRows = useMemo<ExportSkuRow[]>(() => {
+    const prodMap = new Map((q.data?.active ?? []).map((p) => [p.id, p]));
+    return (q.data?.variants ?? []).flatMap((v) => {
+      const prod = prodMap.get(v.product_id);
+      if (!prod) return [];
+      return [
+        {
+          sku: v.sku,
+          productSlug: prod.slug,
+          productName: prod.name,
+          seriesId: prod.series_id ?? "",
+          size: v.title,
+          priceInr: v.price_inr,
+          mrpInr: v.compare_at_inr
+        }
+      ];
+    });
+  }, [q.data?.active, q.data?.variants]);
+
+  const statusCounts = useMemo(() => {
+    const activeList = q.data?.active ?? [];
+    const archivedList = q.data?.archived ?? [];
+    return {
+      active: activeList.length,
+      published: activeList.filter((p) => p.published).length,
+      draft: activeList.filter((p) => !p.published).length,
+      archived: archivedList.length
+    };
+  }, [q.data]);
+
   return (
     <>
       <AdminPageHeader
         title="Products"
+        lede="Manage pricing, stock, photos and series cleanly from one place."
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Products" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -235,17 +269,24 @@ export default function AdminProductsPage() {
               type="button"
               size="sm"
               variant="secondary"
+              onClick={() => setImportOpen(true)}
+              className="rounded-full !border-0 !bg-surface !text-ink ring-1 ring-line hover:!bg-subtle"
+            >
+              <FileSpreadsheet className="size-3.5" aria-hidden />
+              Bulk prices
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
               loading={syncingMp}
               disabled={syncingMp}
               onClick={() => void syncMarketplacePrices()}
-              className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+              className="rounded-full !border-0 !bg-surface !text-ink ring-1 ring-line hover:!bg-subtle"
             >
               <RefreshCw className="size-3.5" aria-hidden />
-              Sync Amazon / Flipkart
+              Marketplace sync
             </Button>
-            <ButtonLink href="/admin/collections" size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair">
-              Collections & Series
-            </ButtonLink>
             <ButtonLink href="/admin/products/new" size="sm" className="rounded-full">
               <Plus className="size-4" aria-hidden />
               New product
@@ -254,25 +295,42 @@ export default function AdminProductsPage() {
         }
       />
 
-      <div className="mb-5 grid gap-3 rounded-2xl bg-subtle/50 p-4 sm:grid-cols-3">
-        <Input label="Search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or slug" />
-        <Pick
-          label="Category"
-          value={category}
-          onChange={setCategory}
-          options={[["", "All categories"], ...topCats.map((c) => [c.id, c.name] as [string, string])]}
-        />
-        <Pick
-          label="Status"
-          value={show}
-          onChange={setShow}
-          options={[
-            ["active", "All active"],
-            ["published", "Live"],
-            ["draft", "Drafts"],
-            ["archived", "Archived"]
-          ]}
-        />
+      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-line/70 bg-surface p-4">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Product status filter">
+          {(
+            [
+              ["active", "All active", statusCounts.active],
+              ["published", "Live", statusCounts.published],
+              ["draft", "Drafts", statusCounts.draft],
+              ["archived", "Archived", statusCounts.archived]
+            ] as const
+          ).map(([key, label, count]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setShow(key)}
+              className={classNames(
+                "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-caption font-semibold transition-colors",
+                show === key ? "bg-ink text-page" : "bg-subtle/75 text-ink-soft hover:bg-subtle hover:text-ink"
+              )}
+            >
+              <span>{label}</span>
+              <span className={classNames("tabular text-[0.6875rem]", show === key ? "text-page/80" : "text-muted")}>
+                {count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="Search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by product name or slug" />
+          <Pick
+            label="Category"
+            value={category}
+            onChange={setCategory}
+            options={[["", "All categories"], ...topCats.map((c) => [c.id, c.name] as [string, string])]}
+          />
+        </div>
       </div>
 
       {q.error && <ErrorLine message={q.error} onRetry={q.reload} />}
@@ -448,6 +506,13 @@ export default function AdminProductsPage() {
           </div>
         </div>
       </Modal>
+
+      <AdminPriceImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onApplied={q.reload}
+        exportRows={exportSkuRows}
+      />
     </>
   );
 }

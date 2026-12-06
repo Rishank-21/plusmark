@@ -162,6 +162,36 @@ export const CATALOG_COPY: Record<string, CatalogCopy> = {
     usage: "Chalk writing with magnetic accessories",
     surface: "Resin coated writing surface for chalk (green)"
   },
+  "eco-premium-magnetic-board": {
+    about: [
+      "The Eco Premium Magnetic White Board combines a resin-coated magnetic steel writing face with a ribbed anodized aluminium frame and ABS dual-tone corners.",
+      "Built for dry-erase marker writing alongside magnetic charts, notes and dusters, with a rigid 750-density engineered wood or softboard core across compact and institutional sizes."
+    ],
+    built: [
+      "Surface — Magnetic Steel Dry-Erase Writing Face for markers and magnets",
+      "Frame — Ribbed silver anodized aluminium frame with ABS dual-tone safety corners",
+      "Core — 750-Density Engineered Wood / Softboard core (no honeycomb core)",
+      "Mounting — Supports horizontal and vertical wall installation",
+      "Warranty — 1-year manufacturer warranty against manufacturing defects"
+    ],
+    usage: "Home study, offices, tuition centres and schools needing magnetic dry-erase display",
+    surface: "Magnetic Steel Dry-Erase Writing Face"
+  },
+  "eco-premium-magnetic-chalk-board": {
+    about: [
+      "The Eco Premium Magnetic Chalk Board features a low-glare green magnetic chalk writing surface enclosed in a ribbed anodized aluminium frame with ABS dual-tone corners.",
+      "Designed for smooth dust or liquid chalk writing with magnetic accessories, providing wide-angle classroom and home visibility without reflections."
+    ],
+    built: [
+      "Surface — Glare-Free Magnetic Chalkboard Surface for chalk and magnets",
+      "Frame — Ribbed silver anodized aluminium frame with ABS dual-tone safety corners",
+      "Core — 750-Density Engineered Wood / Softboard core (no honeycomb core)",
+      "Mounting — Supports horizontal and vertical wall installation",
+      "Warranty — 1-year manufacturer warranty against manufacturing defects"
+    ],
+    usage: "Classrooms, tuition areas, home study and studios needing magnetic chalkboard use",
+    surface: "Glare-Free Magnetic Chalkboard Surface"
+  },
   "deluxe-standard-magnetic-board": {
     about: [
       "The Deluxe Standard Magnetic Board has a resin-coated writing surface available in white and green options. It is suitable for standard magnetic accessories.",
@@ -288,33 +318,33 @@ export const CATALOG_COPY: Record<string, CatalogCopy> = {
   /* --------------------------- Notice boards ---------------------------- */
   "metallic-premium-notice-board": {
     about: [
-      "The Metallic Premium Notice Board is built on premium aluminium construction with Signature Dual-Tone Corners. A 2 mm Blazer Cloth surface holds colour for the long term over a soft, pin-friendly core made for frequent and heavy pin usage.",
-      "It is the highest grade of the range, designed for long-term institutional use. Available colours: Royal & Navy Blue, Almond & Dark Green, Red, Maroon, Light Gray and Dark Gray."
+      "The Metallic Premium Notice Board is built on heavy-duty aluminium framing with Signature Dual-Tone Corners. A 2 mm Blazer Cloth surface holds colour for the long term over a soft pin-friendly core made for frequent heavy pinning.",
+      "Offered in 6 cloth colours: Blue, Green, Maroon, Red, Navy Blue and Grey."
     ],
     built: [
-      "Material — Premium aluminium construction with Signature Dual-Tone Corners",
-      "Surface — 2 mm Blazer Cloth with long-lasting colour retention",
+      "Material — Heavy-duty anodized aluminium construction with Signature Dual-Tone Corners",
+      "Surface — Premium 2 mm Blazer Cloth with long-lasting colour retention",
       "Core — Soft pin-friendly core for frequent and heavy pin usage",
       "Durability — Highest grade, designed for long-term institutional use",
-      "Colours — Royal & Navy Blue, Almond & Dark Green, Red, Maroon, Light Gray, Dark Gray"
+      "Colours — Blue, Green, Maroon, Red, Navy Blue, Grey"
     ],
     usage: "Schools, colleges, corporate and government offices",
-    surface: "2 mm Blazer Cloth"
+    surface: "Premium 2 mm Blazer Cloth Pin-Up Surface"
   },
   "eco-premium-notice-board": {
     about: [
-      "The Eco Premium Notice Board uses premium-grade construction for reliable performance. Its 2 mm Blazer Cloth surface suits regular institutional use over a soft core made for repeated pinning.",
-      "It is long-lasting with consistent performance. Available colours: Royal & Navy Blue, Almond & Dark Green, Red, Maroon, Light Gray and Dark Gray."
+      "The Eco Premium Notice Board pairs a Super Fine Velvet Pin-Up surface over a soft cushion core with a ribbed anodized aluminium frame and ABS dual-tone corners.",
+      "Offered in Blue, Green and Maroon across 6 standard sizes (1.5 × 2 ft to 3 × 4 ft) and multi-board institutional packs."
     ],
     built: [
-      "Material — Premium-grade construction for reliable performance",
-      "Surface — 2 mm Blazer Cloth suitable for regular institutional use",
-      "Core — Soft core material for repeated pinning",
-      "Durability — Long-lasting with consistent performance",
-      "Colours — Royal & Navy Blue, Almond & Dark Green, Red, Maroon, Light Gray, Dark Gray"
+      "Material — Premium-grade construction with ABS dual-tone safety corners",
+      "Surface — Super Fine Velvet Cloth suitable for clean everyday pinning",
+      "Core — Soft cushion core for repeated pin insertion and firm grip",
+      "Durability — Long-lasting with consistent colour finish",
+      "Colours — Blue, Green, Maroon"
     ],
-    usage: "Classrooms, offices and institutions",
-    surface: "2 mm Blazer Cloth"
+    usage: "Classrooms, offices, hostels and institutions",
+    surface: "Super Fine Velvet Pin-Up Cloth Surface"
   },
   "deluxe-standard-notice-board": {
     about: [
@@ -477,6 +507,21 @@ export const CATALOG_COPY: Record<string, CatalogCopy> = {
     usage: "Key management in offices, companies and workshops",
     surface: "Lockable acrylic door",
     corners: null
+  },
+  "deluxe-key-hanger-board": {
+    about: [
+      "The Deluxe Standard Key Hanger Board secures keys inside a deluxe anodized aluminium lockable door frame with electroplated chrome corners.",
+      "Available in 15, 20, 30, 50 and 100-key capacities for offices, schools, hotels, hostels and workshops."
+    ],
+    built: [
+      "Security — Lockable acrylic front door",
+      "Frame — Deluxe anodized aluminium frame with electroplated chrome corners",
+      "Capacities — 15 Keys, 20 Keys, 30 Keys, 50 Keys, 100 Keys"
+    ],
+    usage: "Key management in offices, institutions, hotels and workshops",
+    surface: "Lockable acrylic door",
+    frame: "Deluxe anodized aluminium frame",
+    corners: "Electroplated chrome corners"
   },
   "student-study-table": {
     about: [

@@ -3,12 +3,16 @@
  * pretends to be production logic.
  */
 
-/** Plusmark publishes no list prices. Flip this off to render every variant
- *  as "Price on request" with the quotation path instead of a cart checkout. */
+/** Plusmark publishes no list prices unless supplied on confirmed SKUs. Flip this off to hide all online checkout prices. */
 export const DEMO_PRICING_ENABLED = process.env.NEXT_PUBLIC_DEMO_PRICING !== "off";
 
-/** Rate card used only to exercise cart → checkout → payment locally. */
-export const DEMO_PRICING_LABEL = "Demo price — not a Plusmark quotation";
+/** All SKU prices imported from Plusmark spreadsheets are GST-inclusive. */
+export const PRICES_INCLUDE_GST = true;
+
+export const GST_INCLUSIVE_LABEL = "incl. GST";
+
+/** Fallback label only shown for internal prototype estimates when live pricing is absent. */
+export const DEMO_PRICING_LABEL = "Indicative price — confirmed on Plusmark invoice";
 
 export const DEMO_SESSION_ENABLED = true;
 

@@ -43,7 +43,10 @@ export function SizeSelector({
             className="h-12 w-full appearance-none rounded-xl border-0 bg-subtle/70 pl-3.5 pr-10 text-body-sm text-ink transition-colors hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
           >
             {options.map((variant) => {
-              const price = showPrice && variant.priceInr !== null && DEMO_PRICING_ENABLED ? ` — ${formatInr(variant.priceInr)}` : "";
+              const price =
+                showPrice && variant.priceInr !== null && variant.priceMode !== "on_request" && DEMO_PRICING_ENABLED
+                  ? ` — ${formatInr(variant.priceInr)}`
+                  : "";
               return (
                 <option key={variant.id} value={variant.id} disabled={!variant.available}>
                   {variantLabel(variant)}{price}{variant.available ? "" : " (unavailable)"}
@@ -59,13 +62,13 @@ export function SizeSelector({
 
   const gridClass =
     options.length <= 1
-      ? "flex flex-wrap gap-2"
+      ? "flex flex-wrap gap-1.5"
       : options.length === 2
-        ? "grid grid-cols-2 gap-2"
-        : "grid grid-cols-2 gap-2 sm:grid-cols-3";
+        ? "grid grid-cols-2 gap-1.5"
+        : "grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-3";
 
   return (
-    <fieldset className="flex flex-col gap-3">
+    <fieldset className="flex flex-col gap-2.5">
       <legend className={classNames("pb-1 text-[0.875rem] font-semibold uppercase tracking-[0.12em] text-muted", !showLegend && "sr-only")}>
         Choose a size
       </legend>
@@ -80,25 +83,33 @@ export function SizeSelector({
               aria-pressed={selected}
               disabled={!variant.available}
               className={classNames(
-                "flex min-h-[3rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-full border-0 px-4 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-                options.length <= 1 && "min-w-[8rem]",
+                "flex min-h-[2.375rem] min-w-0 flex-col items-center justify-center rounded-full border-0 px-2.5 py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                options.length <= 1 && "min-w-[7rem]",
                 selected
-                  ? "bg-ink text-page"
-                  : "bg-subtle/60 text-ink hover:bg-subtle",
+                  ? "font-semibold"
+                  : "bg-subtle/60 text-ink hover:bg-[var(--pm-paper-soft)]",
                 !variant.available && "cursor-not-allowed bg-subtle/35 text-muted opacity-50 line-through hover:bg-subtle/35"
               )}
+              style={
+                selected
+                  ? {
+                      backgroundColor: "var(--pm-paper-tint)",
+                      color: "var(--pm-paper-ink)"
+                    }
+                  : undefined
+              }
             >
-              <span className="flex max-w-full items-center justify-center gap-1 text-[0.8125rem] font-medium leading-tight">
+              <span className="flex max-w-full items-center justify-center gap-1 text-[0.75rem] font-medium leading-tight">
                 <span className="truncate">{variantLabel(variant)}</span>
-                {selected && <Check className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden />}
+                {selected && <Check className="size-3 shrink-0" strokeWidth={2.5} aria-hidden />}
               </span>
-              {showPrice && variant.priceInr !== null && DEMO_PRICING_ENABLED && (
-                <span className={classNames("tabular text-[0.6875rem] leading-tight", selected ? "text-page/80" : "text-muted")}>
+              {showPrice && variant.priceInr !== null && variant.priceMode !== "on_request" && DEMO_PRICING_ENABLED && (
+                <span className={classNames("tabular text-[0.625rem] leading-tight", selected ? "opacity-85" : "text-muted")}>
                   {formatInr(variant.priceInr)}
                 </span>
               )}
-              {(!variant.priceInr || !DEMO_PRICING_ENABLED) && (
-                <span className={classNames("text-[0.6875rem] leading-tight", selected ? "text-page/80" : "text-muted")}>
+              {(variant.priceInr === null || variant.priceMode === "on_request" || !DEMO_PRICING_ENABLED) && (
+                <span className={classNames("text-[0.625rem] leading-tight", selected ? "opacity-85" : "text-muted")}>
                   On request
                 </span>
               )}

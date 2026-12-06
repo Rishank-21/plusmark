@@ -19,6 +19,28 @@ export interface ThemePalette {
   rating: string;
 }
 
+export interface OfferStripThemeConfig {
+  enabled: boolean;
+  presetId: string;
+  bg: string;
+  text: string;
+  accent: string;
+  onAccent: string;
+  border: string;
+  paperCut: boolean;
+}
+
+export interface OfferStripPreset {
+  id: string;
+  name: string;
+  tagline: string;
+  bg: string;
+  text: string;
+  accent: string;
+  onAccent: string;
+  border: string;
+}
+
 export interface StorefrontThemeConfig {
   version: 1;
   presetId: string;
@@ -27,6 +49,103 @@ export interface StorefrontThemeConfig {
   showPresetTester: boolean;
   light: ThemePalette;
   dark: ThemePalette;
+  offerStrip: OfferStripThemeConfig;
+}
+
+export const OFFER_STRIP_PRESETS: OfferStripPreset[] = [
+  {
+    id: "sky-blue",
+    name: "Sky Blue Paper",
+    tagline: "Crisp sky blue voucher paper",
+    bg: "#BAE6FD",
+    text: "#0C4A6E",
+    accent: "#0284C7",
+    onAccent: "#FFFFFF",
+    border: "#38BDF8"
+  },
+  {
+    id: "bright-sky",
+    name: "Bright Sky",
+    tagline: "Punchy bright cyan sky blue",
+    bg: "#7DD3FC",
+    text: "#082F49",
+    accent: "#0369A1",
+    onAccent: "#FFFFFF",
+    border: "#0284C7"
+  },
+  {
+    id: "ice-blue",
+    name: "Ice Blue",
+    tagline: "Subtle airy sky tint",
+    bg: "#E0F2FE",
+    text: "#075985",
+    accent: "#0284C7",
+    onAccent: "#FFFFFF",
+    border: "#7DD3FC"
+  },
+  {
+    id: "azure-ocean",
+    name: "Ocean Blue",
+    tagline: "Deep azure blue with bright badge",
+    bg: "#0284C7",
+    text: "#FFFFFF",
+    accent: "#E0F2FE",
+    onAccent: "#0C4A6E",
+    border: "#7DD3FC"
+  },
+  {
+    id: "warm-bill",
+    name: "Warm Kraft Bill",
+    tagline: "Cream paper ticket look",
+    bg: "#FEF3C7",
+    text: "#78350F",
+    accent: "#B45309",
+    onAccent: "#FFFFFF",
+    border: "#F59E0B"
+  },
+  {
+    id: "mint-voucher",
+    name: "Mint Voucher",
+    tagline: "Clean soft green slip",
+    bg: "#D1FAE5",
+    text: "#064E3B",
+    accent: "#047857",
+    onAccent: "#FFFFFF",
+    border: "#34D399"
+  }
+];
+
+export function buildDefaultOfferStripTheme(): OfferStripThemeConfig {
+  const first = OFFER_STRIP_PRESETS[0];
+  return {
+    enabled: true,
+    presetId: first.id,
+    bg: first.bg,
+    text: first.text,
+    accent: first.accent,
+    onAccent: first.onAccent,
+    border: first.border,
+    paperCut: true
+  };
+}
+
+export function normalizeOfferStripTheme(raw: unknown): OfferStripThemeConfig {
+  const def = buildDefaultOfferStripTheme();
+  if (!raw || typeof raw !== "object") return def;
+  const r = raw as Record<string, unknown>;
+  const presetId = typeof r.presetId === "string" ? r.presetId.trim() : "";
+  const matched =
+    (presetId ? OFFER_STRIP_PRESETS.find((p) => p.id === presetId) : null) ?? OFFER_STRIP_PRESETS[0];
+  return {
+    enabled: r.enabled !== false,
+    presetId: presetId || matched.id,
+    bg: normalizeHex(r.bg, matched.bg),
+    text: normalizeHex(r.text, matched.text),
+    accent: normalizeHex(r.accent, matched.accent),
+    onAccent: normalizeHex(r.onAccent, matched.onAccent),
+    border: normalizeHex(r.border, matched.border),
+    paperCut: r.paperCut !== false
+  };
 }
 
 export interface ThemePreset {
@@ -428,7 +547,8 @@ export function buildDefaultStorefrontTheme(): StorefrontThemeConfig {
     showFrontendToggle: true,
     showPresetTester: true,
     light: { ...base.light },
-    dark: { ...base.dark }
+    dark: { ...base.dark },
+    offerStrip: buildDefaultOfferStripTheme()
   };
 }
 
@@ -480,7 +600,8 @@ export function normalizeStorefrontTheme(raw: unknown): StorefrontThemeConfig {
     showFrontendToggle: r.showFrontendToggle !== false,
     showPresetTester: r.showPresetTester !== false,
     light: normalizePalette(r.light, preset.light, "light"),
-    dark: normalizePalette(r.dark, preset.dark, "dark")
+    dark: normalizePalette(r.dark, preset.dark, "dark"),
+    offerStrip: normalizeOfferStripTheme(r.offerStrip)
   };
 }
 
@@ -506,10 +627,30 @@ export function resolveActivePalette(
   };
 }
 
+/** Picks an accessible foreground ink color against a light stationery tint regardless of Offer Strip polarity. */
+function readablePaperInk(paperBg: string, strip: OfferStripThemeConfig): string {
+  const candidates = [strip.text, strip.onAccent, strip.accent, "#0C4A6E", "#141413"];
+  return candidates.find((hex) => contrastRatio(hex, paperBg) >= 4.5) ?? bestContrastInk(paperBg);
+}
+
 /** Generates CSS custom properties scoped strictly to the storefront subtree. */
-export function buildStorefrontThemeCss(palette: ThemePalette): string {
+export function buildStorefrontThemeCss(palette: ThemePalette, offerStrip?: OfferStripThemeConfig): string {
   const isDark = palette.colorScheme === "dark";
   const heroBg = `rgb(${hexToRgbTriplet(palette.surfaceMuted)})`;
+  const strip = normalizeOfferStripTheme(offerStrip);
+  const paperSoft = isDark ? mixHex(palette.surface, strip.accent, 0.14) : mixHex(palette.surface, strip.bg, 0.24);
+  const paperTint = isDark ? mixHex(palette.surface, strip.accent, 0.26) : mixHex(palette.surface, strip.bg, 0.54);
+  const paperBorder = isDark ? mixHex(palette.border, strip.border, 0.45) : mixHex(palette.border, strip.border, 0.52);
+  const paperInk = isDark ? palette.text : readablePaperInk(paperSoft, strip);
+  const paperAccent = isDark
+    ? contrastRatio(strip.border, paperSoft) >= 4.5
+      ? strip.border
+      : "#38BDF8"
+    : contrastRatio(strip.accent, paperSoft) >= 3.2
+      ? strip.accent
+      : paperInk;
+  const boardMat = isDark ? "#FFFFFF" : "#F4F8FB";
+  const boardMatBorder = isDark ? palette.border : mixHex("#E2E8F0", strip.border, 0.24);
   return `:root:has([data-surface="storefront"]) {
   color-scheme: ${palette.colorScheme};
   --c-bg: ${hexToRgbTriplet(palette.bg)};
@@ -526,6 +667,18 @@ export function buildStorefrontThemeCss(palette: ThemePalette): string {
   --c-on-primary: ${hexToRgbTriplet(palette.onPrimary)};
   --c-shell: ${hexToRgbTriplet(palette.shell)};
   --c-on-shell: ${hexToRgbTriplet(palette.onShell)};
+  --pm-offer-bg: ${strip.bg};
+  --pm-offer-text: ${strip.text};
+  --pm-offer-accent: ${strip.accent};
+  --pm-offer-on-accent: ${strip.onAccent};
+  --pm-offer-border: ${strip.border};
+  --pm-paper-soft: ${paperSoft};
+  --pm-paper-tint: ${paperTint};
+  --pm-paper-border: ${paperBorder};
+  --pm-paper-ink: ${paperInk};
+  --pm-paper-accent: ${paperAccent};
+  --pm-board-mat: ${boardMat};
+  --pm-board-mat-border: ${boardMatBorder};
   --c-scrim: ${isDark ? "2 6 12" : "15 15 14"};
   --c-success: ${isDark ? "52 211 153" : "21 128 61"};
   --c-success-soft: ${isDark ? "6 78 59" : "240 253 244"};

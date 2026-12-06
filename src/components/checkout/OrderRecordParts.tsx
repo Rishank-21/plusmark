@@ -5,7 +5,7 @@ import { Banknote, ExternalLink, MapPin, PackageCheck } from "lucide-react";
 import { DemoBadge, StatusBadge } from "@/components/ui/Badge";
 import { paymentMethodLabel, paymentWording } from "@/components/checkout/order-display";
 import { classNames, formatInr } from "@/lib/format";
-import { DEMO_PRICING_LABEL, PRICES_ARE_LIVE } from "@/lib/config";
+import { DEMO_PRICING_LABEL, PRICES_ARE_LIVE, PRICES_INCLUDE_GST } from "@/lib/config";
 import type { AddressBookEntry, Order } from "@/types";
 
 /** Shared read-only blocks for a recorded order: totals, addresses, lines. */
@@ -57,7 +57,7 @@ export function TotalsTable({ order, showDemoFlag = true }: { order: Order; show
           ))}
         </tbody>
       </table>
-      {showDemoFlag && !PRICES_ARE_LIVE && (
+      {showDemoFlag && !PRICES_ARE_LIVE && !PRICES_INCLUDE_GST && (
         <p className="mt-2 text-caption leading-relaxed text-muted">
           <DemoBadge label="Demo" className="mr-1.5 align-middle" />
           {DEMO_PRICING_LABEL}.

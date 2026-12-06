@@ -1,8 +1,7 @@
 import { ensureLiveCatalog } from "@/lib/backend/server";
 import type { Metadata } from "next";
 import { Listing } from "@/components/commerce/Listing";
-import { filterProducts, sortProducts } from "@/lib/filters";
-import { clampPage, parseFilters, parsePage, parseSort, toParams } from "@/lib/listing-query";
+import { EMPTY_FILTERS, filterProducts, sortProducts } from "@/lib/filters";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
@@ -14,35 +13,23 @@ export const metadata: Metadata = pageMetadata({
 
 const PER_PAGE = 12;
 
-export default async function SearchPage({
-  searchParams
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function SearchPage() {
   await ensureLiveCatalog();
-  const raw = toParams(await searchParams);
-  const filters = parseFilters(raw);
-  const sort = parseSort(raw.get("sort"));
-
-  const all = sortProducts(filterProducts(filters), sort);
-  const page = clampPage(parsePage(raw.get("page")), all.length, PER_PAGE);
-  const query = filters.query.trim();
+  const filters = EMPTY_FILTERS;
+  const all = sortProducts(filterProducts(filters), "featured");
 
   return (
     <Listing
       basePath="/search"
+      isSearchPage
       filters={filters}
-      sort={sort}
-      page={page}
+      sort="featured"
+      page={1}
       perPage={PER_PAGE}
-      results={all.slice((page - 1) * PER_PAGE, page * PER_PAGE)}
+      results={all.slice(0, PER_PAGE)}
       total={all.length}
-      heading={query ? `Results for “${query}”` : "Search the catalogue"}
-      description={
-        query
-          ? "Matching product names, series, surfaces, sizes and SKUs across the Plusmark catalogue."
-          : "Type a product name, series, board type, size or SKU to search the catalogue."
-      }
+      heading="Search the catalogue"
+      description="Type a product name, series, board type, size or SKU to search the catalogue."
       trail={[{ label: "Home", href: "/" }, { label: "Search" }]}
     />
   );

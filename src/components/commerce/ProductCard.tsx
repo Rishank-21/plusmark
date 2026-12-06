@@ -3,20 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Heart, ShoppingCart, Star } from "lucide-react";
+import { Eye, Heart, ShoppingCart } from "lucide-react";
 import { QuickView } from "@/components/commerce/QuickView";
 import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
 import { PriceRange } from "@/components/ui/Price";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { getSeries } from "@/lib/catalog";
 import { classNames, variantLabel } from "@/lib/format";
-import { GOOGLE_REVIEW_SUMMARY } from "@/lib/reviews";
 import { useCart } from "@/state/cart";
 import { useToast } from "@/state/toast";
 import { useWishlist } from "@/state/wishlist";
 import type { Product } from "@/types";
 
-const CARD_SIZES = "(max-width: 639px) 46vw, (max-width: 1023px) 31vw, 24vw";
+const CARD_SIZES = "(max-width: 639px) 46vw, (max-width: 1023px) 31vw, 19vw";
 
 function compactSizeChip(label: string): string {
   return label
@@ -72,7 +71,9 @@ export function ProductCard({
   const overflowSizeCount = Math.max(0, dimensionalVariants.length - quickSizes.length);
 
   const defaultVariant =
+    quickSizes.find((v) => v.available && v.priceInr !== null) ??
     quickSizes.find((v) => v.available) ??
+    singleVariants.find((v) => v.available && v.priceInr !== null) ??
     singleVariants.find((v) => v.available) ??
     product.variants.find((v) => v.available) ??
     null;
@@ -81,6 +82,7 @@ export function ProductCard({
   const [localQuickOpen, setLocalQuickOpen] = useState(false);
   const activeVariant =
     product.variants.find((v) => v.id === chosenVariantId && v.available) ?? defaultVariant;
+  const isOnRequest = product.enquiryOnly || !activeVariant || activeVariant.priceInr === null || activeVariant.priceMode === "on_request";
 
   const eyebrow = cardSeriesEyebrow(product);
 
@@ -110,16 +112,13 @@ export function ProductCard({
     <article className="group relative flex h-full min-w-0 flex-col bg-transparent">
       <div
         className={classNames(
-          "relative aspect-[5/4] overflow-hidden sm:aspect-[4/5]",
-          primary
-            ? mode === "dark"
-              ? "rounded-xl bg-white p-3 sm:p-5"
-              : "bg-transparent p-2 sm:p-4"
-            : "bg-transparent"
+          "relative aspect-square overflow-hidden rounded-xl p-2 sm:p-3 [&_img]:transition-transform [&_img]:duration-300 [&_img]:ease-out group-hover:[&_img]:scale-[1.03]",
+          mode === "dark" ? "bg-white" : "bg-transparent"
         )}
       >
         <Link
           href={`/product/${product.slug}`}
+          prefetch={false}
           className="absolute inset-0 z-10"
           tabIndex={-1}
           aria-hidden
@@ -131,13 +130,15 @@ export function ProductCard({
           sizes={CARD_SIZES}
           priority={priority}
           className={classNames(
-            "h-full w-full object-contain transition-all duration-500 ease-out group-hover:scale-[1.03]",
+            "h-full w-full object-contain",
             mode !== "dark" && "mix-blend-multiply",
             secondary && "group-hover:opacity-0"
           )}
         />
         {secondary && (
-          <div className="pointer-events-none absolute inset-2 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:inset-4">
+          <div
+            className="pointer-events-none absolute inset-2 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:inset-3"
+          >
             <ProductImage
               asset={secondary}
               name={`${product.name} alternate view`}
@@ -157,7 +158,7 @@ export function ProductCard({
           aria-pressed={saved}
           aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
           className={classNames(
-            "absolute right-1.5 top-1.5 z-20 flex size-9 items-center justify-center rounded-full border-0 bg-transparent transition-transform hover:scale-110 sm:right-2.5 sm:top-2.5 sm:size-8",
+            "absolute right-1 top-1 z-20 flex size-8 items-center justify-center rounded-full border-0 bg-transparent transition-transform hover:scale-110 sm:right-1.5 sm:top-1.5",
             saved
               ? "text-danger"
               : mode === "dark"
@@ -165,18 +166,19 @@ export function ProductCard({
                 : "text-ink/70 hover:text-ink"
           )}
         >
-          <Heart className={classNames("size-4", saved && "fill-current")} strokeWidth={1.65} aria-hidden />
+          <Heart className={classNames("size-3.5 sm:size-4", saved && "fill-current")} strokeWidth={1.65} aria-hidden />
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col pt-2.5 sm:pt-3">
+      <div className="flex flex-1 flex-col pt-2 sm:pt-2.5">
         <div className="min-w-0">
-          <p className="truncate text-[0.625rem] font-semibold uppercase tracking-[0.07em] text-ink sm:text-[0.6875rem]">
+          <p className="truncate text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-ink">
             {eyebrow}
           </p>
-          <h3 className="mt-0.5 text-[0.8125rem] font-normal leading-[1.3] text-ink/90 sm:text-[0.875rem] sm:leading-snug">
+          <h3 className="mt-0.5 text-[0.75rem] font-normal leading-[1.3] text-ink/90 sm:text-[0.8125rem] sm:leading-snug">
             <Link
               href={`/product/${product.slug}`}
+              prefetch={false}
               className="rounded-xs underline-offset-4 hover:underline"
               title={product.name}
             >
@@ -185,20 +187,9 @@ export function ProductCard({
           </h3>
         </div>
 
-        <div
-          className="mt-1 flex items-center leading-none"
-          aria-label={`Plusmark rated ${GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)} out of 5 across ${GOOGLE_REVIEW_SUMMARY.count} Google reviews`}
-        >
-          <span className="inline-flex items-center gap-0.5 text-rating" aria-hidden>
-            {Array.from({ length: 5 }, (_, index) => (
-              <Star key={index} className="size-3 fill-current" strokeWidth={0} />
-            ))}
-          </span>
-        </div>
-
         {quickSizes.length > 0 ? (
           <div
-            className="no-scrollbar mt-2 flex flex-nowrap items-center gap-1 overflow-x-auto sm:flex-wrap sm:gap-1.5 sm:overflow-visible"
+            className="no-scrollbar mt-1.5 flex flex-nowrap items-center gap-1 overflow-x-auto sm:flex-wrap sm:overflow-visible"
             role="group"
             aria-label={`Sizes for ${product.name}`}
           >
@@ -212,21 +203,32 @@ export function ProductCard({
                   aria-pressed={selected}
                   onClick={() => setChosenVariantId(variant.id)}
                   className={classNames(
-                    "inline-flex min-h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[0.625rem] font-medium leading-tight tabular-nums transition-colors sm:px-2 sm:text-[0.6875rem]",
+                    "inline-flex min-h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full border-0 px-2 py-0.5 text-[0.625rem] font-medium leading-tight tabular-nums transition-colors sm:px-2.5 sm:text-[0.6875rem]",
                     selected
-                      ? "border-primary bg-primary text-onprimary"
-                      : "border-line bg-transparent text-ink/80 hover:border-ink/45 hover:text-ink",
+                      ? "font-semibold"
+                      : "bg-subtle/70 text-ink/80 hover:bg-[var(--pm-paper-soft)] hover:text-ink",
                     !variant.available && "cursor-not-allowed opacity-45"
                   )}
+                  style={
+                    selected
+                      ? {
+                          backgroundColor: "var(--pm-paper-tint)",
+                          color: "var(--pm-paper-ink)"
+                        }
+                      : undefined
+                  }
                 >
-                  {compactSizeChip(variant.size.label)} ft
+                  {variant.size.label.toLowerCase().includes("ft")
+                    ? `${compactSizeChip(variant.size.label)} ft`
+                    : variant.size.label}
                 </button>
               );
             })}
             {overflowSizeCount > 0 && (
               <Link
                 href={`/product/${product.slug}`}
-                className="inline-flex min-h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line bg-transparent px-1.5 py-0.5 text-[0.625rem] font-medium leading-tight tabular-nums text-muted transition-colors hover:border-ink/45 hover:text-ink sm:px-2 sm:text-[0.6875rem]"
+                prefetch={false}
+                className="inline-flex min-h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full border-0 bg-subtle/70 px-2 py-0.5 text-[0.625rem] font-medium leading-tight tabular-nums text-muted transition-colors hover:bg-[var(--pm-paper-soft)] hover:text-ink sm:px-2.5 sm:text-[0.6875rem]"
                 aria-label={`${overflowSizeCount} more sizes for ${product.name}`}
               >
                 +{overflowSizeCount}
@@ -234,34 +236,35 @@ export function ProductCard({
             )}
           </div>
         ) : (
-          <p className="mt-2 truncate text-[0.6875rem] leading-snug text-muted sm:text-caption">
+          <p className="mt-1.5 truncate text-[0.6875rem] leading-snug text-muted">
             {product.enquiryOnly ? "Built to dimension on request" : "Standard factory dimension"}
           </p>
         )}
 
-        <div className="mt-auto space-y-2.5 pt-2.5 sm:pt-3">
+        <div className="mt-auto space-y-2 pt-2">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-            <PriceRange size="lg" product={product} variant={activeVariant} />
-            {madeToOrder && <span className="text-[0.6875rem] text-muted sm:text-caption">Made to order</span>}
+            <PriceRange size="md" product={product} variant={activeVariant} />
+            {madeToOrder && <span className="text-[0.625rem] text-muted sm:text-caption">Made to order</span>}
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {product.enquiryOnly || !activeVariant ? (
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            {isOnRequest ? (
               <>
                 <Link
                   href={`/product/${product.slug}`}
-                  className="z-20 flex h-9 flex-1 min-w-0 items-center justify-center rounded-full border border-line-strong bg-transparent px-3 text-caption font-semibold text-ink transition-colors hover:border-ink hover:bg-subtle"
+                  prefetch={false}
+                  className="pm-paper-slip z-20 flex h-8 flex-1 min-w-0 items-center justify-center rounded-full px-2.5 text-[0.6875rem] font-semibold transition-opacity hover:opacity-90 sm:text-caption"
                 >
-                  {product.enquiryOnly ? "Request quote" : "Select size"}
+                  {product.enquiryOnly || activeVariant?.priceInr === null ? "Request quote" : "Select size"}
                 </Link>
                 <button
                   type="button"
                   onClick={handleQuickView}
                   aria-label={`Quick view: ${product.name}`}
                   title="Quick view"
-                  className="z-20 hidden size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-transparent text-ink transition-colors hover:border-ink hover:bg-subtle sm:flex"
+                  className="z-20 hidden size-8 shrink-0 items-center justify-center rounded-full border-0 bg-subtle/75 text-ink transition-colors hover:bg-[var(--pm-paper-soft)] sm:flex"
                 >
-                  <Eye className="size-4" aria-hidden />
+                  <Eye className="size-3.5" aria-hidden />
                 </button>
               </>
             ) : (
@@ -270,7 +273,7 @@ export function ProductCard({
                   type="button"
                   onClick={() => handleAction("checkout")}
                   aria-label={`Buy now: ${product.name}, ${variantLabel(activeVariant)}`}
-                  className="z-20 flex h-9 flex-1 min-w-0 items-center justify-center rounded-full bg-primary px-3 text-caption font-semibold text-onprimary transition-colors hover:bg-primary-strong"
+                  className="z-20 flex h-8 flex-1 min-w-0 items-center justify-center rounded-full bg-primary px-2.5 text-[0.6875rem] font-semibold text-onprimary transition-colors hover:bg-primary-strong sm:text-caption"
                 >
                   <span className="truncate">Buy Now</span>
                 </button>
@@ -279,18 +282,18 @@ export function ProductCard({
                   onClick={() => handleAction("drawer")}
                   aria-label={`Add to cart: ${product.name}, ${variantLabel(activeVariant)}`}
                   title="Add to cart"
-                  className="z-20 flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-transparent text-ink transition-colors hover:border-ink hover:bg-subtle"
+                  className="z-20 flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-subtle/75 text-ink transition-colors hover:bg-[var(--pm-paper-soft)]"
                 >
-                  <ShoppingCart className="size-4" aria-hidden />
+                  <ShoppingCart className="size-3.5" aria-hidden />
                 </button>
                 <button
                   type="button"
                   onClick={handleQuickView}
                   aria-label={`Quick view: ${product.name}`}
                   title="Quick view"
-                  className="z-20 hidden size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-transparent text-ink transition-colors hover:border-ink hover:bg-subtle sm:flex"
+                  className="z-20 hidden size-8 shrink-0 items-center justify-center rounded-full border-0 bg-subtle/75 text-ink transition-colors hover:bg-[var(--pm-paper-soft)] sm:flex"
                 >
-                  <Eye className="size-4" aria-hidden />
+                  <Eye className="size-3.5" aria-hidden />
                 </button>
               </>
             )}

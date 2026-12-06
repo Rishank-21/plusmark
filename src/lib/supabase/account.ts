@@ -362,26 +362,28 @@ export async function claimMyGuestHistory(): Promise<number> {
 
   try {
     const supabase = client();
-    const { data: sessionRes } = await supabase.auth.getSession();
-    const token = sessionRes.session?.access_token;
-    if (token && typeof window !== "undefined") {
-      const res = await fetch("/api/account/claim-guest", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ guestOrders: refs })
-      }).catch(() => null);
-      if (res?.ok) {
-        const body = (await res.json().catch(() => null)) as {
-          ok?: boolean;
-          orders_linked?: number;
-          addresses_added?: number;
-        } | null;
-        if (body?.ok) {
-          totalChanged += Number(body.orders_linked ?? 0) + Number(body.addresses_added ?? 0);
-          return totalChanged;
+    if (process.env.NEXT_PUBLIC_STOREFRONT_STATIC !== "1") {
+      const { data: sessionRes } = await supabase.auth.getSession();
+      const token = sessionRes.session?.access_token;
+      if (token && typeof window !== "undefined") {
+        const res = await fetch("/api/account/claim-guest", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ guestOrders: refs })
+        }).catch(() => null);
+        if (res?.ok) {
+          const body = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            orders_linked?: number;
+            addresses_added?: number;
+          } | null;
+          if (body?.ok) {
+            totalChanged += Number(body.orders_linked ?? 0) + Number(body.addresses_added ?? 0);
+            return totalChanged;
+          }
         }
       }
     }
@@ -515,14 +517,14 @@ export function orderFromPayload(payload: Row): Order {
     billingAddress: addressFromJson(o.billing_address, `${o.id}-bill`),
     shipment: first
       ? {
-          awb: first.tracking_number ?? null,
-          carrier: first.carrier_name ?? null,
-          etaFrom: first.eta_from ?? null,
-          etaTo: first.eta_to ?? null,
-          events: events
-            .filter((e) => e.status)
-            .map((e) => ({ at: e.at, status: e.status, note: e.note ?? e.title, location: null }))
-        }
+        awb: first.tracking_number ?? null,
+        carrier: first.carrier_name ?? null,
+        etaFrom: first.eta_from ?? null,
+        etaTo: first.eta_to ?? null,
+        events: events
+          .filter((e) => e.status)
+          .map((e) => ({ at: e.at, status: e.status, note: e.note ?? e.title, location: null }))
+      }
       : null,
     couponCode: o.coupon_code ?? null,
     invoiceNumber: o.invoice_number ?? null,
@@ -560,7 +562,7 @@ export async function saveOrder(order: Order, options?: { captchaToken?: string 
   if (!data?.ok) {
     throw new AccountError(
       (data?.message as string | undefined) ??
-        (status === 429 ? "Too many attempts. Please wait a few minutes." : "The order could not be placed.")
+      (status === 429 ? "Too many attempts. Please wait a few minutes." : "The order could not be placed.")
     );
   }
   if (data.guest_token) {

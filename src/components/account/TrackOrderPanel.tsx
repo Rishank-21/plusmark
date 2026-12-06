@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { AddressBlock, DispatchBlock, OrderLinesTable, PaymentStateNote, TotalsTable } from "@/components/checkout/OrderRecordParts";
 import { OrderTimeline, timelineSummary } from "@/components/checkout/OrderTimeline";
@@ -17,7 +18,22 @@ import { validateEmail } from "@/lib/validation";
 import { useSession } from "@/state/session";
 import type { Order } from "@/types";
 
-export function TrackOrderPanel({ initialReference, initialToken = "" }: { initialReference: string; initialToken?: string }) {
+export function TrackOrderPanel({ initialReference = "", initialToken = "" }: { initialReference?: string; initialToken?: string }) {
+  return (
+    <Suspense fallback={<TrackOrderBody initialReference={initialReference} initialToken={initialToken} />}>
+      <TrackOrderWithParams fallbackReference={initialReference} fallbackToken={initialToken} />
+    </Suspense>
+  );
+}
+
+function TrackOrderWithParams({ fallbackReference, fallbackToken }: { fallbackReference: string; fallbackToken: string }) {
+  const searchParams = useSearchParams();
+  const ref = searchParams.get("order") ?? searchParams.get("ref") ?? fallbackReference;
+  const token = searchParams.get("token") ?? fallbackToken;
+  return <TrackOrderBody initialReference={ref} initialToken={token} />;
+}
+
+function TrackOrderBody({ initialReference, initialToken = "" }: { initialReference: string; initialToken?: string }) {
   const session = useSession();
   const [reference, setReference] = useState(initialReference);
   const [email, setEmail] = useState("");
@@ -25,6 +41,10 @@ export function TrackOrderPanel({ initialReference, initialToken = "" }: { initi
   const [order, setOrder] = useState<Order | null>(null);
 
   const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    if (initialReference) setReference(initialReference);
+  }, [initialReference]);
 
   // Links in order emails carry a private token, so the order opens without asking for the email.
   useEffect(() => {

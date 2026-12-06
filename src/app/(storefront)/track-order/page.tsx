@@ -9,13 +9,6 @@ export const metadata: Metadata = pageMetadata({
   noindex: true
 });
 
-export default async function TrackOrderPage({
-  searchParams
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const params = await searchParams;
-  const ref = typeof params.order === "string" ? params.order : typeof params.ref === "string" ? params.ref : "";
-  const token = typeof params.token === "string" ? params.token : "";
-  return <TrackOrderPanel initialReference={ref} initialToken={token} />;
+export default function TrackOrderPage() {
+  return <TrackOrderPanel />;
 }

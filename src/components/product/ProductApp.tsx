@@ -4,7 +4,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, MessageCircle, Ruler, Star } from "lucide-react";
+import { Check, ChevronDown, Copy, MessageCircle, Ruler, Star, Ticket } from "lucide-react";
 import { Gallery } from "@/components/product/Gallery";
 import { MarketplaceChips } from "@/components/product/MarketplaceChips";
 import { Amount, DeliveryLocationLine, PincodeModal, PurchasePanel } from "@/components/product/PurchasePanel";
@@ -15,12 +15,15 @@ import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { Modal } from "@/components/ui/Modal";
 import { Breadcrumbs } from "@/components/ui/Nav";
 import { SizeSelector } from "@/components/commerce/SizeSelector";
-import { brand, categories, getSeries } from "@/lib/catalog";
-import { STORAGE_KEYS } from "@/lib/config";
+import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
+import { brand, categories, frameSiblingsFor, getProduct, getSeries, matchingVariantForSize, skuForVariant } from "@/lib/catalog";
+import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST, STORAGE_KEYS } from "@/lib/config";
 import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
+import { productColours, swatchHexForColour } from "@/lib/product-colours";
 import { buildProductDetailContent } from "@/lib/product-details";
 import { readJson, writeJson } from "@/lib/storage";
+import { couponBenefitShort, useCouponCopy, useOfferSummary } from "@/lib/use-offer-summary";
 import { useCart } from "@/state/cart";
 import { useToast } from "@/state/toast";
 import type { Product, Variant } from "@/types";
@@ -33,6 +36,108 @@ const PRODUCT_BADGES: Record<string, { label: string; context?: string }> = {};
 /** A factual purchase line, e.g. a verified dispatch volume. Empty until supplied. */
 const PRODUCT_SOCIAL_PROOF: Record<string, string> = {};
 
+const FRAME_SWATCH_STYLES: Record<string, { border: string; fill: string; corner: string }> = {
+  "metallic-premium": { border: "#475569", fill: "#e2e8f0", corner: "#b91c1c" },
+  "eco-premium": { border: "#64748b", fill: "#f1f5f9", corner: "#334155" },
+  "deluxe-standard": { border: "#94a3b8", fill: "#f8fafc", corner: "#94a3b8" },
+  "eco-regular": { border: "#94a3b8", fill: "#ffffff", corner: "#1e293b" }
+};
+
+interface FrameChoiceItem {
+  sibling: Product;
+  seriesKey: string;
+  frameTitle: string;
+  target: Variant;
+  isCurrent: boolean;
+}
+
+/** Shared frame-grade pill switcher placed below the gallery on mobile and below size pills on desktop. */
+function FrameSwitcher({
+  choices,
+  seriesName,
+  colour,
+  className,
+  compact = false
+}: {
+  choices: FrameChoiceItem[];
+  seriesName?: string | null;
+  colour: string | null;
+  className?: string;
+  compact?: boolean;
+}) {
+  if (choices.length <= 1) return null;
+  return (
+    <div className={className} aria-label="Switch frame style">
+      <p className={compact ? "pb-1.5 text-caption" : "pb-2 text-body-sm"}>
+        <span className="font-medium text-ink">Frame</span>
+        {seriesName && <span className="text-muted"> · {seriesName}</span>}
+      </p>
+      <div className={compact ? "flex flex-wrap gap-1.5" : "flex flex-wrap gap-2"}>
+        {choices.map((choice) => {
+          const qs = new URLSearchParams();
+          qs.set("size", choice.target.size.label);
+          if (colour) qs.set("colour", colour);
+          const href = `/product/${choice.sibling.slug}?${qs.toString()}`;
+          const swatch = FRAME_SWATCH_STYLES[choice.seriesKey] ?? FRAME_SWATCH_STYLES["eco-premium"];
+
+          const chipContent = (
+            <>
+              <span
+                className="relative inline-flex size-3 shrink-0 items-center justify-center rounded-[3px] border-[1.5px]"
+                style={{
+                  borderColor: swatch.border,
+                  backgroundColor: swatch.fill
+                }}
+                aria-hidden
+              >
+                <span
+                  className="absolute -right-[2px] -top-[2px] size-1.5 rounded-[1px]"
+                  style={{ backgroundColor: swatch.corner }}
+                />
+              </span>
+              <span className="whitespace-nowrap">{choice.frameTitle}</span>
+              {choice.isCurrent && <Check className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden />}
+            </>
+          );
+
+          if (choice.isCurrent) {
+            return (
+              <span
+                key={choice.sibling.slug}
+                aria-current="true"
+                className={classNames(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full border-0 font-semibold",
+                  compact ? "h-7 px-2.5 text-[0.75rem]" : "h-9 px-3.5 text-[0.8125rem]"
+                )}
+                style={{
+                  backgroundColor: "var(--pm-paper-tint)",
+                  color: "var(--pm-paper-ink)"
+                }}
+              >
+                {chipContent}
+              </span>
+            );
+          }
+
+          return (
+            <Link
+              key={choice.sibling.slug}
+              href={href}
+              prefetch={false}
+              className={classNames(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full border-0 bg-subtle/70 font-medium text-ink transition-colors hover:bg-[var(--pm-paper-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                compact ? "h-7 px-2.5 text-[0.75rem]" : "h-9 px-3.5 text-[0.8125rem]"
+              )}
+            >
+              {chipContent}
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function defaultVariantIdFor(product: Product): string | null {
   const single = product.variants.filter((item) => (item.packQty ?? 1) === 1);
   return (
@@ -43,17 +148,33 @@ function defaultVariantIdFor(product: Product): string | null {
 }
 
 export function ProductApp({
-  product,
+  product: initialProduct,
   related,
+  siblings: initialSiblings = [],
   comparison,
   companions
 }: {
   product: Product;
   related: Product[];
+  siblings?: Product[];
   comparison?: ReactNode;
   companions?: ReactNode;
 }) {
+  const rev = useCatalogRevision();
+  const product = useMemo(
+    () => (rev > 0 ? getProduct(initialProduct.slug) ?? initialProduct : initialProduct),
+    [rev, initialProduct]
+  );
+  const siblings = useMemo(
+    () => (rev > 0 ? frameSiblingsFor(product) : initialSiblings),
+    [rev, product, initialSiblings]
+  );
+  const colours = useMemo(
+    () => productColours(product.slug, product.colours),
+    [product.slug, product.colours]
+  );
   const [variantId, setVariantId] = useState<string | null>(() => defaultVariantIdFor(product));
+  const [colour, setColour] = useState<string | null>(() => colours[0] ?? null);
   const [sizeError, setSizeError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
@@ -63,18 +184,29 @@ export function ProductApp({
   const [pincodeError, setPincodeError] = useState("");
   const [activeSection, setActiveSection] = useState<DetailSectionId | null>(null);
   const [reviewSummary, setReviewSummary] = useState<{ count: number; average: number } | null>(null);
+  const { copiedCode, copyCoupon } = useCouponCopy();
+  const { leadCoupon, freeShippingThreshold } = useOfferSummary();
   const sizeRef = useRef<HTMLDivElement>(null);
   const menuPanelId = useId();
   const cart = useCart();
   const toast = useToast();
   const router = useRouter();
 
-  const selectable = product.variants.filter((item) => (item.packQty ?? 1) === 1);
-  const variant: Variant | null = product.variants.find((item) => item.id === variantId) ?? null;
+  const singlePack = product.variants.filter((item) => (item.packQty ?? 1) === 1);
+  const selectable = singlePack.length > 0 ? singlePack : product.variants;
+  const variant: Variant | null =
+    product.variants.find((item) => item.id === variantId) ??
+    product.variants.find((item) => item.id === defaultVariantIdFor(product)) ??
+    product.variants[0] ??
+    null;
+  const selectedSizeBase = variant
+    ? selectable.find((item) => item.size.label === variant.size.label) ?? variant
+    : null;
   const category = categories.find((item) => item.id === product.categoryId);
   const series = getSeries(product.seriesId);
   const badge = PRODUCT_BADGES[product.slug];
   const socialProof = PRODUCT_SOCIAL_PROOF[product.slug];
+  const activeSku = skuForVariant(variant, colour);
 
   const detailContent = useMemo(
     () => buildProductDetailContent(product, variant),
@@ -90,12 +222,40 @@ export function ProductApp({
     .replace(new RegExp(`^${product.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*[:\\-–—]\\s*`, "i"), "");
   const subtitle = constructSummary || (cleanBlurb && cleanBlurb !== leadCopy ? cleanBlurb : category?.name ?? "");
 
-  const prices = selectable.map((item) => item.priceInr).filter((value): value is number => value !== null);
-  const price = product.enquiryOnly ? null : variant?.priceInr ?? (prices.length ? Math.min(...prices) : null);
-  const mrp = variant?.compareAtInr ?? null;
+  const prices = selectable
+    .filter((item) => item.priceMode !== "on_request")
+    .map((item) => item.priceInr)
+    .filter((value): value is number => value !== null);
+  const allVariantsOnRequest =
+    product.enquiryOnly ||
+    !DEMO_PRICING_ENABLED ||
+    product.variants.every((item) => item.priceInr === null || item.priceMode === "on_request");
+  const isVariantOnRequest =
+    allVariantsOnRequest ||
+    (variant !== null && (variant.priceInr === null || variant.priceMode === "on_request"));
+  const price = isVariantOnRequest ? null : (variant?.priceInr ?? (prices.length ? Math.min(...prices) : null));
+  const mrp = isVariantOnRequest ? null : (variant?.compareAtInr ?? null);
   const discount = computeDiscountPercent(price, mrp);
   const visibleDiscount = discount > 0 ? discount : null;
   const savings = mrp !== null && price !== null && visibleDiscount !== null && mrp > price ? mrp - price : null;
+
+  const frameChoices = useMemo(() => {
+    if (siblings.length <= 1 || !variant) return [];
+    return siblings
+      .map((sibling) => {
+        const sibSeries = getSeries(sibling.frameSeries ?? sibling.seriesId);
+        const sameSizeMatch = matchingVariantForSize(sibling, variant.size.label, variant.packQty);
+        if (!sameSizeMatch || !sameSizeMatch.available) return null;
+        return {
+          sibling,
+          seriesKey: sibling.frameSeries ?? sibling.seriesId ?? "",
+          frameTitle: sibSeries?.name ?? sibling.frameSeries ?? sibling.frame ?? sibling.name,
+          target: sameSizeMatch,
+          isCurrent: sibling.slug === product.slug
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  }, [siblings, variant, product.slug]);
 
   const selectVariant = (next: Variant) => {
     setVariantId(next.id);
@@ -110,15 +270,15 @@ export function ProductApp({
   };
 
   const addToCart = (then: "drawer" | "checkout") => {
-    if (product.enquiryOnly) {
-      toast.push("This product is quoted on request. Use WhatsApp or send an enquiry.", "info");
+    if (isVariantOnRequest && (allVariantsOnRequest || variant !== null)) {
+      toast.push("This configuration is quoted on request. Use WhatsApp or send an enquiry.", "info");
       return;
     }
     if (!variant) {
       requestSize();
       return;
     }
-    const result = cart.add({ productId: product.slug, variantId: variant.id, quantity });
+    const result = cart.add({ productId: product.slug, variantId: variant.id, colour, quantity });
     if (!result.ok) {
       toast.push(result.message, "error");
       return;
@@ -165,11 +325,26 @@ export function ProductApp({
   }, []);
 
   useEffect(() => {
-    setVariantId(defaultVariantIdFor(product));
+    const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const requestedSize = params?.get("size")?.trim() ?? "";
+    const requestedPack = Number(params?.get("pack") ?? "1") || 1;
+    const requestedColour = params?.get("colour")?.trim() ?? "";
+
+    const matchedVariant = requestedSize
+      ? matchingVariantForSize(product, requestedSize, requestedPack)
+      : null;
+
+    setVariantId(matchedVariant?.id ?? defaultVariantIdFor(product));
+
+    const matchedColour = requestedColour
+      ? colours.find((c) => c.toLowerCase() === requestedColour.toLowerCase()) ?? colours[0] ?? null
+      : colours[0] ?? null;
+    setColour(matchedColour);
+
     setSizeError(false);
     setQuantity(1);
     setActiveSection(null);
-  }, [product]);
+  }, [product, colours]);
 
   useEffect(() => {
     const syncHash = () => {
@@ -293,7 +468,21 @@ export function ProductApp({
             className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.22fr)_minmax(21rem,28rem)] lg:items-start lg:gap-10 xl:gap-12"
           >
             <div className="min-w-0 lg:sticky lg:top-[calc(var(--pm-header-h)+1.25rem)] lg:self-start">
-              <Gallery key={product.slug} product={product} />
+              <Gallery
+                key={product.slug}
+                product={product}
+                selectedVariant={variant}
+                selectedColour={colour}
+              />
+              {variant && (
+                <FrameSwitcher
+                  choices={frameChoices}
+                  seriesName={series?.name}
+                  colour={colour}
+                  compact
+                  className="pt-3 lg:hidden"
+                />
+              )}
             </div>
 
             <div className="flex min-w-0 flex-col gap-5">
@@ -339,7 +528,9 @@ export function ProductApp({
                     <span className="font-display text-[1.375rem] font-bold text-ink">Price on request</span>
                   )}
                   {price !== null && (
-                    <span className="text-caption font-medium text-muted sm:text-body-sm">+ GST</span>
+                    <span className="text-caption font-medium text-muted sm:text-body-sm">
+                      {PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"}
+                    </span>
                   )}
                   {mrp !== null && price !== null && visibleDiscount !== null && (
                     <span className="inline-flex items-center rounded-full bg-danger px-2.5 py-0.5 text-[0.75rem] font-bold tracking-wide text-onprimary tabular-nums">
@@ -359,7 +550,7 @@ export function ProductApp({
                     )}
                   </p>
                 )}
-                {product.enquiryOnly && (
+                {isVariantOnRequest && (
                   <p className="text-caption text-muted">
                     Quoted for your size & quantity · Custom sizes available
                   </p>
@@ -370,7 +561,104 @@ export function ProductApp({
                   flipkartUrl={product.flipkartUrl}
                   flipkartPriceInr={product.flipkartPriceInr}
                 />
+
+                {!isVariantOnRequest && price !== null && (leadCoupon || freeShippingThreshold !== null) && (() => {
+                  const lineSubtotal = price * quantity;
+                  const couponMin = leadCoupon?.minimumOrderInr ?? 0;
+                  const couponUnlocked = leadCoupon ? lineSubtotal >= couponMin : false;
+                  const shippingUnlocked =
+                    freeShippingThreshold === 0 ||
+                    (freeShippingThreshold !== null && freeShippingThreshold > 0 && lineSubtotal >= freeShippingThreshold);
+                  const copiedVoucher = Boolean(leadCoupon && copiedCode === leadCoupon.code);
+
+                  return (
+                    <div
+                      className="pm-paper-slip mt-1.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        {leadCoupon && (
+                          <p className="flex items-center gap-1.5 text-[0.75rem] font-semibold leading-snug">
+                            <Ticket className="size-3.5 shrink-0" style={{ color: "var(--pm-paper-accent)" }} aria-hidden />
+                            <span className="truncate">
+                              {couponUnlocked
+                                ? `${couponBenefitShort(leadCoupon)} unlocked with ${leadCoupon.code}`
+                                : `Save ${couponBenefitShort(leadCoupon)} on orders above ${formatInr(couponMin)}`}
+                            </span>
+                          </p>
+                        )}
+                        <p className="text-[0.6875rem] leading-snug opacity-80">
+                          {shippingUnlocked
+                            ? "Free Pan-India Delivery & Ahmedabad pickup included"
+                            : freeShippingThreshold && freeShippingThreshold > 0
+                              ? `Free delivery above ${formatInr(freeShippingThreshold)} · Ahmedabad pickup free`
+                              : "Free self-pickup at Ahmedabad Works · GST invoice included"}
+                        </p>
+                      </div>
+                      {leadCoupon && (
+                        <button
+                          type="button"
+                          onClick={() => void copyCoupon(leadCoupon.code, `Coupon code ${leadCoupon.code} copied — apply it in checkout.`)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border-0 px-2.5 py-1 font-mono text-[0.6875rem] font-bold tracking-wider transition-transform hover:scale-[1.02]"
+                          style={{
+                            backgroundColor: "var(--pm-offer-accent)",
+                            color: "var(--pm-offer-on-accent)"
+                          }}
+                          aria-label={`Copy coupon ${leadCoupon.code}`}
+                        >
+                          <span>{copiedVoucher ? "COPIED" : leadCoupon.code}</span>
+                          {!copiedVoucher && <Copy className="size-3" aria-hidden />}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
+
+              {colours.length > 0 && (
+                <div className="pt-0.5" aria-label="Select cloth colour">
+                  <p className="pb-2 text-body-sm">
+                    <span className="font-medium text-ink">Colour</span>
+                    {colour && <span className="text-muted"> · {colour}</span>}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {colours.map((c) => {
+                      const active = colour === c;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setColour(c)}
+                          aria-pressed={active}
+                          className={classNames(
+                            "inline-flex min-h-10 items-center gap-2 rounded-full border-0 px-3.5 py-1.5 text-[0.8125rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                            active
+                              ? "font-semibold"
+                              : "bg-subtle/60 text-ink hover:bg-[var(--pm-paper-soft)]"
+                          )}
+                          style={
+                            active
+                              ? {
+                                  backgroundColor: "var(--pm-paper-tint)",
+                                  color: "var(--pm-paper-ink)"
+                                }
+                              : undefined
+                          }
+                        >
+                          <span
+                            className={classNames(
+                              "size-4 shrink-0 rounded-full border",
+                              active ? "border-page/40" : "border-black/15"
+                            )}
+                            style={{ backgroundColor: swatchHexForColour(c) }}
+                            aria-hidden
+                          />
+                          <span>{c}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div ref={sizeRef} className="scroll-mt-56 pt-1">
                 <div className="flex items-center justify-between gap-3 pb-2.5">
@@ -392,11 +680,19 @@ export function ProductApp({
                 <SizeSelector
                   product={product}
                   variants={selectable}
-                  selectedId={variant?.id ?? null}
+                  selectedId={selectedSizeBase?.id ?? null}
                   onSelect={selectVariant}
                   showLegend={false}
                   showHelper={false}
                 />
+                {variant && (
+                  <FrameSwitcher
+                    choices={frameChoices}
+                    seriesName={series?.name}
+                    colour={colour}
+                    className="hidden pt-3.5 lg:block"
+                  />
+                )}
                 {sizeError && (
                   <p role="alert" className="pt-2 text-caption font-medium text-danger">
                     Select a size so we can price and reserve the right board.
@@ -407,6 +703,7 @@ export function ProductApp({
               <PurchasePanel
                 product={product}
                 variant={variant}
+                colour={colour}
                 quantity={quantity}
                 onQuantityChange={setQuantity}
                 onAdd={() => addToCart("drawer")}
@@ -414,12 +711,24 @@ export function ProductApp({
               />
 
               {leadCopy && (
-                <div className="flex flex-col gap-2 pt-1">
+                <div className="flex flex-col gap-2.5 pt-1">
                   <p className="text-body-sm leading-relaxed text-ink/90">{leadCopy}</p>
+                  {product.highlights && product.highlights.length > 0 && (
+                    <ul className="space-y-1.5 text-caption leading-relaxed text-muted">
+                      {product.highlights.slice(0, 4).map((bullet, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <span className="mt-[0.42rem] size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-muted">
                     <span>
-                      {variant ? `SKU: ${variant.sku}` : product.frame ? `Frame: ${product.frame}` : ""}
-                      {product.hsnCode ? `${variant || product.frame ? " · " : ""}HSN ${product.hsnCode}` : ""}
+                      {activeSku ? `SKU: ${activeSku}` : product.frame ? `Frame: ${product.frame}` : ""}
+                      {product.hsnCode ? `${activeSku || product.frame ? " · " : ""}HSN ${product.hsnCode}` : ""}
+                      {variant?.packageCm ? ` · Box ${variant.packageCm} cm` : ""}
+                      {variant?.weightKg ? ` · ${variant.weightKg} kg` : ""}
                     </span>
                     <button
                       type="button"
@@ -504,6 +813,7 @@ export function ProductApp({
       <StickyBuyBar
         product={product}
         variant={variant}
+        colour={colour}
         quantity={quantity}
         onAdd={() => addToCart("drawer")}
         onBuyNow={() => addToCart("checkout")}
@@ -562,29 +872,39 @@ function RatingStars({ rating }: { rating: number }) {
 function StickyBuyBar({
   product,
   variant,
+  colour = null,
   quantity,
   onAdd,
   onBuyNow
 }: {
   product: Product;
   variant: Variant | null;
+  colour?: string | null;
   quantity: number;
   onAdd: () => void;
   onBuyNow: () => void;
 }) {
   const [visible, setVisible] = useState(false);
   const prices = product.variants
-    .filter((item) => (item.packQty ?? 1) === 1)
+    .filter((item) => (item.packQty ?? 1) === 1 && item.priceMode !== "on_request")
     .map((item) => item.priceInr)
     .filter((value): value is number => value !== null);
-  const price = product.enquiryOnly ? null : variant?.priceInr ?? (prices.length ? Math.min(...prices) : null);
-  const mrp = product.enquiryOnly ? null : variant?.compareAtInr ?? null;
+  const allVariantsOnRequest =
+    product.enquiryOnly ||
+    !DEMO_PRICING_ENABLED ||
+    product.variants.every((item) => item.priceInr === null || item.priceMode === "on_request");
+  const isVariantOnRequest =
+    allVariantsOnRequest ||
+    (variant !== null && (variant.priceInr === null || variant.priceMode === "on_request"));
+  const price = isVariantOnRequest ? null : variant?.priceInr ?? (prices.length ? Math.min(...prices) : null);
+  const mrp = isVariantOnRequest ? null : variant?.compareAtInr ?? null;
   const stickyDiscount = computeDiscountPercent(price, mrp);
-  const enquiryMessage = `Hi Plusmark, I would like a quotation for ${product.name}${variant ? ` (${variant.size.label})` : ""
+  const optionParts = [variant ? variantLabel(variant) : null, colour || null].filter(Boolean);
+  const enquiryMessage = `Hi Plusmark, I would like a quotation for ${product.name}${optionParts.length ? ` (${optionParts.join(", ")})` : ""
     }, quantity ${quantity}.`;
   const whatsappHref = `https://wa.me/${brand.whatsapp}?text=${encodeURIComponent(enquiryMessage)}`;
   const contactHref = `/contact?product=${encodeURIComponent(product.slug)}${variant ? `&size=${encodeURIComponent(variant.size.label)}` : ""
-    }&quantity=${quantity}`;
+    }${colour ? `&colour=${encodeURIComponent(colour)}` : ""}&quantity=${quantity}`;
 
   useEffect(() => {
     const updateVisibility = () => {
@@ -616,11 +936,16 @@ function StickyBuyBar({
       <div className="mx-auto flex max-w-page items-center gap-2 pb-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[0.75rem] leading-4 text-muted">
-            {variant ? variantLabel(variant) : "Select a size"} · Qty {quantity}
+            {variant ? variantLabel(variant) : "Select a size"}
+            {colour ? ` · ${colour}` : ""} · Qty {quantity}
           </p>
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[1rem] font-semibold leading-5 text-ink">
             <span>{price !== null ? formatInr(price) : "Price on request"}</span>
-            {price !== null && <span className="text-[0.6875rem] font-normal text-muted">+ GST</span>}
+            {price !== null && (
+              <span className="text-[0.6875rem] font-normal text-muted">
+                {PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"}
+              </span>
+            )}
             {stickyDiscount >= 1 && (
               <span className="inline-flex items-center rounded-full bg-danger px-1.5 py-0.5 text-[0.625rem] font-bold leading-none text-onprimary tabular-nums">
                 {stickyDiscount}% OFF
@@ -628,7 +953,7 @@ function StickyBuyBar({
             )}
           </p>
         </div>
-        {product.enquiryOnly ? (
+        {isVariantOnRequest ? (
           <>
             <a
               href={whatsappHref}
@@ -641,6 +966,7 @@ function StickyBuyBar({
             </a>
             <Link
               href={contactHref}
+              prefetch={false}
               className="flex h-10 shrink-0 items-center rounded-full bg-primary px-4 text-[0.8125rem] font-semibold text-onprimary hover:bg-primary-strong"
             >
               Enquire

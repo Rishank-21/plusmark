@@ -111,7 +111,7 @@ export function ProductGrid({ products, sizesNote }: { products: Product[]; size
   return (
     <>
       {sizesNote && <p className="mb-6 max-w-reading text-caption leading-relaxed text-muted">{sizesNote}</p>}
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3">
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-8 md:grid-cols-3 lg:grid-cols-5">
         {products.map((product) => (
           <li key={product.slug}>
             <ProductCard product={product} />

@@ -1,20 +1,17 @@
-import { classNames } from "@/lib/format";
-import { formatInr } from "@/lib/format";
-import { DEMO_PRICING_ENABLED } from "@/lib/config";
+import { classNames, formatInr } from "@/lib/format";
+import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { computeDiscountPercent } from "@/lib/discount";
-import { DemoBadge } from "@/components/ui/Badge";
 import type { Product, Variant } from "@/types";
 
 /**
  * Renders a variant price, or the honest "Price on request" state. Plusmark
- * quotes per series, size and quantity, so a missing figure is normal — not an
- * error to paper over with a number.
+ * quotes per series, size and quantity when list prices are not published.
  */
 export function Price({
   product,
   variant,
   size = "md",
-  showDemoBadge = true,
+  showDemoBadge = false,
   className
 }: {
   product: Product;
@@ -23,8 +20,9 @@ export function Price({
   showDemoBadge?: boolean;
   className?: string;
 }) {
+  void showDemoBadge;
   const amount = variant ? variant.priceInr : firstPrice(product);
-  const onRequest = amount === null || !DEMO_PRICING_ENABLED;
+  const onRequest = amount === null || !DEMO_PRICING_ENABLED || product.enquiryOnly;
 
   const scale = size === "xl" ? "text-[2.125rem] leading-none" : size === "lg" ? "text-price" : size === "sm" ? "text-body-sm" : "text-h4";
 
@@ -39,8 +37,9 @@ export function Price({
   return (
     <span className={classNames("inline-flex flex-wrap items-baseline gap-2", scale, className)}>
       <span className="tabular font-medium text-ink">{formatInr(amount)}</span>
-      <span className={classNames(size === "xl" ? "text-[1rem]" : "text-caption", "text-muted")}>+ GST</span>
-      {showDemoBadge && <DemoBadge label="Demo price" className={size === "xl" ? "text-[0.8125rem]" : undefined} />}
+      <span className={classNames(size === "xl" ? "text-[1rem]" : "text-caption", "text-muted")}>
+        {PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"}
+      </span>
     </span>
   );
 }
@@ -99,7 +98,7 @@ export function PriceRange({
           {formatInr(amount)}
         </span>
         <span className={classNames(size === "lg" ? "text-[0.6875rem] sm:text-[0.75rem]" : "text-caption", "text-muted")}>
-          + GST
+          {PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"}
         </span>
       </span>
       {compareAt !== null && discountPct >= 1 && (

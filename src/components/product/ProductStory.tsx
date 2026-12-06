@@ -76,6 +76,7 @@ export function ProductStory({
           src={panel.src}
           alt={panel.alt}
           loading="lazy"
+          referrerPolicy="no-referrer"
           onError={() => setFailed((prev) => ({ ...prev, [panel.key]: true }))}
           className="block h-auto w-full object-cover"
         />

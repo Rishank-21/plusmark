@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
-import { Check, ErrorLine, Input, Loading, Pick, Section, SimpleTable } from "@/components/admin/kit";
+import { Area, Check, ErrorLine, Input, Loading, Pick, Section, SimpleTable } from "@/components/admin/kit";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { db, type Json } from "@/lib/backend/admin";
@@ -21,8 +21,13 @@ export default function AdminCategoriesPage() {
   const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    const finalId = (form.id || slug(form.name)).trim();
+    if (!finalId || !form.name.trim()) {
+      toast.push("Enter a category name.", "error");
+      return;
+    }
     const row = {
-      id: form.id.trim(), parent_id: form.parent_id || null, name: form.name.trim(), description: form.description || null, subject: form.subject || null,
+      id: finalId, parent_id: form.parent_id || null, name: form.name.trim(), description: form.description || null, subject: form.subject || null,
       image: form.image || null, sort_order: Number(form.sort_order) || 0, default_gst_rate: form.default_gst_rate === "" ? null : Number(form.default_gst_rate), active: form.active
     };
     const { error } = form.isNew ? await db().from("categories").insert(row) : await db().from("categories").update(row).eq("id", row.id);
@@ -62,14 +67,26 @@ export default function AdminCategoriesPage() {
           <Section title={form.isNew ? "New category" : `Edit ${form.name}`}>
             <form onSubmit={save} className="flex flex-col gap-3">
               <Input label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, id: form.isNew ? slug(e.target.value) : form.id })} required />
-              <Input label="Slug ID" value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} disabled={!form.isNew} required />
               <Pick label="Parent" value={form.parent_id} onChange={(v) => setForm({ ...form, parent_id: v })} options={[["", "None (top level)"], ...tops.filter((t) => t.id !== form.id).map((t) => [t.id, t.name] as [string, string])]} />
-              <Input label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              <Area label="Description" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Helpful summary shown on category pages and product pickers..." />
               <Input label="Image URL / ID" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} />
-              <Input label="Order" type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} />
-              <Input label="Default GST %" type="number" value={String(form.default_gst_rate)} onChange={(e) => setForm({ ...form, default_gst_rate: e.target.value })} />
+              <div className="grid grid-cols-2 gap-3">
+                <Input label="Order" type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} />
+                <Input label="Default GST %" type="number" value={String(form.default_gst_rate)} onChange={(e) => setForm({ ...form, default_gst_rate: e.target.value })} />
+              </div>
               <Check label="Visible in shop" checked={form.active} onChange={(v) => setForm({ ...form, active: v })} />
-              <div className="flex gap-2 pt-1"><Button type="submit" className="rounded-full px-5">Save</Button>{!form.isNew && <Button type="button" variant="secondary" className="rounded-full !border-0 !bg-surface" onClick={() => setForm({ ...BLANK })}>Cancel</Button>}</div>
+              <details className="rounded-xl border border-line bg-page/65 px-3.5 py-2.5">
+                <summary className="flex cursor-pointer list-none items-center justify-between text-caption font-semibold text-ink">
+                  <span>Advanced Settings (Auto Web ID)</span>
+                  <span className="font-mono text-[0.6875rem] font-normal text-muted">
+                    {form.id || slug(form.name || "category-slug")}
+                  </span>
+                </summary>
+                <div className="mt-2.5 border-t border-line pt-2.5">
+                  <Input label="Web Address Slug (Auto)" value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} disabled={!form.isNew} required={form.isNew && Boolean(form.name)} />
+                </div>
+              </details>
+              <div className="flex gap-2 pt-1"><Button type="submit" className="rounded-full px-5">Save</Button>{!form.isNew && <Button type="button" variant="secondary" className="rounded-full border border-line !bg-surface" onClick={() => setForm({ ...BLANK })}>Cancel</Button>}</div>
             </form>
           </Section>
         </div>

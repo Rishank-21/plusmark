@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { CaptchaField } from "@/components/account/CaptchaField";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -41,7 +41,20 @@ function useCooldown(): [number, () => void] {
   return [seconds, () => setSeconds(RESEND_SECONDS)];
 }
 
-export function ForgotPasswordPanel({ next }: { next: string }) {
+export function ForgotPasswordPanel({ next = "/account" }: { next?: string }) {
+  return (
+    <Suspense fallback={<ForgotPasswordBody next={next} />}>
+      <ForgotPasswordWithParams fallbackNext={next} />
+    </Suspense>
+  );
+}
+
+function ForgotPasswordWithParams({ fallbackNext }: { fallbackNext: string }) {
+  const searchParams = useSearchParams();
+  return <ForgotPasswordBody next={searchParams.get("next") ?? fallbackNext} />;
+}
+
+function ForgotPasswordBody({ next }: { next: string }) {
   const nextPath = safeNextPath(next, "/account");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -276,8 +289,27 @@ export function ResetPasswordPanel() {
   );
 }
 
-export function VerifyEmailPanel({ email: initialEmail, verified }: { email: string; verified: boolean }) {
+export function VerifyEmailPanel({ email: initialEmail = "", verified = false }: { email?: string; verified?: boolean }) {
+  return (
+    <Suspense fallback={<VerifyEmailBody email={initialEmail} verified={verified} />}>
+      <VerifyEmailWithParams fallbackEmail={initialEmail} fallbackVerified={verified} />
+    </Suspense>
+  );
+}
+
+function VerifyEmailWithParams({ fallbackEmail, fallbackVerified }: { fallbackEmail: string; fallbackVerified: boolean }) {
+  const searchParams = useSearchParams();
+  const email = searchParams.get("email") ?? fallbackEmail;
+  const verified = searchParams.get("verified") === "1" || fallbackVerified;
+  return <VerifyEmailBody email={email} verified={verified} />;
+}
+
+function VerifyEmailBody({ email: initialEmail, verified }: { email: string; verified: boolean }) {
   const [email, setEmail] = useState(initialEmail);
+
+  useEffect(() => {
+    if (initialEmail) setEmail((cur) => cur || initialEmail);
+  }, [initialEmail]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);

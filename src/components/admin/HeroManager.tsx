@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Image as ImageIcon, Plus, RotateCcw, Save, Sparkles, Trash2, UploadCloud } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Check, ErrorLine, Input, Loading, Pick, Pill, Section } from "@/components/admin/kit";
+import { PosterLibraryPicker } from "@/components/admin/PosterLibraryPicker";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
+import type { PosterAssetPreset } from "@/lib/poster-library";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { Button } from "@/components/ui/Button";
 import { db, revalidateStorefront, type Json } from "@/lib/backend/admin";
@@ -106,11 +108,12 @@ export function HeroManager() {
   const toast = useToast();
   const q = useAdminQuery(async () => {
     const client = db();
-    const [contentRes, catRes, serFullRes, prodRes] = await Promise.all([
+    const [contentRes, catRes, serFullRes, prodRes, couponRes] = await Promise.all([
       client.from("site_content").select("key, value").in("key", ["hero_config", "mid_banner_config", COLLECTION_META_KEY]),
       client.from("categories").select("id,parent_id,name").order("sort_order"),
       client.from("series").select("id,name,kind,active").order("rank"),
-      client.from("products").select("slug,name").is("deleted_at", null).order("name").limit(200)
+      client.from("products").select("slug,name").is("deleted_at", null).order("name").limit(200),
+      client.from("coupons").select("id,code,active").eq("code", "BOARD10").maybeSingle()
     ]);
     if (contentRes.error) throw new Error(contentRes.error.message);
     let serData = serFullRes.data as Json[] | null;
@@ -137,6 +140,7 @@ export function HeroManager() {
     return {
       hero: heroVal ? normalizeHeroConfig(heroVal) : null,
       mid: midVal ? normalizeMidBannerConfig(midVal) : null,
+      board10Active: Boolean(couponRes.data?.active),
       cats: liveCats.length ? liveCats : builtinCategories.map((c) => ({ id: c.slug, name: c.name })),
       series: liveSeries.length ? liveSeries : builtinSeries.map((s) => ({ id: s.id, name: s.name, kind: s.kind ?? ("series" as const) })),
       products: liveProducts.length ? liveProducts : builtinProducts.slice(0, 60).map((p) => ({ slug: p.slug, name: p.name }))
@@ -162,6 +166,84 @@ export function HeroManager() {
   const [aiApiKey, setAiApiKey] = useState<string>("");
   const [generating, setGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [enablingCoupon, setEnablingCoupon] = useState(false);
+
+  const enableBoard10Coupon = async () => {
+    setEnablingCoupon(true);
+    try {
+      const { data: existing } = await db().from("coupons").select("id").eq("code", "BOARD10").maybeSingle();
+      if (existing?.id) {
+        const { error } = await db()
+          .from("coupons")
+          .update({
+            description: "10% off all whiteboards",
+            kind: "percent",
+            value: 10,
+            category_ids: ["white-boards"],
+            audience: "all",
+            active: true
+          })
+          .eq("id", existing.id);
+        if (error) throw new Error(error.message);
+      } else {
+        const { error } = await db().from("coupons").insert({
+          code: "BOARD10",
+          description: "10% off all whiteboards",
+          kind: "percent",
+          value: 10,
+          min_order_inr: 0,
+          starts_at: new Date().toISOString(),
+          audience: "all",
+          category_ids: ["white-boards"],
+          per_user_limit: 5,
+          active: true
+        });
+        if (error) throw new Error(error.message);
+      }
+      toast.push("BOARD10 coupon (10% off Whiteboards) activated.", "success");
+      q.reload();
+    } catch (err) {
+      toast.push((err as Error).message, "error");
+    } finally {
+      setEnablingCoupon(false);
+    }
+  };
+
+  const applyPosterToSelected = (poster: PosterAssetPreset) => {
+    if (!activeBanner) return;
+    patchActive({
+      href: poster.href,
+      alt: poster.alt,
+      overlayMode: poster.overlayMode,
+      eyebrow: poster.eyebrow,
+      headline: poster.headline,
+      subtitle: poster.subtitle,
+      ctaLabel: poster.ctaLabel,
+      images: { ...poster.images }
+    });
+    toast.push(`Applied "${poster.title}" to current slide — click Publish to push live.`, "success");
+  };
+
+  const addPosterAsSlide = (poster: PosterAssetPreset) => {
+    const newId = `${poster.id}-${Date.now().toString(36).slice(-3)}`;
+    updateActiveSlides((list) => [
+      ...list,
+      {
+        id: newId,
+        active: true,
+        href: poster.href,
+        alt: poster.alt,
+        overlayMode: poster.overlayMode,
+        eyebrow: poster.eyebrow,
+        headline: poster.headline,
+        subtitle: poster.subtitle,
+        ctaLabel: poster.ctaLabel,
+        images: { ...poster.images }
+      }
+    ]);
+    setActiveSelectedId(newId);
+    toast.push(`Added "${poster.title}" to ${isMid ? "Mid-Page Banners" : "Hero Carousel"} — click Publish.`, "success");
+  };
 
   useEffect(() => {
     if (q.data === undefined) return;
@@ -489,13 +571,14 @@ export function HeroManager() {
           <div
             className={classNames(
               "relative w-full overflow-hidden rounded-xl bg-shell text-shell-on",
-              isMid ? "aspect-[21/9]" : "aspect-[16/7]"
+              isMid ? "aspect-[3/1]" : "aspect-[2880/848]"
             )}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageUrl(activeBanner.images.desktop, { fit: "fill", width: 1600 })}
               alt={activeBanner.alt || activeBanner.headline || "Hero banner preview"}
+              referrerPolicy="no-referrer"
               className="size-full object-cover"
             />
             {activeBanner.overlayMode === "editorial-bottom" && (
@@ -550,6 +633,7 @@ export function HeroManager() {
               value={draft.aspectDesktop}
               onChange={(v) => mutate((cur) => ({ ...cur, aspectDesktop: v as HeroSectionConfig["aspectDesktop"] }))}
               options={[
+                ["2880/848", "Plusmark Art Wide (2880×848 · responsive match)"],
                 ["16/7", "Wide e-commerce banner (16:7 · balanced height)"],
                 ["21/8", "Ultra-wide panoramic (21:8 · compact)"],
                 ["16/9", "Tall showcase (16:9 · full cinema)"]
@@ -560,8 +644,8 @@ export function HeroManager() {
               value={draft.aspectMobile}
               onChange={(v) => mutate((cur) => ({ ...cur, aspectMobile: v as HeroSectionConfig["aspectMobile"] }))}
               options={[
+                ["1/1", "Square (1:1 · 1080×1080 poster match)"],
                 ["4/5", "Portrait (4:5 · tall hero)"],
-                ["1/1", "Square (1:1 · balanced mobile)"],
                 ["16/9", "Landscape (16:9 · compact mobile)"]
               ]}
             />
@@ -585,7 +669,9 @@ export function HeroManager() {
               value={midDraft.aspectDesktop}
               onChange={(v) => mutateMid((cur) => ({ ...cur, aspectDesktop: v as MidBannerDesktopAspect }))}
               options={[
-                ["21/9", "Editorial wide campaign (21:9 · 1920×820 recommended)"],
+                ["3/1", "Clean Poster Wide (3:1 · 2172×724 plate match)"],
+                ["2880/848", "Offer Banner Wide (2880×848 match)"],
+                ["21/9", "Editorial wide campaign (21:9 · 1920×820)"],
                 ["21/8", "Sleek architectural panoramic (21:8)"],
                 ["16/7", "Wide showcase (16:7)"],
                 ["16/6", "Cinema wide strip (16:6)"]
@@ -596,10 +682,10 @@ export function HeroManager() {
               value={midDraft.aspectMobile}
               onChange={(v) => mutateMid((cur) => ({ ...cur, aspectMobile: v as MidBannerMobileAspect }))}
               options={[
-                ["3/4", "Portrait editorial (3:4 · 1080×1440 recommended)"],
+                ["1/1", "Square (1:1 · 1080×1080 poster match)"],
+                ["3/4", "Portrait editorial (3:4 · 1080×1440)"],
                 ["4/5", "Tall portrait (4:5)"],
-                ["4/3", "Balanced mobile (4:3)"],
-                ["1/1", "Square (1:1)"]
+                ["4/3", "Balanced mobile (4:3)"]
               ]}
             />
             <Input
@@ -646,6 +732,7 @@ export function HeroManager() {
                     <img
                       src={imageUrl(slide.images.desktop, { fit: "fill", width: 120 })}
                       alt=""
+                      referrerPolicy="no-referrer"
                       className="size-full object-cover"
                     />
                   </span>
@@ -804,6 +891,7 @@ export function HeroManager() {
                           <img
                             src={imageUrl(val, { fit: "fill", width: 640 })}
                             alt=""
+                            referrerPolicy="no-referrer"
                             className="size-full object-cover"
                           />
                         ) : (
@@ -965,6 +1053,16 @@ export function HeroManager() {
                 )}
               </form>
             </Section>
+
+            <PosterLibraryPicker
+              targetSectionLabel={isMid ? "Mid-Page Banners" : "Hero Carousel"}
+              activeSlideDesktopImage={activeBanner.images.desktop}
+              board10Active={q.data?.board10Active ?? null}
+              enablingCoupon={enablingCoupon}
+              onEnableBoard10={enableBoard10Coupon}
+              onApplyToSelected={applyPosterToSelected}
+              onAddAsSlide={addPosterAsSlide}
+            />
           </div>
         )}
       </div>

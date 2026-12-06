@@ -1,10 +1,65 @@
 "use client";
 
-import { useState } from "react";
-import Image from "next/image";
+import { forwardRef, useState, type ComponentPropsWithoutRef } from "react";
+import Image, { type ImageLoader } from "next/image";
 import { ImageOff } from "lucide-react";
 import { blurDataUrl, cardLoader, cloudinaryLoader, galleryLoader, imageUrl, isCloudinaryPublicId } from "@/lib/media";
 import type { MediaAsset } from "@/types";
+
+export interface MediaImgProps extends Omit<ComponentPropsWithoutRef<"img">, "src"> {
+  publicId: string;
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+  sizes?: string;
+  priority?: boolean;
+  loader?: ImageLoader;
+  blurDataURL?: string;
+}
+
+/**
+ * Renders Next `<Image>` for Cloudinary / local optimized assets and a plain
+ * `referrerPolicy="no-referrer"` `<img>` for external / Google Drive assets
+ * so browsers never trigger Drive referrer rate limits or `<link rel="preload">` ORB errors.
+ */
+export const MediaImg = forwardRef<HTMLImageElement, MediaImgProps>(function MediaImg(
+  { publicId, src, alt, width, height, sizes, priority = false, loader, blurDataURL, loading, ...rest },
+  ref
+) {
+  if (!isCloudinaryPublicId(publicId)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        ref={ref}
+        src={src}
+        alt={alt}
+        width={width}
+        height={height}
+        referrerPolicy="no-referrer"
+        decoding="async"
+        loading={loading ?? (priority ? "eager" : "lazy")}
+        fetchPriority={priority ? "high" : undefined}
+        {...rest}
+      />
+    );
+  }
+  return (
+    <Image
+      ref={ref}
+      src={src}
+      alt={alt}
+      width={width}
+      height={height}
+      sizes={sizes}
+      priority={priority}
+      loader={loader ?? cloudinaryLoader}
+      placeholder={blurDataURL ? "blur" : undefined}
+      blurDataURL={blurDataURL}
+      {...rest}
+    />
+  );
+});
 
 /**
  * Cloudinary already negotiates AVIF/WebP through f_auto, so these images are
@@ -38,25 +93,18 @@ export function ProductImage({
     );
   }
 
+  const loader = preset === "gallery" ? galleryLoader : preset === "thumb" ? cloudinaryLoader : cardLoader;
   return (
-    <Image
+    <MediaImg
+      publicId={asset.publicId}
       src={imageUrl(asset.publicId, { fit: "limit", width: asset.width })}
       alt={asset.alt}
       sizes={sizes}
       width={asset.width}
       height={asset.height}
       priority={priority}
-      loader={
-        isCloudinaryPublicId(asset.publicId)
-          ? preset === "gallery"
-            ? galleryLoader
-            : preset === "thumb"
-              ? cloudinaryLoader
-              : cardLoader
-          : undefined
-      }
-      unoptimized={!isCloudinaryPublicId(asset.publicId)}
-      {...blurProps(asset.publicId)}
+      loader={loader}
+      blurDataURL={blurDataUrl(asset.publicId)}
       onError={() => setFailedId(asset.publicId)}
       className={className}
     />
@@ -105,32 +153,22 @@ export function PlainImage({
   }
 
   return (
-    <Image
+    <MediaImg
+      publicId={publicId}
       src={imageUrl(publicId, { fit, width, height })}
       alt={alt}
       width={width ?? 1200}
       height={height ?? 900}
       sizes={sizes}
       priority={priority}
-      {...deliveryProps(publicId)}
-      {...blurProps(publicId)}
+      loader={cloudinaryLoader}
+      blurDataURL={blurDataUrl(publicId)}
       className={className}
       onError={() => {
         setFailed(true);
       }}
     />
   );
-}
-
-/** Local /public files have one size, so they stay untouched; CDN ids get the width ladder. */
-function deliveryProps(publicId: string) {
-  return isCloudinaryPublicId(publicId) ? { loader: cloudinaryLoader } : { unoptimized: true as const };
-}
-
-/** A 24px blurred Cloudinary preview keeps the frame from flashing empty. */
-function blurProps(publicId: string) {
-  const data = blurDataUrl(publicId);
-  return data ? { placeholder: "blur" as const, blurDataURL: data } : {};
 }
 
 export function PhotoPending({

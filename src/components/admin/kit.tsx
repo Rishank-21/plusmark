@@ -2,9 +2,9 @@
 
 import { classNames } from "@/lib/format";
 
-/** Small form and layout pieces shared by the admin screens (borderless Studio language). */
+/** Shared admin form & section primitives with crisp borders for clear field boundaries. */
 export const inputCls =
-  "h-10 w-full rounded-xl border-0 bg-surface px-3.5 text-body-sm text-ink transition-shadow placeholder:text-muted/65 focus:outline-none focus:ring-2 focus:ring-ink/15 disabled:bg-subtle disabled:text-muted";
+  "h-10 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-body-sm text-ink shadow-2xs transition-colors placeholder:text-muted/65 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:border-line disabled:bg-subtle disabled:text-muted";
 
 export function Labelled({ label, hint, children, className }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
   return (
@@ -33,11 +33,12 @@ export function Area({
   label,
   hint,
   className,
+  rows = 4,
   ...rest
 }: { label: string; hint?: string } & React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <Labelled label={label} hint={hint} className={className}>
-      <textarea {...rest} className={classNames(inputCls, "h-auto min-h-24 py-2")} />
+      <textarea rows={rows} {...rest} className={classNames(inputCls, "h-auto min-h-[6.5rem] py-2.5 leading-relaxed")} />
     </Labelled>
   );
 }
@@ -110,8 +111,8 @@ export function statusTone(status: string): string {
 
 export function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="min-w-0 rounded-2xl bg-subtle/50 p-5 sm:p-6">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <section className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-2xs sm:p-6">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
         <h2 className="font-display text-h4 font-bold text-ink">{title}</h2>
         {aside && <div className="min-w-0 max-w-full">{aside}</div>}
       </header>
@@ -131,7 +132,7 @@ export function SimpleTable({
 }) {
   if (!rows.length) return <p className="py-6 text-center text-body-sm text-muted">{empty}</p>;
   return (
-    <div className="overflow-x-auto rounded-xl bg-surface p-1.5">
+    <div className="overflow-x-auto rounded-xl border border-line/80 bg-surface p-1.5">
       <table className="w-full min-w-[40rem] border-collapse text-left text-body-sm">
         <thead>
           <tr className="text-[0.6875rem] uppercase tracking-[0.08em] text-muted">

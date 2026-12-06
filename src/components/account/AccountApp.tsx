@@ -17,6 +17,7 @@ import {
   type LucideIcon
 } from "lucide-react";
 import { AddressBlock, DispatchBlock, OrderLinesTable, PaymentStateNote, TotalsTable } from "@/components/checkout/OrderRecordParts";
+import { orderDetailHref } from "@/lib/order-links";
 import { OrderTimeline } from "@/components/checkout/OrderTimeline";
 import { AddressFields, addressDraftErrors, draftFromEntry, draftToEntry, emptyAddressDraft, type AddressDraft } from "@/components/checkout/AddressFields";
 import { OrderActions } from "@/components/account/OrderActions";
@@ -692,7 +693,7 @@ function Overview({
             <div>
               <p className="text-caption text-muted">Latest order</p>
               <div className="mt-1 flex flex-wrap items-center gap-2.5">
-                <Link href={`/account/orders/${latestOrder.id}`} className={`text-body-sm font-semibold text-ink hover:underline ${FOCUS}`}>
+                <Link href={orderDetailHref(latestOrder.id)} className={`text-body-sm font-semibold text-ink hover:underline ${FOCUS}`}>
                   {latestOrder.reference}
                 </Link>
                 <StatusBadge status={latestOrder.status} demo={!isSupabaseConfigured && latestOrder.isDemo} />
@@ -702,7 +703,7 @@ function Overview({
               </div>
             </div>
             <ButtonLink
-              href={`/account/orders/${latestOrder.id}`}
+              href={orderDetailHref(latestOrder.id)}
               variant="secondary"
               size="sm"
               className="h-9 rounded-full border-0 bg-subtle px-4 text-ink hover:bg-hair"
@@ -921,7 +922,7 @@ function OrderHistory({
             <li key={order.id} className="py-6 first:pt-1 last:pb-0">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <Link href={`/account/orders/${order.id}`} className={`text-body font-semibold text-ink transition-colors hover:underline ${FOCUS}`}>
+                  <Link href={orderDetailHref(order.id)} className={`text-body font-semibold text-ink transition-colors hover:underline ${FOCUS}`}>
                     {order.reference}
                   </Link>
                   <p className="mt-1 text-caption text-muted">
@@ -966,7 +967,7 @@ function OrderHistory({
                   Total <span className="tabular ml-1 text-body-sm font-semibold text-ink">{order.totals.totalInr === null ? "Freight open" : formatInr(order.totals.totalInr)}</span>
                 </p>
                 <ButtonLink
-                  href={`/account/orders/${order.id}`}
+                  href={orderDetailHref(order.id)}
                   variant="secondary"
                   size="sm"
                   className="h-10 rounded-full border-0 bg-subtle px-5 text-ink hover:bg-hair"

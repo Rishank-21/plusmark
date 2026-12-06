@@ -1,4 +1,4 @@
-import { categories, getSeries, products, seriesList } from "@/lib/catalog";
+import { categories, getSeries, priceRangeFor, products, seriesList } from "@/lib/catalog";
 import { kindDisplayLabel } from "@/lib/collection-meta";
 import type { MediaAsset, Product } from "@/types";
 
@@ -38,7 +38,10 @@ function seriesToCollection(s: (typeof seriesList)[number]): EditorialCollection
       `${kind} of Plusmark products.`,
     basis: `Products grouped under ${s.name}.`,
     image: customImage,
-    select: () => products.filter((p) => p.published && p.seriesId === s.id)
+    select: () =>
+      products
+        .filter((p) => p.published && p.seriesId === s.id)
+        .sort((a, b) => Number(priceRangeFor(b).min !== null) - Number(priceRangeFor(a).min !== null))
   };
 }
 

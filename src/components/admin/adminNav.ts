@@ -9,77 +9,107 @@ import {
   Layers,
   Package,
   Palette,
-  ShoppingBag,
-  Star,
-  Ticket,
   Settings,
+  ShoppingBag,
   Sparkles,
+  Star,
+  Store,
+  Ticket,
+  TrendingUp,
   Undo2,
   Users,
   type LucideIcon
 } from "lucide-react";
 
+export type AdminBadgeKey = "to_ship" | "open_returns" | "awaiting_payment" | "low_stock";
+
 export interface AdminNavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Short line shown under the label in the sidebar on wide screens. */
-  note?: string;
+  keywords?: string;
+  badgeKey?: AdminBadgeKey;
 }
 
 export interface AdminNavSection {
+  id: string;
   title: string;
+  icon: LucideIcon;
+  defaultOpen?: boolean;
   items: AdminNavItem[];
 }
 
-/** Every one of the eighteen admin areas, grouped the way the desk works. */
+/** Categorized navigation groups for the Plusmark Admin sidebar. */
 export const ADMIN_NAV: AdminNavSection[] = [
   {
-    title: "Overview",
+    id: "analytics",
+    title: "Analytics & AI",
+    icon: TrendingUp,
+    defaultOpen: true,
     items: [
-      { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/admin/agent", label: "AI Copilot", icon: Sparkles },
-      { href: "/admin/reports", label: "Reports", icon: BarChart3 }
+      { href: "/admin", label: "Dashboard", icon: LayoutDashboard, keywords: "charts graphs overview kpi metrics" },
+      { href: "/admin/reports", label: "Reports & CSV", icon: BarChart3, keywords: "gst export sales cohorts analytics" },
+      { href: "/admin/agent", label: "AI Copilot", icon: Sparkles, keywords: "assistant chat insights" }
     ]
   },
   {
-    title: "Catalogue",
+    id: "sales",
+    title: "Sales & Orders",
+    icon: ShoppingBag,
+    defaultOpen: true,
     items: [
-      { href: "/admin/products", label: "Products", icon: Package },
-      { href: "/admin/categories", label: "Categories", icon: FolderTree },
-      { href: "/admin/collections", label: "Collections & Series", icon: Layers },
-      { href: "/admin/navigation", label: "Header strip", icon: LayoutList },
-      { href: "/admin/inventory", label: "Inventory", icon: Boxes },
-      { href: "/admin/reviews", label: "Reviews", icon: Star }
+      { href: "/admin/orders", label: "Orders", icon: ShoppingBag, keywords: "dispatch shipping invoices", badgeKey: "to_ship" },
+      { href: "/admin/returns", label: "Returns & Refunds", icon: Undo2, keywords: "rmas exchanges", badgeKey: "open_returns" },
+      { href: "/admin/payments", label: "Payments", icon: CreditCard, keywords: "razorpay cod settlement", badgeKey: "awaiting_payment" }
     ]
   },
   {
-    title: "Orders",
+    id: "catalogue",
+    title: "Catalogue & Stock",
+    icon: Package,
+    defaultOpen: true,
     items: [
-      { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
-      { href: "/admin/returns", label: "Returns", icon: Undo2 },
-      { href: "/admin/payments", label: "Payments", icon: CreditCard }
+      { href: "/admin/products", label: "Products", icon: Package, keywords: "sku pricing discount import excel" },
+      { href: "/admin/inventory", label: "Inventory", icon: Boxes, keywords: "stock warehouse low threshold", badgeKey: "low_stock" },
+      { href: "/admin/categories", label: "Categories", icon: FolderTree, keywords: "taxonomy hierarchy" },
+      { href: "/admin/collections", label: "Collections & Series", icon: Layers, keywords: "series comparison grades" }
     ]
   },
   {
-    title: "Customers",
+    id: "customers",
+    title: "Customers & Offers",
+    icon: Users,
+    defaultOpen: true,
     items: [
-      { href: "/admin/customers", label: "Customers", icon: Users },
-      { href: "/admin/coupons", label: "Coupons", icon: Ticket }
+      { href: "/admin/customers", label: "Customers", icon: Users, keywords: "buyers profiles history" },
+      { href: "/admin/coupons", label: "Coupons & Offers", icon: Ticket, keywords: "promo codes board10" },
+      { href: "/admin/reviews", label: "Reviews", icon: Star, keywords: "ratings moderation" }
     ]
   },
   {
-    title: "Setup",
+    id: "storefront",
+    title: "Storefront Design",
+    icon: Store,
+    defaultOpen: true,
     items: [
-      { href: "/admin/hero", label: "Hero & artistic banners", icon: ImageIcon },
-      { href: "/admin/theme", label: "Storefront theme", icon: Palette },
-      { href: "/admin/settings", label: "Settings", icon: Settings }
+      { href: "/admin/hero", label: "Hero & Posters", icon: ImageIcon, keywords: "banners slides offer campaigns" },
+      { href: "/admin/navigation", label: "Header Strip", icon: LayoutList, keywords: "menu announcement mega menu" },
+      { href: "/admin/theme", label: "Theme & Colours", icon: Palette, keywords: "dark mode palette styling" }
+    ]
+  },
+  {
+    id: "system",
+    title: "System",
+    icon: Settings,
+    defaultOpen: false,
+    items: [
+      { href: "/admin/settings", label: "Settings & Team", icon: Settings, keywords: "gst seller tax shipping team roles" }
     ]
   }
 ];
 
 export const ADMIN_AREA_LABELS: Record<string, string> = {
-  "": "Dashboard",
+  "": "Dashboard & Analytics",
   login: "Sign in",
   agent: "AI Copilot",
   products: "Products",
@@ -88,16 +118,17 @@ export const ADMIN_AREA_LABELS: Record<string, string> = {
   navigation: "Header Navigation",
   inventory: "Inventory",
   orders: "Orders",
-  returns: "Returns",
+  returns: "Returns & Refunds",
   customers: "Customers",
-  coupons: "Coupons",
+  coupons: "Coupons & Offers",
   reviews: "Reviews",
   payments: "Payments",
-  reports: "Reports",
-  hero: "Hero & Artistic Banners",
-  theme: "Storefront Theme",
-  settings: "Settings"
+  reports: "Reports & Exports",
+  hero: "Hero & Posters",
+  theme: "Theme & Colours",
+  settings: "Settings & Team"
 };
-export function isAdminArea(segment: string | undefined): boolean {
-  return segment !== undefined && Object.prototype.hasOwnProperty.call(ADMIN_AREA_LABELS, segment);
+
+export function isAdminArea(value: string): value is keyof typeof ADMIN_AREA_LABELS {
+  return Object.prototype.hasOwnProperty.call(ADMIN_AREA_LABELS, value);
 }

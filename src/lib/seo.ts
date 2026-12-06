@@ -18,6 +18,7 @@ export function pageMetadata({
   path,
   image = DEFAULT_OG_IMAGE,
   imageAlt = "Plusmark writing and display boards",
+  keywords,
   noindex = false,
   absoluteTitle = false
 }: {
@@ -26,6 +27,7 @@ export function pageMetadata({
   path: string;
   image?: string;
   imageAlt?: string;
+  keywords?: string[];
   noindex?: boolean;
   absoluteTitle?: boolean;
 }): Metadata {
@@ -34,6 +36,7 @@ export function pageMetadata({
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description,
+    ...(keywords && keywords.length > 0 ? { keywords } : {}),
     alternates: { canonical: url },
     openGraph: {
       type: "website",

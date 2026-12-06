@@ -120,7 +120,7 @@ export function SearchPanel({
           aria-autocomplete="list"
           autoFocus={autoFocus}
           className={classNames(
-            "h-11 w-full rounded-md border border-line-strong bg-surface pl-10 pr-10 text-body-sm text-ink placeholder:text-muted focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page [&::-webkit-search-cancel-button]:hidden",
+            "h-11 w-full rounded-md border border-line-strong bg-surface pl-10 pr-10 text-body-sm text-ink placeholder:text-muted outline-none focus:outline-none focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0 [&::-webkit-search-cancel-button]:hidden",
             inline && "text-center"
           )}
         />
@@ -208,6 +208,7 @@ export function SearchPanel({
                 >
                   <Link
                     href={s.href}
+                    prefetch={false}
                     onClick={() => commit(s)}
                     onMouseEnter={() => setActiveIndex(i)}
                     className={classNames(

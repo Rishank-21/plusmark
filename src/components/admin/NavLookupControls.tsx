@@ -69,6 +69,7 @@ export function AdminThumb({ image, products }: { image: string | null; products
       <img
         src={imageUrl(resolved, { fit: "fill", width: 80, height: 80 })}
         alt=""
+        referrerPolicy="no-referrer"
         className="size-full object-contain"
         onError={() => setFailed(true)}
       />

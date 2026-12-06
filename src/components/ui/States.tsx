@@ -16,9 +16,9 @@ export function ProductCardSkeleton() {
   );
 }
 
-export function GridSkeleton({ count = 8 }: { count?: number }) {
+export function GridSkeleton({ count = 10 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3" role="status" aria-live="polite">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-8 md:grid-cols-3 lg:grid-cols-5" role="status" aria-live="polite">
       <span className="sr-only">Loading products</span>
       {Array.from({ length: count }, (_, i) => (
         <ProductCardSkeleton key={i} />

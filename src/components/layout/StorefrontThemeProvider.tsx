@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useTabResync } from "@/lib/useTabResync";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   buildDefaultStorefrontTheme,
@@ -11,6 +12,7 @@ import {
   resolveActivePalette,
   STOREFRONT_THEME_STORAGE_MODE,
   STOREFRONT_THEME_STORAGE_PRESET,
+  type OfferStripThemeConfig,
   type StorefrontThemeConfig,
   type ThemeMode,
   type ThemePalette
@@ -22,6 +24,7 @@ interface StorefrontThemeContextValue {
   presetId: string;
   previewPresetId: string | null;
   palette: ThemePalette;
+  offerStrip: OfferStripThemeConfig;
   surfaceIsDark: boolean;
   shellIsDark: boolean;
   toggleMode: () => void;
@@ -38,12 +41,13 @@ const StorefrontThemeContext = createContext<StorefrontThemeContextValue>({
   presetId: DEFAULT_CONFIG.presetId,
   previewPresetId: null,
   palette: DEFAULT_CONFIG.light,
+  offerStrip: DEFAULT_CONFIG.offerStrip,
   surfaceIsDark: false,
   shellIsDark: true,
-  toggleMode: () => {},
-  setMode: () => {},
-  setPreviewPreset: () => {},
-  resetPreview: () => {}
+  toggleMode: () => { },
+  setMode: () => { },
+  setPreviewPreset: () => { },
+  resetPreview: () => { }
 });
 
 export function StorefrontThemeProvider({
@@ -76,30 +80,29 @@ export function StorefrontThemeProvider({
     }
   }, []);
 
-  useEffect(() => {
+  useTabResync((isAlive) => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    let alive = true;
     void supabase
       .from("site_content")
       .select("value")
       .eq("key", "storefront_theme")
       .maybeSingle()
       .then(({ data, error }) => {
-        if (!alive || error || !data?.value) return;
+        if (!isAlive() || error || !data?.value) return;
         setConfig(normalizeStorefrontTheme(data.value));
       });
-    return () => {
-      alive = false;
-    };
-  }, []);
+  });
 
   const resolved = useMemo(
     () => resolveActivePalette(config, modeOverride, previewPresetId),
     [config, modeOverride, previewPresetId]
   );
 
-  const cssText = useMemo(() => buildStorefrontThemeCss(resolved.palette), [resolved.palette]);
+  const cssText = useMemo(
+    () => buildStorefrontThemeCss(resolved.palette, config.offerStrip),
+    [resolved.palette, config.offerStrip]
+  );
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeOverride(next);
@@ -143,6 +146,7 @@ export function StorefrontThemeProvider({
       presetId: resolved.presetId,
       previewPresetId,
       palette: resolved.palette,
+      offerStrip: config.offerStrip,
       surfaceIsDark: isDarkColor(resolved.palette.surface),
       shellIsDark: isDarkColor(resolved.palette.shell),
       toggleMode,

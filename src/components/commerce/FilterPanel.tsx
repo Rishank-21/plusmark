@@ -34,12 +34,15 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
   return (
     <div className="flex flex-col">
       <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
-        <h2 className="font-sans text-body font-semibold text-ink">Filters{active > 0 ? ` · ${active}` : ""}</h2>
+        <h2 className="font-sans text-body font-semibold text-ink">
+          Filters{active > 0 ? ` · ${active}` : ""}
+        </h2>
         {active > 0 && (
           <button
             type="button"
             onClick={onClear}
-            className="inline-flex items-center gap-1 text-caption font-medium text-primary underline decoration-primary/35 underline-offset-4 hover:text-primary-strong hover:decoration-primary"
+            className="inline-flex items-center gap-1 text-caption font-medium underline underline-offset-4 transition-opacity hover:opacity-80"
+            style={{ color: "var(--pm-paper-ink)" }}
           >
             <X className="size-3.5" aria-hidden />
             Clear all
@@ -264,11 +267,20 @@ function RowLink({ href, active, children }: { href: string; active: boolean; ch
   return (
     <Link
       href={href}
+      prefetch={false}
       aria-current={active ? "true" : undefined}
       className={classNames(
-        "-mx-2 block rounded-xs px-2 py-1 text-body-sm transition-colors",
-        active ? "bg-primary-soft font-semibold text-primary-strong" : "text-muted hover:bg-subtle/70 hover:text-ink"
+        "-mx-2 block rounded-md px-2.5 py-1.5 text-body-sm transition-colors",
+        active ? "font-semibold" : "text-muted hover:bg-[var(--pm-paper-soft)] hover:text-ink"
       )}
+      style={
+        active
+          ? {
+              backgroundColor: "var(--pm-paper-tint)",
+              color: "var(--pm-paper-ink)"
+            }
+          : undefined
+      }
     >
       {children}
     </Link>
@@ -281,9 +293,18 @@ function CheckRow({ label, hint, checked, onToggle }: { label: string; hint?: st
       <input type="checkbox" className="peer sr-only" checked={checked} onChange={onToggle} />
       <span
         className={classNames(
-          "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[2px] border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2",
-          checked ? "border-primary bg-primary text-onprimary" : "border-line-strong bg-surface"
+          "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2",
+          checked ? "font-semibold" : "border-line-strong bg-surface"
         )}
+        style={
+          checked
+            ? {
+                backgroundColor: "var(--pm-paper-accent)",
+                borderColor: "var(--pm-paper-accent)",
+                color: "var(--pm-offer-on-accent)"
+              }
+            : undefined
+        }
         aria-hidden
       >
         {checked && <Check className="size-3" />}
@@ -303,11 +324,12 @@ function RadioRow({ name, label, checked, onChange }: { name: string; label: str
       <span
         className={classNames(
           "flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2",
-          checked ? "border-primary" : "border-line-strong"
+          !checked && "border-line-strong bg-surface"
         )}
+        style={checked ? { borderColor: "var(--pm-paper-accent)" } : undefined}
         aria-hidden
       >
-        {checked && <span className="size-2 rounded-full bg-primary" />}
+        {checked && <span className="size-2 rounded-full" style={{ backgroundColor: "var(--pm-paper-accent)" }} />}
       </span>
       {label}
     </label>
@@ -317,20 +339,33 @@ function RadioRow({ name, label, checked, onChange }: { name: string; label: str
 function Segmented({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={classNames(
-            "h-9 rounded-md border px-3 text-caption font-medium transition-colors",
-            value === option.value ? "border-primary bg-primary text-onprimary" : "border-line-strong text-muted hover:border-ink/45 hover:text-ink"
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
+      {options.map((option) => {
+        const selected = value === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(option.value)}
+            className={classNames(
+              "h-9 rounded-full border-0 px-3 text-caption font-medium transition-colors",
+              selected
+                ? "font-semibold"
+                : "bg-subtle/60 text-muted hover:bg-[var(--pm-paper-soft)] hover:text-ink"
+            )}
+            style={
+              selected
+                ? {
+                    backgroundColor: "var(--pm-paper-tint)",
+                    color: "var(--pm-paper-ink)"
+                  }
+                : undefined
+            }
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

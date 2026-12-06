@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Expand, Play, Share2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { BrokenImageFallback, ProductImage } from "@/components/ui/ProductImage";
-import { cloudinaryLoader, imageUrl, videoPoster, videoUrl, galleryLoader, zoomLoader, isCloudinaryPublicId } from "@/lib/media";
+import { BrokenImageFallback, MediaImg, ProductImage } from "@/components/ui/ProductImage";
+import { cloudinaryLoader, imageUrl, videoPoster, videoUrl, galleryLoader, zoomLoader } from "@/lib/media";
+import { resolveProductGallery } from "@/lib/catalog";
 import { classNames } from "@/lib/format";
-import type { Product } from "@/types";
+import type { Product, Variant } from "@/types";
 
 /**
  * Product gallery: a vertical rail of thumbnails beside a large frame,
@@ -18,11 +18,15 @@ const ZOOM = 2.5;
 const LENS = 240;
 const LENS_RADIUS = LENS / 2;
 
-function deliveryProps(publicId: string, loader = galleryLoader) {
-  return isCloudinaryPublicId(publicId) ? { loader } : { unoptimized: true as const };
-}
-
-export function Gallery({ product }: { product: Product }) {
+export function Gallery({
+  product,
+  selectedVariant = null,
+  selectedColour = null
+}: {
+  product: Product;
+  selectedVariant?: Variant | null;
+  selectedColour?: string | null;
+}) {
   const [active, setActive] = useState(0);
   const [pointer, setPointer] = useState<{ x: number; y: number; fx: number; fy: number; w: number; h: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);
@@ -37,6 +41,17 @@ export function Gallery({ product }: { product: Product }) {
     setFailedIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
   }, []);
 
+  const rawMedia = useMemo(
+    () => resolveProductGallery(product, selectedVariant, selectedColour),
+    [product, selectedVariant, selectedColour]
+  );
+  const variantKey = selectedVariant?.id ?? "";
+
+  useEffect(() => {
+    setActive(0);
+    setPlaying(false);
+  }, [product.slug, variantKey, selectedColour]);
+
   // Catch any SSR-rendered image that finished failing before client hydration attached onError.
   useEffect(() => {
     for (const [id, img] of Object.entries(thumbRefs.current)) {
@@ -44,9 +59,8 @@ export function Gallery({ product }: { product: Product }) {
         markFailed(id);
       }
     }
-  }, [product.media, markFailed]);
+  }, [rawMedia, markFailed]);
 
-  const rawMedia = product.media;
   const media = rawMedia.filter((asset, idx) => idx === 0 || !failedIds[asset.publicId]);
   const safeActive = active < media.length ? active : 0;
   const current = media[safeActive] ?? media[0] ?? null;
@@ -138,21 +152,31 @@ export function Gallery({ product }: { product: Product }) {
               className={classNames(
                 "relative aspect-square w-16 shrink-0 overflow-hidden rounded-xl bg-white transition-all lg:w-[4.25rem]",
                 isSelected
-                  ? "opacity-100 after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:ring-1 after:ring-inset after:ring-ink/75"
-                  : "opacity-70 hover:opacity-100"
+                  ? "opacity-100 ring-0"
+                  : "opacity-65 hover:opacity-100"
               )}
+              style={
+                isSelected
+                  ? { backgroundColor: "var(--pm-paper-soft)" }
+                  : undefined
+              }
             >
-              <Image
+              <MediaImg
                 ref={(node) => {
                   thumbRefs.current[asset.publicId] = node;
                 }}
+                publicId={asset.publicId}
                 src={imageUrl(asset.publicId, { fit: "scale", width: 160 })}
                 alt=""
                 width={160}
                 height={160}
-                {...deliveryProps(asset.publicId, cloudinaryLoader)}
+                loading="eager"
+                loader={cloudinaryLoader}
                 onError={() => markFailed(asset.publicId)}
-                className={classNames("size-full object-contain", failedIds[asset.publicId] && "opacity-30")}
+                className={classNames(
+                  "size-full object-contain mix-blend-multiply",
+                  failedIds[asset.publicId] && "opacity-30"
+                )}
               />
             </button>
           );
@@ -170,12 +194,14 @@ export function Gallery({ product }: { product: Product }) {
                 : "opacity-80 hover:opacity-100"
             )}
           >
-            <Image
+            <MediaImg
+              publicId={product.videoId}
               src={videoPoster(product.videoId)}
               alt=""
               width={160}
               height={160}
-              {...deliveryProps(product.videoId, cloudinaryLoader)}
+              loading="eager"
+              loader={cloudinaryLoader}
               className="absolute inset-0 size-full object-cover"
             />
             <span className="absolute inset-0 flex items-center justify-center bg-scrim/20">
@@ -207,13 +233,14 @@ export function Gallery({ product }: { product: Product }) {
               <BrokenImageFallback label={`${product.name} image unavailable`} />
             </div>
           ) : (
-            <Image
+            <MediaImg
+              publicId={current.publicId}
               src={imageUrl(current.publicId, { fit: "limit", width: 1200 })}
               alt={current.alt}
               width={1200}
               height={900}
               priority
-              {...deliveryProps(current.publicId)}
+              loader={galleryLoader}
               sizes="(max-width: 767px) 100vw, (max-width: 1023px) 52vw, 50vw"
               onMouseEnter={(event) => {
                 setZoomed(true);
@@ -298,12 +325,14 @@ export function Gallery({ product }: { product: Product }) {
                 top: `clamp(${LENS_RADIUS}px, ${pointer.fy * 100}%, calc(100% - ${LENS_RADIUS}px))`
               }}
             >
-              <Image
+              <MediaImg
+                publicId={current.publicId}
                 src={imageUrl(current.publicId, { fit: "limit", width: 2000 })}
                 alt=""
                 width={2000}
                 height={1500}
-                {...deliveryProps(current.publicId, zoomLoader)}
+                loading="eager"
+                loader={zoomLoader}
                 className="absolute max-w-none object-contain"
                 style={{
                   // Lay the photo out at the frame's own size, then scale it about
@@ -336,12 +365,14 @@ export function Gallery({ product }: { product: Product }) {
                   <BrokenImageFallback label={`${product.name} image unavailable`} />
                 </div>
               ) : (
-                <Image
+                <MediaImg
+                  publicId={lightboxAsset.publicId}
                   src={imageUrl(lightboxAsset.publicId, { fit: "limit", width: 2000 })}
                   alt={lightboxAsset.alt}
                   width={2000}
                   height={1500}
-                  {...deliveryProps(lightboxAsset.publicId, zoomLoader)}
+                  loading="eager"
+                  loader={zoomLoader}
                   onError={() => markFailed(lightboxAsset.publicId)}
                   sizes="100vw"
                   className="max-h-[64vh] w-full object-contain"
@@ -379,12 +410,14 @@ export function Gallery({ product }: { product: Product }) {
                       index === lightboxIndex ? "border-primary" : "border-line hover:border-line-strong"
                     )}
                   >
-                    <Image
+                    <MediaImg
+                      publicId={asset.publicId}
                       src={imageUrl(asset.publicId, { fit: "scale", width: 96 })}
                       alt=""
                       width={96}
                       height={96}
-                      {...deliveryProps(asset.publicId, cloudinaryLoader)}
+                      loading="eager"
+                      loader={cloudinaryLoader}
                       onError={() => markFailed(asset.publicId)}
                       className={classNames("size-full object-contain", failedIds[asset.publicId] && "opacity-30")}
                     />

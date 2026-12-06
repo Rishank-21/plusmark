@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { getLiveCollections } from "@/components/static/collection-data";
 import { ProductImage } from "@/components/ui/ProductImage";
+import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
 import { classNames } from "@/lib/format";
 import type { MediaAsset } from "@/types";
 
@@ -21,8 +23,27 @@ export type BrowseCollection = {
 const KINDS = ["All", "Collection", "Series"] as const;
 type Kind = (typeof KINDS)[number];
 
-export function CollectionBrowser({ items }: { items: BrowseCollection[] }) {
+export function CollectionBrowser({ items: initialItems }: { items: BrowseCollection[] }) {
+  const rev = useCatalogRevision();
   const [kind, setKind] = useState<Kind>("All");
+
+  const items = useMemo<BrowseCollection[]>(() => {
+    if (rev === 0) return initialItems;
+    return getLiveCollections().map((collection) => {
+      const selected = collection.select();
+      const lead = selected.find((product) => product.media.length > 0);
+      return {
+        slug: collection.slug,
+        name: collection.name,
+        kind: collection.kind,
+        blurb: collection.blurb,
+        count: selected.length,
+        media: collection.image ?? lead?.media[0] ?? null,
+        productName: lead?.name ?? collection.name,
+        categoryId: lead?.categoryId
+      };
+    });
+  }, [rev, initialItems]);
 
   const counts = useMemo(() => {
     const map: Record<Kind, number> = { All: items.length, Collection: 0, Series: 0 };

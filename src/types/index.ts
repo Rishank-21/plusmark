@@ -41,7 +41,7 @@ export interface Variant {
   sku: string;
   size: ProductSize;
   priceMode: PriceMode;
-  /** null whenever priceMode is "on_request" and no demo rate card is applied. */
+  /** null whenever priceMode is "on_request". */
   priceInr: number | null;
   compareAtInr: number | null;
   stock: number | null;
@@ -50,6 +50,14 @@ export interface Variant {
   leadTimeDays: number | null;
   /** How many boards one unit of this variant contains. Defaults to 1. */
   packQty?: number;
+  /** Colour-specific SKU overrides (e.g. Notice Boards by cloth colour). */
+  colourSkus?: Record<string, string>;
+  /** Carton / packaging dimensions (L × W × H cm). */
+  packageCm?: string | null;
+  /** Shipping weight in kg. */
+  weightKg?: number | null;
+  /** Core construction for this specific size (e.g. 750-Density Wood Base vs Particle Base). */
+  coreType?: string | null;
   imageOverride?: MediaAsset;
 }
 
@@ -71,6 +79,10 @@ export interface Product {
   name: string;
   categoryId: string;
   seriesId: string | null;
+  /** Normalized key grouping equivalent boards across the 4 frame series. */
+  frameGroupKey?: string | null;
+  /** Frame series identifier when not bound to main catalog series grouping. */
+  frameSeries?: string | null;
   subcategoryIds: string[];
   surface: string | null;
   frame: string | null;
@@ -81,8 +93,26 @@ export interface Product {
   surfaceKind: SurfaceKind;
   blurb: string;
   description: string;
+  /** Key product highlight bullets (e.g. from product flat files). */
+  highlights?: string[];
   /** Spec rows supplied by Plusmark's own product data. */
   specs: ProductSpec[];
+  /** Selectable finishes / colours for this product (e.g. Notice Board velvet colours). */
+  colours?: string[];
+  /** Search and merchandising tags. */
+  tags?: string[];
+  /** SEO keywords for metadata and internal catalog search. */
+  keywords?: string[];
+  /** Manufacturer warranty statement. */
+  warranty?: string | null;
+  /** Recommended applications / spaces. */
+  recommendedUses?: string[];
+  /** Intended buyer roles / audiences. */
+  targetAudience?: string[];
+  /** Custom SEO document title override. */
+  seoTitle?: string | null;
+  /** Custom SEO meta description override. */
+  seoDescription?: string | null;
   media: MediaAsset[];
   /** Product story / A+ listing banners managed per product. */
   aPlusMedia?: MediaAsset[];

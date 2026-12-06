@@ -115,38 +115,142 @@ function Orders() {
   const set = (key: string) => (value: string) => setF((cur) => ({ ...cur, [key]: value }));
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE));
 
+  const quickTabs = [
+    { id: "all", label: "All orders", status: "", attention: "" },
+    { id: "confirmed", label: "To pack & ship", status: "confirmed", attention: "" },
+    { id: "payment_pending", label: "Awaiting payment", status: "payment_pending", attention: "" },
+    { id: "dispatched", label: "In transit", status: "dispatched", attention: "" },
+    { id: "delivered", label: "Delivered", status: "delivered", attention: "" },
+    { id: "return_requested", label: "Returns", status: "return_requested", attention: "" },
+    { id: "attention", label: "Needs attention", status: "", attention: "1" }
+  ];
+
+  const activeTab = f.attention ? "attention" : f.status || "all";
+
   return (
     <>
       <AdminPageHeader
         title="Orders"
+        lede="Filter by stage with one click, track shipments and export order sheets."
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Orders" }]}
-        actions={<Button variant="secondary" size="sm" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => void exportCsv().catch((e: Error) => setError(e.message))}>Export CSV</Button>}
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            className="rounded-full !border-0 !bg-surface !text-ink shadow-xs ring-1 ring-line hover:!bg-subtle"
+            onClick={() => void exportCsv().catch((e: Error) => setError(e.message))}
+          >
+            Export CSV
+          </Button>
+        }
       />
-      <div className="mb-4 flex flex-col gap-3 rounded-2xl bg-subtle/50 p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Input label="Search" placeholder="Order no, email, phone, name" value={f.search} onChange={(e) => set("search")(e.target.value)} className="lg:col-span-2" />
-          <Pick label="Status" value={f.status} onChange={set("status")} options={[["", "Any"], ...STATUSES.map((s) => [s, s.replace(/_/g, " ")] as [string, string])]} />
-          <Pick label="Payment" value={f.payment_status} onChange={set("payment_status")} options={[["", "Any"], ["paid", "paid"], ["pending", "pending"], ["unpaid", "unpaid (COD)"], ["failed", "failed"], ["partially_refunded", "partly refunded"], ["refunded", "refunded"]]} />
+
+      <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-line/70 bg-surface p-4">
+        <div className="no-scrollbar flex flex-wrap items-center gap-1.5" role="group" aria-label="Order stage filter">
+          {quickTabs.map((tab) => {
+            const on = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() =>
+                  setF((cur) => ({
+                    ...cur,
+                    status: tab.status,
+                    attention: tab.attention
+                  }))
+                }
+                className={
+                  "h-8 rounded-full px-3 text-caption font-semibold transition-colors " +
+                  (on
+                    ? "bg-ink text-page"
+                    : tab.id === "attention"
+                      ? "bg-red-50 text-red-900 hover:bg-red-100"
+                      : "bg-subtle/75 text-ink-soft hover:bg-subtle hover:text-ink")
+                }
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
-        <details className="text-caption">
-          <summary className="cursor-pointer select-none font-medium text-muted hover:text-ink">
-            More filters
-          </summary>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Pick label="Method" value={f.payment_method} onChange={set("payment_method")} options={[["", "Any"], ["razorpay", "Razorpay"], ["cod", "Cash on delivery"], ["manual", "Manual"]]} />
-            <Input label="From date" type="date" value={f.date_from} onChange={(e) => set("date_from")(e.target.value)} />
-            <Input label="To date" type="date" value={f.date_to} onChange={(e) => set("date_to")(e.target.value)} />
-            <Input label="State" value={f.state} onChange={(e) => set("state")(e.target.value)} />
-            <Input label="Coupon" value={f.coupon} onChange={(e) => set("coupon")(e.target.value)} />
-            <Pick label="Customer" value={f.customer_type} onChange={set("customer_type")} options={[["", "Any"], ["registered", "Registered"], ["guest", "Guest"]]} />
-            <Input label="Min ₹" type="number" value={f.min_total} onChange={(e) => set("min_total")(e.target.value)} />
-            <Input label="Max ₹" type="number" value={f.max_total} onChange={(e) => set("max_total")(e.target.value)} />
-            <Pick label="Tracking" value={f.shipment} onChange={set("shipment")} options={[["", "Any"], ["none", "No tracking"]]} />
-            <div className="flex items-end pb-1">
-              <Check label="Needs attention" checked={Boolean(f.attention)} onChange={(v) => set("attention")(v ? "1" : "")} />
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Input
+            label="Search"
+            placeholder="Order no, email, phone, name"
+            value={f.search}
+            onChange={(e) => set("search")(e.target.value)}
+            className="lg:col-span-2"
+          />
+          <Pick
+            label="Status"
+            value={f.status}
+            onChange={set("status")}
+            options={[["", "Any"], ...STATUSES.map((s) => [s, s.replace(/_/g, " ")] as [string, string])]}
+          />
+          <Pick
+            label="Payment"
+            value={f.payment_status}
+            onChange={set("payment_status")}
+            options={[
+              ["", "Any"],
+              ["paid", "Paid"],
+              ["pending", "Pending"],
+              ["unpaid", "Unpaid (COD)"],
+              ["failed", "Failed"],
+              ["partially_refunded", "Partly refunded"],
+              ["refunded", "Refunded"]
+            ]}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <details className="flex-1 text-caption">
+            <summary className="cursor-pointer select-none font-medium text-muted hover:text-ink">
+              More filters (dates, state, coupon, amount, tracking)
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Pick label="Method" value={f.payment_method} onChange={set("payment_method")} options={[["", "Any"], ["razorpay", "Razorpay"], ["cod", "Cash on delivery"], ["manual", "Manual"]]} />
+              <Input label="From date" type="date" value={f.date_from} onChange={(e) => set("date_from")(e.target.value)} />
+              <Input label="To date" type="date" value={f.date_to} onChange={(e) => set("date_to")(e.target.value)} />
+              <Input label="State" value={f.state} onChange={(e) => set("state")(e.target.value)} />
+              <Input label="Coupon" value={f.coupon} onChange={(e) => set("coupon")(e.target.value)} />
+              <Pick label="Customer" value={f.customer_type} onChange={set("customer_type")} options={[["", "Any"], ["registered", "Registered"], ["guest", "Guest"]]} />
+              <Input label="Min ₹" type="number" value={f.min_total} onChange={(e) => set("min_total")(e.target.value)} />
+              <Input label="Max ₹" type="number" value={f.max_total} onChange={(e) => set("max_total")(e.target.value)} />
+              <Pick label="Tracking" value={f.shipment} onChange={set("shipment")} options={[["", "Any"], ["none", "No tracking"]]} />
+              <div className="flex items-end pb-1">
+                <Check label="Needs attention" checked={Boolean(f.attention)} onChange={(v) => set("attention")(v ? "1" : "")} />
+              </div>
             </div>
-          </div>
-        </details>
+          </details>
+          {(f.search || f.status || f.payment_status || f.attention || f.payment_method || f.state || f.coupon) && (
+            <button
+              type="button"
+              onClick={() =>
+                setF({
+                  search: "",
+                  status: "",
+                  payment_status: "",
+                  payment_method: "",
+                  date_from: "",
+                  date_to: "",
+                  state: "",
+                  coupon: "",
+                  customer_type: "",
+                  min_total: "",
+                  max_total: "",
+                  shipment: "",
+                  attention: ""
+                })
+              }
+              className="text-caption font-medium text-muted underline underline-offset-4 hover:text-ink"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <ErrorLine message={error} />}

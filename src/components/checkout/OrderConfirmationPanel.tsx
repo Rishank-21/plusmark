@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowRight, Check, CheckCircle2, Clock, Search, TriangleAlert } from "lucide-react";
 import { OrderActions } from "@/components/account/OrderActions";
 import { AddressBlock, DispatchBlock, OrderLinesTable, PaymentStateNote, TotalsTable } from "@/components/checkout/OrderRecordParts";
@@ -10,6 +12,7 @@ import { ErrorState, Skeleton } from "@/components/ui/States";
 import { Breadcrumbs } from "@/components/ui/Nav";
 import { demoOrders } from "@/lib/demo-data";
 import { classNames, formatDate, formatInr } from "@/lib/format";
+import { orderDetailHref } from "@/lib/order-links";
 import { getOrderByReference } from "@/lib/supabase/account";
 import { useSession } from "@/state/session";
 import type { AddressBookEntry, Order } from "@/types";
@@ -57,7 +60,21 @@ function headingCopy(order: Order, storedOnline: boolean) {
  * Focused post-purchase confirmation screen showing verified status, items,
  * delivery & payment summary, and clear next actions without cluttered filler.
  */
-export function OrderConfirmationPanel({ reference }: { reference: string | null }) {
+export function OrderConfirmationPanel({ reference = null }: { reference?: string | null }) {
+  return (
+    <Suspense fallback={<OrderConfirmationBody reference={reference} />}>
+      <OrderConfirmationWithParams fallbackReference={reference} />
+    </Suspense>
+  );
+}
+
+function OrderConfirmationWithParams({ fallbackReference }: { fallbackReference: string | null }) {
+  const searchParams = useSearchParams();
+  const resolved = searchParams.get("ref") ?? fallbackReference;
+  return <OrderConfirmationBody reference={resolved} />;
+}
+
+function OrderConfirmationBody({ reference }: { reference: string | null }) {
   const session = useSession();
 
   if (!session.hydrated) {
@@ -249,13 +266,13 @@ export function OrderConfirmationPanel({ reference }: { reference: string | null
               Continue shopping
             </ButtonLink>
             {session.user ? (
-              <ButtonLink href={`/account/orders/${order.id}`} variant="quiet" size="sm" className="justify-center">
+              <ButtonLink href={orderDetailHref(order.id)} variant="quiet" size="sm" className="justify-center">
                 View in my account
               </ButtonLink>
             ) : (
               <div className="flex flex-col gap-2 pt-1 text-center">
                 <ButtonLink
-                  href={`/register?next=${encodeURIComponent(`/account/orders/${order.id}`)}&email=${encodeURIComponent(order.email)}`}
+                  href={`/register?next=${encodeURIComponent(orderDetailHref(order.id))}&email=${encodeURIComponent(order.email)}`}
                   variant="quiet"
                   size="sm"
                   className="justify-center underline decoration-line-strong underline-offset-4"

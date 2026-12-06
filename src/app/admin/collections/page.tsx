@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Layers, Plus, Save, Search, Trash2, UploadCloud } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
-import { Check, ErrorLine, Input, Loading, Pill, Section } from "@/components/admin/kit";
+import { Area, Check, ErrorLine, Input, Loading, Pill, Section } from "@/components/admin/kit";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { db, revalidateStorefront, rpc, type Json } from "@/lib/backend/admin";
@@ -447,8 +447,8 @@ export default function AdminCollectionsPage() {
                     <div
                       key={item.id}
                       className={classNames(
-                        "flex items-center gap-2.5 rounded-2xl p-2.5 transition-all",
-                        active ? "bg-surface shadow-sm ring-2 ring-primary/30" : "bg-surface/65 hover:bg-surface"
+                        "flex items-center gap-2.5 rounded-2xl border p-2.5 transition-all",
+                        active ? "border-primary bg-surface shadow-sm ring-2 ring-primary/20" : "border-line bg-surface/75 hover:border-line-strong hover:bg-surface"
                       )}
                     >
                       <button
@@ -459,7 +459,7 @@ export default function AdminCollectionsPage() {
                         <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-subtle/60">
                           {thumb ? (
                             /* eslint-disable-next-line @next/next/no-img-element */
-                            <img src={imageUrl(thumb, { fit: "fill", width: 96, height: 96 })} alt="" className="size-full object-contain" />
+                            <img src={imageUrl(thumb, { fit: "fill", width: 96, height: 96 })} alt="" referrerPolicy="no-referrer" className="size-full object-contain" />
                           ) : (
                             <Layers className="size-4 text-muted" aria-hidden />
                           )}
@@ -547,7 +547,7 @@ export default function AdminCollectionsPage() {
             >
               <div className="flex flex-col gap-4">
                 {/* 1-click Collection vs Series label switch */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-page/65 p-3.5">
                   <div>
                     <span className="text-caption font-semibold uppercase tracking-[0.06em] text-muted">
                       Display label
@@ -590,22 +590,34 @@ export default function AdminCollectionsPage() {
                     }}
                     placeholder="e.g. Metallic Premium"
                     required
-                  />
-                  <Input
-                    label="Slug ID"
-                    value={form.id}
-                    onChange={(e) => setForm((cur) => ({ ...cur, id: e.target.value }))}
-                    disabled={selectedId !== "new"}
-                    placeholder="metallic-premium"
-                    required
-                  />
-                  <Input
-                    label="Short description (optional)"
-                    value={form.blurb}
-                    onChange={(e) => setForm((cur) => ({ ...cur, blurb: e.target.value }))}
-                    placeholder="Short 1-line summary shown on cards"
                     className="sm:col-span-2"
                   />
+                  <Area
+                    label="Short description (optional)"
+                    rows={3}
+                    value={form.blurb}
+                    onChange={(e) => setForm((cur) => ({ ...cur, blurb: e.target.value }))}
+                    placeholder="Summary shown on collection cards, filter pages & product pickers..."
+                    className="sm:col-span-2"
+                  />
+                  <details className="rounded-xl border border-line bg-page/65 px-3.5 py-2.5 sm:col-span-2">
+                    <summary className="flex cursor-pointer list-none items-center justify-between text-caption font-semibold text-ink">
+                      <span>Advanced Settings (Auto Web ID)</span>
+                      <span className="font-mono text-[0.6875rem] font-normal text-muted">
+                        /collections/{form.id || slugify(form.name || "collection-name")}
+                      </span>
+                    </summary>
+                    <div className="mt-2.5 border-t border-line pt-2.5">
+                      <Input
+                        label="Web Address Slug (Auto)"
+                        value={form.id}
+                        onChange={(e) => setForm((cur) => ({ ...cur, id: e.target.value }))}
+                        disabled={selectedId !== "new"}
+                        placeholder="metallic-premium"
+                        required={selectedId === "new" && Boolean(form.name)}
+                      />
+                    </div>
+                  </details>
                   <div className="flex items-center gap-3">
                     <Input
                       label="Order"
@@ -652,6 +664,7 @@ export default function AdminCollectionsPage() {
                     <img
                       src={imageUrl(form.image, { fit: "fill", width: 160, height: 120 })}
                       alt={form.name || "Cover"}
+                      referrerPolicy="no-referrer"
                       className="h-14 w-20 rounded-xl bg-subtle/40 object-contain"
                     />
                     <span className="truncate text-caption text-muted">Custom cover image</span>
@@ -706,6 +719,7 @@ export default function AdminCollectionsPage() {
                         <img
                           src={imageUrl(p.coverImage, { fit: "fill", width: 48, height: 48 })}
                           alt=""
+                          referrerPolicy="no-referrer"
                           className="size-6 rounded-full object-contain"
                         />
                       )}
@@ -768,7 +782,7 @@ export default function AdminCollectionsPage() {
                           <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface">
                             {p.coverImage ? (
                               /* eslint-disable-next-line @next/next/no-img-element */
-                              <img src={imageUrl(p.coverImage, { fit: "fill", width: 72, height: 72 })} alt="" className="size-full object-contain" />
+                              <img src={imageUrl(p.coverImage, { fit: "fill", width: 72, height: 72 })} alt="" referrerPolicy="no-referrer" className="size-full object-contain" />
                             ) : (
                               <Layers className="size-3.5 text-muted" aria-hidden />
                             )}

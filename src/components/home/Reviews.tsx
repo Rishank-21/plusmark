@@ -1,120 +1,161 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { classNames } from "@/lib/format";
 import { customerReviews, GOOGLE_REVIEW_SUMMARY, GOOGLE_REVIEW_URL } from "@/lib/reviews";
+import { usePagedCarousel } from "@/lib/usePagedCarousel";
 
 export function Reviews() {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const total = customerReviews.length;
-  const review = customerReviews[currentIndex];
+  const {
+    trackRef,
+    trackIndex,
+    activeLogicalIndex,
+    hasMultiple,
+    step,
+    goTo,
+    trackStyle,
+    handleTrackTransitionEnd,
+    containerInteractionProps
+  } = usePagedCarousel({
+    pageCount: customerReviews.length,
+    autoPlayMs: 6500,
+    transitionMs: 950,
+    easing: "cubic-bezier(0.45, 0.05, 0.25, 1)",
+    pauseOnHover: true
+  });
 
-  const prev = () => setCurrentIndex((c) => (c === 0 ? total - 1 : c - 1));
-  const next = () => setCurrentIndex((c) => (c === total - 1 ? 0 : c + 1));
+  const loopReviews = hasMultiple ? [...customerReviews, customerReviews[0]] : customerReviews;
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      prev();
+      step(-1);
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      next();
+      step(1);
     }
   };
 
   return (
     <section
-      className="border-y border-line bg-page py-14 sm:py-20 lg:py-24"
+      className="py-12 sm:py-16 lg:py-20"
+      style={{ backgroundColor: "var(--pm-paper-soft)" }}
       aria-labelledby="reviews-heading"
+      aria-roledescription="carousel"
       onKeyDown={onKeyDown}
+      {...containerInteractionProps}
     >
       <div className="pm-shell">
-        <div className="mb-8 flex flex-wrap items-baseline justify-between gap-3 sm:mb-12">
+        <div className="mb-8 flex flex-wrap items-baseline justify-between gap-3 sm:mb-10">
           <h2
             id="reviews-heading"
             className="font-display text-[1.25rem] font-extrabold leading-tight tracking-[-0.015em] text-ink sm:text-h2"
           >
-            Words of <span className="text-muted">Trust</span>
+            Words of <span style={{ color: "var(--pm-paper-accent)" }}>Trust</span>
           </h2>
           <a
             href={GOOGLE_REVIEW_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-caption font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline"
+            className="inline-flex items-center gap-1.5 text-caption font-semibold underline-offset-4 transition-opacity hover:underline hover:opacity-80"
+            style={{ color: "var(--pm-paper-ink)" }}
           >
-            {GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)} ★ on Google ({GOOGLE_REVIEW_SUMMARY.count} reviews)
+            <span style={{ color: "var(--pm-paper-accent)" }} aria-hidden>★</span>
+            <span>
+              {GOOGLE_REVIEW_SUMMARY.rating.toFixed(1)} on Google ({GOOGLE_REVIEW_SUMMARY.count} reviews)
+            </span>
           </a>
         </div>
 
-        <figure aria-live="polite" className="mx-auto flex max-w-3xl flex-col items-center text-center">
+        <div className="mx-auto max-w-3xl select-none touch-pan-y">
           <span
             aria-hidden
-            className="select-none font-serif text-[3.5rem] leading-[0.7] text-rating/30 sm:text-[4.25rem]"
+            className="block select-none text-center font-serif text-[3.5rem] leading-[0.7] sm:text-[4.25rem]"
+            style={{ color: "var(--pm-paper-accent)" }}
           >
             “
           </span>
 
-          <div className="mt-4 flex min-h-[11.5rem] items-center justify-center sm:min-h-[12.5rem]">
-            <blockquote
-              key={review.id}
-              className="animate-fade-up font-serif text-[1.25rem] font-bold italic leading-[1.6] text-ink sm:text-[1.625rem] sm:leading-[1.55] lg:text-[1.875rem]"
+          <div className="mt-4 overflow-hidden">
+            <div
+              ref={trackRef}
+              onTransitionEnd={handleTrackTransitionEnd}
+              className="pm-carousel-track flex w-full items-center"
+              style={trackStyle}
             >
-              “{review.quote}”
-            </blockquote>
+              {loopReviews.map((review, idx) => {
+                const isClone = hasMultiple && idx === customerReviews.length;
+                const isActive = idx === trackIndex;
+                return (
+                  <figure
+                    key={`${review.id}-${idx}`}
+                    aria-hidden={!isActive || isClone}
+                    className="flex w-full shrink-0 flex-col items-center px-2 text-center"
+                  >
+                    <div className="flex min-h-[10rem] items-center justify-center sm:min-h-[11rem]">
+                      <blockquote className="font-serif text-[1.25rem] font-bold italic leading-[1.6] text-ink sm:text-[1.625rem] sm:leading-[1.55] lg:text-[1.875rem]">
+                        “{review.quote}”
+                      </blockquote>
+                    </div>
+
+                    <figcaption className="mt-5 sm:mt-6">
+                      <p className="text-body-sm font-semibold text-ink">{review.name}</p>
+                      <p className="mt-0.5 text-caption text-muted">Verified Google Buyer · Plusmark Display System</p>
+                    </figcaption>
+                  </figure>
+                );
+              })}
+            </div>
           </div>
 
-          <figcaption className="mt-6 sm:mt-7">
-            <p className="text-body-sm font-semibold text-ink">{review.name}</p>
-            <p className="mt-0.5 text-caption text-muted">Verified Google Buyer · Plusmark Display System</p>
-          </figcaption>
-        </figure>
-
-        <nav
-          aria-label="Customer review pagination"
-          className="mt-8 flex items-center justify-center gap-3 sm:mt-10"
-        >
-          <button
-            type="button"
-            onClick={prev}
-            aria-label="Previous review"
-            className="flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          <nav
+            aria-label="Customer review pagination"
+            className="mt-7 flex items-center justify-center gap-3 sm:mt-8"
           >
-            <ChevronLeft className="size-4" aria-hidden />
-          </button>
+            <button
+              type="button"
+              onClick={() => step(-1)}
+              aria-label="Previous review"
+              className="flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <ChevronLeft className="size-4" aria-hidden />
+            </button>
 
-          <div className="flex items-center">
-            {customerReviews.map((item, idx) => {
-              const active = idx === currentIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setCurrentIndex(idx)}
-                  aria-label={`Show review ${idx + 1} by ${item.name}`}
-                  aria-current={active ? "true" : undefined}
-                  className="flex min-h-9 items-center px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full"
-                >
-                  <span
-                    className={classNames(
-                      "block h-1.5 rounded-full transition-all duration-300",
-                      active ? "w-6 bg-ink" : "w-1.5 bg-ink/20 hover:bg-ink/40"
-                    )}
-                  />
-                </button>
-              );
-            })}
-          </div>
+            <div className="flex items-center">
+              {customerReviews.map((item, idx) => {
+                const active = idx === activeLogicalIndex;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => goTo(idx)}
+                    aria-label={`Show review ${idx + 1} by ${item.name}`}
+                    aria-current={active ? "true" : undefined}
+                    className="flex min-h-9 items-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span
+                      className={classNames(
+                        "block h-1.5 rounded-full transition-all duration-300",
+                        active ? "w-6" : "w-1.5 bg-ink/20 hover:bg-ink/40"
+                      )}
+                      style={active ? { backgroundColor: "var(--pm-paper-accent)" } : undefined}
+                    />
+                  </button>
+                );
+              })}
+            </div>
 
-          <button
-            type="button"
-            onClick={next}
-            aria-label="Next review"
-            className="flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <ChevronRight className="size-4" aria-hidden />
-          </button>
-        </nav>
+            <button
+              type="button"
+              onClick={() => step(1)}
+              aria-label="Next review"
+              className="flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <ChevronRight className="size-4" aria-hidden />
+            </button>
+          </nav>
+        </div>
       </div>
     </section>
   );

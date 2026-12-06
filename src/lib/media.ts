@@ -65,8 +65,49 @@ export const galleryLoader = ladderLoader(GALLERY_WIDTHS);
 export const heroLoader = ladderLoader(HERO_WIDTHS);
 export const zoomLoader = ladderLoader(ZOOM_WIDTHS);
 
-/** Absolute Cloudinary URL — or a local `/public` path, served untouched. */
+/** Extracts a Google Drive file ID from `gdrive:<ID>` or any shared Drive/googleusercontent URL. */
+export function extractGoogleDriveId(value: string): string | null {
+  const clean = value.trim();
+  if (!clean) return null;
+  if (clean.startsWith("gdrive:") && clean.length > 7) return clean.slice(7).trim();
+  const patterns = [
+    /drive\.google\.com\/file\/d\/([A-Za-z0-9_-]{10,})/i,
+    /drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([A-Za-z0-9_-]{10,})/i,
+    /lh3\.googleusercontent\.com\/d\/([A-Za-z0-9_-]{10,})/i
+  ];
+  for (const re of patterns) {
+    const m = re.exec(clean);
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+
+/** Converts pasted Google Drive links into canonical `gdrive:<FILE_ID>` storage IDs. */
+export function normalizeMediaInput(value: string): string {
+  const clean = value.trim();
+  if (!clean) return "";
+  const driveId = extractGoogleDriveId(clean);
+  return driveId ? `gdrive:${driveId}` : clean;
+}
+
+/** Extracts width-clamped responsive CDN URL for Google Drive assets (`gdrive:<FILE_ID>`). */
+export function isGoogleDriveId(value: string): boolean {
+  return value.startsWith("gdrive:") && value.length > 7;
+}
+
+export function driveImageUrl(publicId: string, width = 800): string {
+  const fid = extractGoogleDriveId(publicId) ?? publicId;
+  const clamped = Math.min(2000, Math.max(160, Math.round(width)));
+  return `https://lh3.googleusercontent.com/d/${fid}=w${clamped}`;
+}
+
+/** Absolute Cloudinary URL — or Google Drive CDN URL, or local `/public` path. */
 export function imageUrl(publicId: string, options: TransformOptions = {}): string {
+  const extractedDrive = extractGoogleDriveId(publicId);
+  if (extractedDrive) {
+    const fallbackWidth = options.fit === "limit" ? 1200 : 800;
+    return driveImageUrl(extractedDrive, options.width ?? fallbackWidth);
+  }
   if (publicId.startsWith("/") || publicId.startsWith("http://") || publicId.startsWith("https://")) {
     return publicId;
   }
@@ -75,7 +116,7 @@ export function imageUrl(publicId: string, options: TransformOptions = {}): stri
 
 /** srcSet across the breakpoint ladder for a given rendering width. */
 export function imageSrcSet(publicId: string, options: TransformOptions = {}): string {
-  if (publicId.startsWith("/") || publicId.startsWith("http")) return "";
+  if (publicId.startsWith("/") || publicId.startsWith("http") || isGoogleDriveId(publicId)) return "";
   return IMAGE_WIDTHS.filter((w) => w >= 320)
     .map((w) => `${imageUrl(publicId, { ...options, width: w })} ${w}w`)
     .join(", ");
@@ -83,12 +124,13 @@ export function imageSrcSet(publicId: string, options: TransformOptions = {}): s
 
 /** Tiny blurred preview (≈24px) used as a placeholder while the photo loads. */
 export function blurDataUrl(publicId: string): string | undefined {
-  if (publicId.startsWith("/") || publicId.startsWith("http")) return undefined;
+  if (publicId.startsWith("/") || publicId.startsWith("http") || isGoogleDriveId(publicId)) return undefined;
   return imageUrl(publicId, { width: 24, format: "auto", quality: "auto:low", blur: 400, fit: "scale" });
 }
 
 /** 1200 × 630 crop for Open Graph and social previews; always absolute. */
 export function ogImageUrl(publicId: string): string {
+  if (isGoogleDriveId(publicId)) return driveImageUrl(publicId, 1200);
   if (publicId.startsWith("http://") || publicId.startsWith("https://")) return publicId;
   if (publicId.startsWith("/")) return `${SITE_URL.replace(/\/$/, "")}${publicId}`;
   return imageUrl(publicId, { width: 1200, height: 630, fit: "fill", gravity: "auto", format: "jpg" });
@@ -108,10 +150,17 @@ export function videoUrl(publicId: string, options: { width?: number } = {}): st
 }
 
 export function isCloudinaryPublicId(value: string): boolean {
-  return Boolean(value) && !value.startsWith("/") && !value.startsWith("http://") && !value.startsWith("https://");
+  return (
+    Boolean(value) &&
+    !isGoogleDriveId(value) &&
+    !value.startsWith("/") &&
+    !value.startsWith("http://") &&
+    !value.startsWith("https://")
+  );
 }
 
 const UPLOAD_URL = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/(?:image|video)\/upload\/)([^/]+)\/(.+)$/;
+const DRIVE_URL = /^(https:\/\/lh3\.googleusercontent\.com\/d\/[^=]+)=w\d+$/;
 
 /**
  * Rewrites an existing delivery URL to another width, keeping every other
@@ -119,6 +168,11 @@ const UPLOAD_URL = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/(?:image|video)\/up
  * rendered crop never changes shape between breakpoints.
  */
 export function cloudinaryResize(src: string, width: number): string {
+  const driveMatch = DRIVE_URL.exec(src);
+  if (driveMatch) {
+    const target = Math.min(2000, Math.max(160, Math.round(width)));
+    return `${driveMatch[1]}=w${target}`;
+  }
   const match = UPLOAD_URL.exec(src);
   if (!match) return src;
   const [, base, transform, rest] = match;
@@ -141,5 +195,5 @@ export function cloudinaryLoader({ src, width }: { src: string; width: number; q
   return cloudinaryResize(src, width);
 }
 
-export const LOGO_PUBLIC_ID = "plusmark/plusmark-logo";
+export const LOGO_PUBLIC_ID = "/images/plusmark/media/cloud/plusmark-logo.webp";
 export const LOGO_URL = imageUrl(LOGO_PUBLIC_ID, { fit: "scale", width: 320 });

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Mail, MessageCircle, PenLine, Phone } from "lucide-react";
 import { ContactForm } from "@/components/static/ContactForm";
 import { FactList, LinkRail, PageHeader, Section } from "@/components/static/Editorial";
-import { brand, getProduct } from "@/lib/catalog";
+import { brand } from "@/lib/catalog";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
@@ -11,28 +11,8 @@ export const metadata: Metadata = pageMetadata({
   description: "Contact Plusmark in Ahmedabad about board sizes, custom layouts, orders, delivery and returns."
 });
 
-export default async function ContactPage({
-  searchParams
-}: {
-  searchParams: Promise<{ product?: string | string[]; size?: string | string[]; quantity?: string | string[] }>;
-}) {
+export default function ContactPage() {
   const address = brand.address;
-  const params = await searchParams;
-  const slug = typeof params.product === "string" ? params.product : "";
-  const product = slug ? getProduct(slug) : undefined;
-  const size = typeof params.size === "string" ? params.size : "";
-  const quantity = typeof params.quantity === "string" && /^\d+$/.test(params.quantity) ? params.quantity : "";
-  const prefill = product
-    ? {
-      topic: "custom",
-      message: [
-        `I would like a quotation for ${product.name}.`,
-        size ? `Size: ${size}.` : "",
-        quantity ? `Quantity: ${quantity}.` : "",
-        "Delivery city:"
-      ].filter(Boolean).join("\n")
-    }
-    : undefined;
   return (
     <>
       <PageHeader
@@ -112,7 +92,7 @@ export default async function ContactPage({
           </div>
           <div className="rounded-2xl border border-line bg-subtle/60 p-4 sm:p-6">
             <div className="mb-4 flex items-center gap-3 sm:mb-5"><PenLine className="size-5 text-ink" aria-hidden /><h2 className="font-display text-h3 font-bold text-ink">Write down your requirement</h2></div>
-            <ContactForm prefill={prefill} />
+            <ContactForm />
           </div>
         </div>
       </Section>

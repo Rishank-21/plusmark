@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Listing } from "@/components/commerce/Listing";
 import { categories, getCategory } from "@/lib/catalog";
-import { filterProducts, sortProducts } from "@/lib/filters";
-import { clampPage, parseFilters, parsePage, parseSort, toParams } from "@/lib/listing-query";
+import { EMPTY_FILTERS, filterProducts, sortProducts } from "@/lib/filters";
+import { posterForCategorySlug } from "@/lib/poster-library";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 
 const PER_PAGE = 12;
@@ -33,11 +33,9 @@ export async function generateMetadata({
 }
 
 export default async function SubcategoryPage({
-  params,
-  searchParams
+  params
 }: {
   params: Promise<{ category: string; subcategory: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await ensureLiveCatalog();
   const { category: slug, subcategory: subId } = await params;
@@ -45,12 +43,8 @@ export default async function SubcategoryPage({
   const sub = category?.subcategories.find((item) => item.id === subId);
   if (!category || !sub) notFound();
 
-  const raw = toParams(await searchParams);
-  const filters = { ...parseFilters(raw), categoryId: category.id, subcategoryId: sub.id };
-  const sort = parseSort(raw.get("sort"));
-
-  const all = sortProducts(filterProducts(filters), sort);
-  const page = clampPage(parsePage(raw.get("page")), all.length, PER_PAGE);
+  const filters = { ...EMPTY_FILTERS, categoryId: category.id, subcategoryId: sub.id };
+  const all = sortProducts(filterProducts(filters), "featured");
 
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
@@ -71,10 +65,10 @@ export default async function SubcategoryPage({
         lockedCategoryId={category.id}
         lockedSubcategoryId={sub.id}
         filters={filters}
-        sort={sort}
-        page={page}
+        sort="featured"
+        page={1}
         perPage={PER_PAGE}
-        results={all.slice((page - 1) * PER_PAGE, page * PER_PAGE)}
+        results={all.slice(0, PER_PAGE)}
         total={all.length}
         heading={sub.name}
         description={`${sub.name} within the ${category.name.toLowerCase()} range, made to order in Ahmedabad.`}
@@ -84,6 +78,7 @@ export default async function SubcategoryPage({
           { label: category.name, href: `/shop/${category.slug}` },
           { label: sub.name }
         ]}
+        campaignPoster={posterForCategorySlug(category.slug)}
       />
     </>
   );

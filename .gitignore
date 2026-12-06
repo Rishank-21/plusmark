@@ -5,6 +5,7 @@ node_modules/
 .next/
 .open-next/
 .wrangler/
+.work/
 out/
 next-env.d.ts
 

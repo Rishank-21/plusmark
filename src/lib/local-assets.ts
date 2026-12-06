@@ -75,11 +75,11 @@ const CATEGORY_IMAGE_MAP: Record<string, string> = {
   "school-benches": "pds-sb-807"
 };
 
-/** Public ids of the Plusmark photography hosted on Cloudinary. */
-const PRODUCT_IMAGE_PREFIX = "plusmark/products/";
+/** Optimized WebP photos migrated to Cloudflare Workers Static Assets & mirrored in Supabase Storage. */
+const PRODUCT_IMAGE_PREFIX = "/images/plusmark/media/cloud/products/";
 
 function productFile(base: string): string {
-  return `${PRODUCT_IMAGE_PREFIX}${base}`;
+  return `${PRODUCT_IMAGE_PREFIX}${base}.webp`;
 }
 
 export function localProductImages(slug: string): string[] | null {

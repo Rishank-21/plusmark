@@ -64,6 +64,7 @@ export function ButtonLink({
   children,
   href,
   disabled,
+  prefetch = false,
   ...rest
 }: Common & { disabled?: boolean } & React.ComponentPropsWithoutRef<typeof Link>) {
   const styles = classNames(BASE, VARIANTS[variant], SIZES[size], fullWidth && "w-full", className);
@@ -75,7 +76,7 @@ export function ButtonLink({
     );
   }
   return (
-    <Link {...rest} href={href} className={styles}>
+    <Link prefetch={prefetch} {...rest} href={href} className={styles}>
       {children}
     </Link>
   );

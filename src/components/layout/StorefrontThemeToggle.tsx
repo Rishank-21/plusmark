@@ -6,7 +6,7 @@ import { classNames } from "@/lib/format";
 import { THEME_PRESETS } from "@/lib/storefront-theme";
 import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
 
-export function StorefrontThemeToggle() {
+export function StorefrontThemeToggle({ surface = "surface" }: { surface?: "surface" | "shell" }) {
   const { config, mode, presetId, previewPresetId, toggleMode, setMode, setPreviewPreset, resetPreview } =
     useStorefrontTheme();
   const [open, setOpen] = useState(false);
@@ -32,17 +32,26 @@ export function StorefrontThemeToggle() {
 
   if (!config.showFrontendToggle && !config.showPresetTester) return null;
 
+  const isShell = surface === "shell";
+  const btnTone = isShell
+    ? "bg-shell-on/10 text-shell-on hover:bg-shell-on/20"
+    : "text-ink hover:bg-subtle";
+
   return (
-    <div ref={wrapRef} className="relative flex items-center gap-0.5">
+    <div ref={wrapRef} className="relative flex items-center gap-1.5">
       {config.showFrontendToggle && (
         <button
           type="button"
           onClick={toggleMode}
           aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           title={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          className="flex size-9 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-subtle sm:size-10 lg:size-9"
+          className={classNames(
+            "flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-caption font-medium transition-colors",
+            btnTone
+          )}
         >
-          {mode === "dark" ? <Sun className="size-[18px]" aria-hidden /> : <Moon className="size-[18px]" aria-hidden />}
+          {mode === "dark" ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
+          {isShell && <span>{mode === "dark" ? "Light" : "Dark"}</span>}
         </button>
       )}
 
@@ -56,12 +65,13 @@ export function StorefrontThemeToggle() {
             aria-label="Test storefront color themes"
             title="Test storefront themes"
             className={classNames(
-              "hidden h-9 items-center gap-1.5 rounded-md px-2 text-caption font-medium text-ink transition-colors hover:bg-subtle sm:flex",
-              open && "bg-subtle"
+              "flex h-9 items-center gap-1.5 rounded-full px-3 text-caption font-medium transition-colors",
+              isShell ? "bg-shell-on/10 text-shell-on hover:bg-shell-on/20" : "hidden text-ink hover:bg-subtle sm:flex",
+              open && (isShell ? "bg-shell-on/20" : "bg-subtle")
             )}
           >
             <Palette className="size-4" aria-hidden />
-            <span className="hidden 2xl:inline">Theme</span>
+            <span className={isShell ? "inline" : "hidden 2xl:inline"}>Theme</span>
           </button>
 
           {open && (
@@ -69,7 +79,10 @@ export function StorefrontThemeToggle() {
               id="pm-theme-popover"
               role="dialog"
               aria-label="Theme switcher"
-              className="absolute right-0 top-full z-[100] mt-2 w-[min(19rem,92vw)] rounded-md border border-line bg-surface p-3 text-ink shadow-lift"
+              className={classNames(
+                "absolute z-[100] w-[min(19rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-3.5 text-ink shadow-lift",
+                isShell ? "bottom-full left-0 mb-2 sm:left-auto sm:right-0" : "right-0 top-full mt-2"
+              )}
             >
               <div className="mb-2 flex items-center justify-between gap-2 border-b border-line pb-2">
                 <span className="text-caption font-semibold uppercase tracking-[0.08em] text-muted">

@@ -8,6 +8,7 @@ import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import { Button } from "@/components/ui/Button";
 import { db, revalidateStorefront, rpc } from "@/lib/backend/admin";
 import { calculateDiscountedPrice, computeDiscountPercent } from "@/lib/discount";
+import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { classNames, formatInr } from "@/lib/format";
 import { localProductImages } from "@/lib/local-assets";
 import { imageUrl } from "@/lib/media";
@@ -39,6 +40,7 @@ export interface AdminCardVariant {
   stock: number;
   track_inventory: boolean;
   available: boolean;
+  pack_qty?: number | null;
   sort_order: number;
 }
 
@@ -82,10 +84,15 @@ export function AdminProductCard({
   const [quickOpen, setQuickOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const singleVariants = useMemo(
+    () => variants.filter((v) => (v.pack_qty ?? 1) === 1 && !/\bpack\s+of\s+[2-9]/i.test(v.title)),
+    [variants]
+  );
+
   // Quick edit inputs for active variant & product
   const activeVariant = useMemo(
-    () => variants.find((v) => v.id === selectedVariantId) ?? variants[0] ?? null,
-    [selectedVariantId, variants]
+    () => singleVariants.find((v) => v.id === selectedVariantId) ?? singleVariants[0] ?? null,
+    [selectedVariantId, singleVariants]
   );
 
   const [nameInput, setNameInput] = useState(product.name);
@@ -116,11 +123,11 @@ export function AdminProductCard({
 
   const maxDiscountPct = useMemo(
     () =>
-      variants.reduce(
+      singleVariants.reduce(
         (best, v) => Math.max(best, computeDiscountPercent(v.price_inr, v.compare_at_inr)),
         0
       ),
-    [variants]
+    [singleVariants]
   );
 
   const activeDiscPct = activeVariant
@@ -209,11 +216,11 @@ export function AdminProductCard({
     );
   };
 
-  const quickSizes = variants.slice(0, 4);
-  const extraSizes = Math.max(0, variants.length - quickSizes.length);
+  const quickSizes = singleVariants.slice(0, 4);
+  const extraSizes = Math.max(0, singleVariants.length - quickSizes.length);
 
   return (
-    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl bg-subtle/45 transition-colors hover:bg-subtle/70">
+    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-shadow hover:shadow-card">
       {/* Storefront-style borderless product image frame */}
       <div className="relative aspect-[4/3] overflow-hidden bg-surface p-4">
         <Link href={`/admin/products/${product.slug}/edit`} className="block h-full w-full">
@@ -222,6 +229,7 @@ export function AdminProductCard({
             <img
               src={imgSrc}
               alt={product.name}
+              referrerPolicy="no-referrer"
               onError={() => setImgAttempt((n) => n + 1)}
               className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
             />
@@ -341,7 +349,7 @@ export function AdminProductCard({
               <span className="tabular text-[1.0625rem] font-bold text-ink">
                 {formatInr(activeVariant.price_inr)}
               </span>
-              <span className="text-caption text-muted">+ GST</span>
+              <span className="text-caption text-muted">{PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"}</span>
               {activeVariant.compare_at_inr && activeDiscPct >= 1 && (
                 <>
                   <span className="text-caption tabular-nums text-muted line-through">
@@ -391,7 +399,7 @@ export function AdminProductCard({
             {activeVariant && (
               <div className="grid grid-cols-3 gap-2">
                 <label className="flex flex-col gap-1">
-                  <span className="text-[0.6875rem] font-medium text-muted">Price ₹</span>
+                  <span className="text-[0.6875rem] font-medium text-muted">Price ₹ ({PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})</span>
                   <input
                     type="number"
                     step="0.01"

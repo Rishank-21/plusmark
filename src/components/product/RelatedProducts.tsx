@@ -29,12 +29,12 @@ export function RelatedProducts({
   const grid = (
     <div
       className={classNames(
-        "no-scrollbar -mx-md flex snap-x snap-mandatory scroll-pl-md gap-3 overflow-x-auto px-md pb-1 sm:mx-0 sm:grid sm:scroll-pl-0 sm:grid-cols-2 sm:gap-x-6 sm:gap-y-10 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4",
+        "no-scrollbar -mx-md flex snap-x snap-mandatory scroll-pl-md gap-3 overflow-x-auto px-md pb-1 sm:mx-0 sm:grid sm:scroll-pl-0 sm:grid-cols-2 sm:gap-x-4 sm:gap-y-8 sm:overflow-visible sm:px-0 sm:pb-0 md:grid-cols-3 lg:grid-cols-5 lg:gap-x-5",
         embedded ? "pt-1" : "pt-4 sm:pt-6"
       )}
     >
       {products.map((product) => (
-        <div key={product.slug} className="w-[76%] shrink-0 snap-start sm:w-auto sm:min-w-0">
+        <div key={product.slug} className="w-[64%] shrink-0 snap-start sm:w-auto sm:min-w-0">
           <ProductCard product={product} onQuickView={setQuick} />
         </div>
       ))}

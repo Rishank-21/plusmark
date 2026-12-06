@@ -61,7 +61,11 @@ export default function AdminSettingsPage() {
             <Input label="Phone" value={s.seller_phone ?? ""} onChange={(e) => f("seller_phone", e.target.value)} />
             <Input label="Order alert email" type="email" value={s.seller_email ?? ""} onChange={(e) => f("seller_email", e.target.value)} />
             <Input label="Invoice prefix" value={s.invoice_prefix ?? ""} onChange={(e) => f("invoice_prefix", e.target.value)} />
-            <Check label="Prices include GST" checked={Boolean(s.price_includes_gst)} onChange={(v) => f("price_includes_gst", v)} />
+            <Check
+              label="Catalog & Excel SKU prices include GST (incl. GST)"
+              checked={Boolean(s.price_includes_gst)}
+              onChange={(v) => f("price_includes_gst", v)}
+            />
             <Input label="Flat delivery ₹" type="number" value={s.shipping_flat_inr ?? ""} onChange={(e) => f("shipping_flat_inr", e.target.value)} />
             <Input label="Free delivery above ₹" type="number" value={s.free_shipping_over_inr ?? ""} onChange={(e) => f("free_shipping_over_inr", e.target.value)} />
             <Input label="Delivery GST %" type="number" value={s.shipping_gst_rate ?? ""} onChange={(e) => f("shipping_gst_rate", e.target.value)} />

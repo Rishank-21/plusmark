@@ -1,18 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { ProductCard } from "@/components/commerce/ProductCard";
 import { QuickView } from "@/components/commerce/QuickView";
+import { CategoryCampaignBanner } from "@/components/commerce/CategoryCampaignBanner";
 import { FilterDrawer, FilterPanel, type FilterTarget } from "@/components/commerce/FilterPanel";
+import type { PosterAssetPreset } from "@/lib/poster-library";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/States";
 import { Breadcrumbs, Pagination } from "@/components/ui/Nav";
+import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
 import { allSizes, categories, seriesList } from "@/lib/catalog";
-import { EMPTY_FILTERS, PRICE_BANDS, SORT_OPTIONS } from "@/lib/filters";
-import { filtersToQuery } from "@/lib/listing-query";
+import { EMPTY_FILTERS, PRICE_BANDS, SORT_OPTIONS, filterProducts, sortProducts } from "@/lib/filters";
+import { clampPage, filtersToQuery, parseFilters, parsePage, parseSort } from "@/lib/listing-query";
 import type { Product, ProductFilterState, SortKey } from "@/types";
 
 const BAND_LABELS = new Map<string, string>([
@@ -20,20 +23,97 @@ const BAND_LABELS = new Map<string, string>([
   ["on_request", "Price on request"]
 ]);
 
-export function Listing(
-  props: FilterTarget & {
-    filters: ProductFilterState;
-    sort: SortKey;
-    page: number;
-    perPage: number;
-    results: Product[];
-    total: number;
-    heading: string;
-    description?: string;
-    trail: { label: string; href?: string }[];
-  }
-) {
-  const { filters, sort, page, results, total, basePath, lockedCategoryId, lockedSubcategoryId } = props;
+export type ListingProps = FilterTarget & {
+  filters: ProductFilterState;
+  sort: SortKey;
+  page: number;
+  perPage: number;
+  results: Product[];
+  total: number;
+  heading: string;
+  description?: string;
+  trail: { label: string; href?: string }[];
+  campaignPoster?: PosterAssetPreset | null;
+  isSearchPage?: boolean;
+};
+
+export function Listing(props: ListingProps) {
+  return (
+    <Suspense fallback={<ListingView {...props} />}>
+      <ListingInteractive {...props} />
+    </Suspense>
+  );
+}
+
+function ListingInteractive(props: ListingProps) {
+  const searchParams = useSearchParams();
+  const rev = useCatalogRevision();
+  const paramString = searchParams.toString();
+
+  const computed = useMemo(() => {
+    const parsed = parseFilters(new URLSearchParams(paramString));
+    const filters: ProductFilterState = {
+      ...parsed,
+      categoryId: props.lockedCategoryId ?? (props.basePath === "/shop" ? null : parsed.categoryId),
+      subcategoryId:
+        props.lockedSubcategoryId ??
+        (props.basePath === "/shop" || Boolean(props.lockedCategoryId) ? null : parsed.subcategoryId)
+    };
+    const sort = parseSort(new URLSearchParams(paramString).get("sort"));
+    const all = sortProducts(filterProducts(filters), sort);
+    const page = clampPage(parsePage(new URLSearchParams(paramString).get("page")), all.length, props.perPage);
+    const results = all.slice((page - 1) * props.perPage, page * props.perPage);
+    const query = filters.query.trim();
+    const heading = props.isSearchPage
+      ? query
+        ? `Results for “${query}”`
+        : "Search the catalogue"
+      : props.heading;
+    const description = props.isSearchPage
+      ? query
+        ? "Matching product names, series, surfaces, sizes and SKUs across the Plusmark catalogue."
+        : "Type a product name, series, board type, size or SKU to search the catalogue."
+      : props.description;
+
+    return {
+      filters,
+      sort,
+      page,
+      results,
+      total: all.length,
+      heading,
+      description
+    };
+    // `rev` intentionally refreshes client-side results when live Supabase data hydrates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    paramString,
+    rev,
+    props.lockedCategoryId,
+    props.lockedSubcategoryId,
+    props.basePath,
+    props.perPage,
+    props.isSearchPage,
+    props.heading,
+    props.description
+  ]);
+
+  return (
+    <ListingView
+      {...props}
+      filters={computed.filters}
+      sort={computed.sort}
+      page={computed.page}
+      results={computed.results}
+      total={computed.total}
+      heading={computed.heading}
+      description={computed.description}
+    />
+  );
+}
+
+function ListingView(props: ListingProps) {
+  const { filters, sort, page, results, total, basePath, lockedCategoryId, lockedSubcategoryId, campaignPoster } = props;
   const router = useRouter();
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -79,6 +159,14 @@ export function Listing(
         </div>
       </header>
 
+      {campaignPoster && (
+        <CategoryCampaignBanner
+          poster={campaignPoster}
+          hrefOverride={campaignPoster.href === pathname ? null : campaignPoster.href}
+          className="mb-5 sm:mb-7"
+        />
+      )}
+
       <div className="sticky top-[var(--pm-header-h)] z-30 -mx-md flex items-center gap-2 border-b border-line bg-page px-md py-2 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:pb-5 lg:justify-between">
         <button
           type="button"
@@ -114,7 +202,7 @@ export function Listing(
         </label>
       </div>
 
-      <div className="grid gap-6 pt-4 sm:gap-10 sm:pt-8 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-14">
+      <div className="grid gap-6 pt-4 sm:gap-10 sm:pt-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-10">
         <aside className="hidden lg:block">
           <div className="sticky top-28">
             <FilterPanel
@@ -135,8 +223,9 @@ export function Listing(
                 <li key={chip.label} className="shrink-0">
                   <Link
                     href={chip.href}
+                    prefetch={false}
                     aria-label={`Remove ${chip.label} filter`}
-                    className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-subtle px-2.5 text-caption font-medium text-ink transition-colors hover:border-ink/45 lg:h-8"
+                    className="pm-paper-slip inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-caption font-medium transition-opacity hover:opacity-85 lg:h-8"
                   >
                     {chip.label}
                     <X className="size-3" aria-hidden />
@@ -164,7 +253,7 @@ export function Listing(
           ) : (
             <>
               <h2 className="sr-only">Products</h2>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-8 md:grid-cols-3 lg:grid-cols-4">
                 {results.map((product, index) => (
                   <ProductCard key={product.slug} product={product} priority={index < 4} onQuickView={setQuick} />
                 ))}
@@ -189,6 +278,7 @@ export function Listing(
                 <Link
                   key={category.id}
                   href={`/shop/${category.slug}`}
+                  prefetch={false}
                   className="text-caption text-muted underline decoration-line-strong underline-offset-4 hover:text-ink"
                 >
                   {category.name}

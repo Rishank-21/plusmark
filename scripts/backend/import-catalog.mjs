@@ -74,25 +74,26 @@ try {
   let nProducts = 0, nVariants = 0;
   let pOrder = 0;
   for (const p of cat.allProducts) {
-    const priced = p.variants.some((v) => v.priceInr !== null);
+    const priced = p.variants.some((v) => v.priceInr !== null && v.priceMode !== "on_request");
+    const tags = [...new Set([...(p.tags ?? []), ...(p.keywords ?? [])])];
     const { rows } = await c.query(
       `insert into public.products (slug, name, brand, category_id, series_id, subcategory_ids, surface, frame, corners, magnetic,
-         double_sided, board_type, surface_kind, blurb, description, specs, video_id,
+         double_sided, board_type, surface_kind, blurb, description, specs, video_id, tags,
          price_mode, gst_rate, hsn_code, minimum_order_quantity, bulk_suggestion_quantity, enquiry_only, needs_data,
          published, featured, sort_order)
-       values ($1,$2,'Plusmark',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,1,$20,$21,$22,$23,$24,$25)
+       values ($1,$2,'Plusmark',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20,1,$21,$22,$23,$24,$25,$26)
        on conflict (slug) do update set name=excluded.name, category_id=excluded.category_id, series_id=excluded.series_id,
          subcategory_ids=excluded.subcategory_ids, surface=excluded.surface, frame=excluded.frame, corners=excluded.corners,
          magnetic=excluded.magnetic, double_sided=excluded.double_sided, board_type=excluded.board_type,
          surface_kind=excluded.surface_kind, blurb=excluded.blurb, description=excluded.description,
-         specs=excluded.specs, video_id=excluded.video_id,
-         price_mode=excluded.price_mode, gst_rate=excluded.gst_rate, enquiry_only=excluded.enquiry_only,
-         needs_data=excluded.needs_data, published=excluded.published, featured=excluded.featured, sort_order=excluded.sort_order,
-         deleted_at=null
+         specs=excluded.specs, video_id=excluded.video_id, tags=excluded.tags,
+         price_mode=excluded.price_mode, gst_rate=excluded.gst_rate, hsn_code=excluded.hsn_code,
+         enquiry_only=excluded.enquiry_only, needs_data=excluded.needs_data, published=excluded.published,
+         featured=excluded.featured, sort_order=excluded.sort_order, deleted_at=null
        returning id`,
       [p.slug, p.name, p.categoryId, p.seriesId, p.subcategoryIds, p.surface, p.frame, p.corners, p.magnetic, p.doubleSided,
         p.boardType, p.surfaceKind, p.blurb, p.description, JSON.stringify(p.specs),
-        p.videoId, priced ? "fixed" : "on_request", p.gstRatePercent, p.hsnCode, p.bulkSuggestionQuantity, p.enquiryOnly,
+        p.videoId, tags, priced ? "fixed" : "on_request", p.gstRatePercent, p.hsnCode, p.bulkSuggestionQuantity, p.enquiryOnly,
         p.needsData, p.published, p.featured, pOrder++],
     );
     const pid = rows[0].id;
@@ -104,6 +105,12 @@ try {
       await c.query(
         `insert into public.product_media (product_id, public_id, alt, width, height, source, sort_order) values ($1,$2,$3,$4,$5,$6,$7)`,
         [pid, m.publicId, m.alt, m.width, m.height, m.source, mo++],
+      );
+    }
+    for (const am of p.aPlusMedia ?? []) {
+      await c.query(
+        `insert into public.product_media (product_id, public_id, alt, width, height, source, sort_order) values ($1,$2,$3,$4,$5,'a_plus',$6)`,
+        [pid, am.publicId, am.alt, am.width, am.height, mo++],
       );
     }
 
@@ -140,18 +147,24 @@ try {
       const pack = v.packQty ?? 1;
       const options = hasPacks ? { Size: v.size.label, Pack: pack > 1 ? `Pack of ${pack}` : "Single" } : { Size: v.size.label };
       const title = hasPacks ? `${v.size.label} / ${options.Pack}` : v.size.label;
+      const isPriced = v.priceInr !== null && v.priceMode !== "on_request";
+      const weightG = v.weightKg ? Math.round(v.weightKg * 1000) : null;
       await c.query(
         `insert into public.product_variants (product_id, sku, external_ref, title, options, price_mode, price_inr, compare_at_inr, stock,
-           track_inventory, allow_backorder, available, lead_time_days, pack_qty, sort_order)
-         values ($1,$2,$12,$3,$4::jsonb,$5,$6,$7,0,false,true,$8,$9,$10,$11)
-         on conflict (external_ref) do update set title=excluded.title, options=excluded.options, price_mode=excluded.price_mode,
-           price_inr=excluded.price_inr, available=excluded.available, pack_qty=excluded.pack_qty, sort_order=excluded.sort_order`,
-        [pid, uniqueSku(`${v.sku}-${hash}`, so), title, JSON.stringify(options), v.priceInr === null ? "on_request" : "fixed", v.priceInr, v.compareAtInr,
-          v.available, v.leadTimeDays, pack, so++, v.id],
+           track_inventory, allow_backorder, available, lead_time_days, pack_qty, weight_g, image_public_id, sort_order)
+         values ($1,$2,$14,$3,$4::jsonb,$5,$6,$7,0,false,true,$8,$9,$10,$11,$12,$13)
+         on conflict (external_ref) do update set sku=excluded.sku, title=excluded.title, options=excluded.options,
+           price_mode=excluded.price_mode, price_inr=excluded.price_inr, compare_at_inr=excluded.compare_at_inr,
+           available=excluded.available, lead_time_days=excluded.lead_time_days, pack_qty=excluded.pack_qty,
+           weight_g=excluded.weight_g, image_public_id=excluded.image_public_id, sort_order=excluded.sort_order`,
+        [pid, uniqueSku(`${v.sku}-${hash}`, so), title, JSON.stringify(options), isPriced ? "fixed" : "on_request",
+          isPriced ? v.priceInr : null, v.compareAtInr ?? null,
+          v.available, v.leadTimeDays, pack, weightG, v.imageOverride?.publicId ?? null, so++, v.id],
       );
       nVariants++;
     }
   }
+  await c.query("update public.store_settings set price_includes_gst = true where id = true");
   await c.query("commit");
   console.log(`Imported ${cat.categories.length} categories, ${nProducts} products, ${nVariants} variants.`);
   console.log("Make-to-order products are imported with stock tracking off and backorder on, so they are always orderable.");

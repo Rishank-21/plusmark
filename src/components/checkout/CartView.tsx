@@ -6,7 +6,7 @@ import { ArrowRight, ChevronDown, Heart, Info, Trash2 } from "lucide-react";
 import { CouponControl } from "@/components/checkout/CouponControl";
 import { OrderSummary } from "@/components/checkout/OrderSummary";
 import { allLinesPriced, checkCoupon, firstUnpricedLine } from "@/components/checkout/cart-support";
-import { DemoBadge } from "@/components/ui/Badge";
+import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { EmptyState, Skeleton } from "@/components/ui/States";
 import { Breadcrumbs } from "@/components/ui/Nav";
@@ -367,8 +367,9 @@ function CartRow({
               label={`Quantity of ${line.product.name}`}
             />
             <p className="tabular text-[0.75rem] text-muted lg:text-caption">
-              {unit === null ? "Unit price on request" : `${formatInr(unit)} each`}
-              {unit !== null && <DemoBadge label="Demo" className="ml-1.5 align-middle max-lg:hidden" />}
+              {unit === null
+                ? "Unit price on request"
+                : `${formatInr(unit)} each · ${PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "excl. GST"}`}
             </p>
           </div>
           <div className="flex items-center gap-0.5 lg:gap-1">

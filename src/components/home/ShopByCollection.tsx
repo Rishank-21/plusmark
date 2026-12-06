@@ -1,21 +1,27 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
 import { ProductImage } from "@/components/ui/ProductImage";
+import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
 import { products, seriesList } from "@/lib/catalog";
 import { buildCollectionSeriesCards, type CollectionSeriesCard } from "@/lib/collection-cards";
 import { classNames, formatCount, formatInr } from "@/lib/format";
 
 export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) {
   const { mode } = useStorefrontTheme();
-  const cards = items ?? buildCollectionSeriesCards(seriesList, products);
+  const rev = useCatalogRevision();
+  const cards = useMemo(
+    () => (rev > 0 || !items ? buildCollectionSeriesCards(seriesList, products) : items),
+    [rev, items]
+  );
 
   if (cards.length === 0) return null;
 
   return (
-    <section className="border-b border-line bg-surface py-10 sm:py-12 lg:py-16" aria-labelledby="collections-heading">
+    <section className="bg-surface py-10 sm:py-12 lg:py-16" aria-labelledby="collections-heading">
       <div className="pm-shell">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3 sm:mb-8">
           <h2
@@ -26,6 +32,7 @@ export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) 
           </h2>
           <Link
             href="/collections"
+            prefetch={false}
             className="-my-1.5 inline-flex min-h-11 items-center gap-1.5 text-body-sm font-medium text-ink underline-offset-4 hover:underline lg:my-0 lg:min-h-0"
           >
             View all {cards.length}
@@ -34,10 +41,11 @@ export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) 
         </header>
 
         <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-4 lg:gap-8">
-          {cards.map((card) => (
+          {cards.map((card, index) => (
             <Link
               key={card.slug}
               href={`/collections/${card.slug}`}
+              prefetch={false}
               className="group flex min-w-0 flex-col items-center bg-transparent text-center"
             >
               <div
@@ -50,6 +58,7 @@ export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) 
                   asset={card.image}
                   name={card.imageProductName}
                   categoryId={card.imageCategoryId}
+                  priority={index < 4}
                   sizes="(max-width: 639px) 46vw, (max-width: 1023px) 46vw, 23vw"
                   className={classNames(
                     "size-full object-contain transition-transform duration-500 ease-out group-hover:scale-[1.03]",
@@ -74,7 +83,7 @@ export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) 
                   {card.minPriceInr !== null ? `From ${formatInr(card.minPriceInr)}` : "Price on request"}
                 </p>
 
-                <span className="mt-3 inline-flex items-center border border-line-strong px-3 py-1 text-[0.625rem] font-medium uppercase tracking-[0.12em] text-muted transition-colors group-hover:border-ink group-hover:text-ink">
+                <span className="pm-paper-slip mt-3 inline-flex items-center rounded-full px-3 py-1 text-[0.625rem] font-semibold uppercase tracking-[0.1em]">
                   {formatCount("models", card.productCount, "model")}
                 </span>
               </div>

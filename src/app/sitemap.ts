@@ -4,6 +4,8 @@ import { policies } from "@/components/static/policy-data";
 import { categories, products } from "@/lib/catalog";
 import { SITE_URL } from "@/lib/config";
 
+export const dynamic = "force-static";
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = SITE_URL.replace(/\/$/, "");
   const staticRoutes = ["", "/shop", "/collections", "/contact", "/faq", "/policies"];

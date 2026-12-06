@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { DemoBadge } from "@/components/ui/Badge";
 import { classNames } from "@/lib/format";
-import { DEMO_PRICING_ENABLED, DEMO_PRICING_LABEL, PRICES_ARE_LIVE } from "@/lib/config";
+import { PRICES_INCLUDE_GST } from "@/lib/config";
 import { formatInr } from "@/lib/format";
 import type { CartLineView, CartTotals, Coupon, ShippingMethod } from "@/types";
 
@@ -53,11 +52,11 @@ export function OrderSummary({
       </header>
 
       <dl className="flex flex-col text-body-sm">
-        <SummaryRow label="Subtotal">
+        <SummaryRow label={PRICES_INCLUDE_GST ? "Subtotal (incl. GST)" : "Subtotal"}>
           {totals.subtotalInr === null ? (
             <UnpricedValue />
           ) : (
-            <Money value={totals.subtotalInr} suffix={<DemoBadge label="Demo" />} />
+            <Money value={totals.subtotalInr} />
           )}
         </SummaryRow>
 
@@ -73,7 +72,7 @@ export function OrderSummary({
           </SummaryRow>
         )}
 
-        <SummaryRow label="GST">
+        <SummaryRow label={PRICES_INCLUDE_GST ? "Included GST" : "GST"}>
           {totals.subtotalInr === null ? (
             <span className="text-caption text-muted">On the confirmed invoice</span>
           ) : (
@@ -158,19 +157,11 @@ export function OrderSummary({
         </div>
       </dl>
 
-      {DEMO_PRICING_ENABLED && !PRICES_ARE_LIVE && (
-        <p className="rounded-xs border border-dashed border-line-strong bg-subtle/70 px-3 py-2 text-caption leading-relaxed text-muted">
-          <DemoBadge label="Demo pricing" className="mr-2 align-middle" />
-          {DEMO_PRICING_LABEL}. Plusmark does not publish list prices, so these totals exist only to exercise the
-          ordering flow.
-        </p>
-      )}
-
       {totals.subtotalInr !== null && (
         <p className="text-caption leading-relaxed text-muted">
-          {PRICES_ARE_LIVE
-            ? "GST is shown as charged. The final amount is confirmed again by Plusmark when you place the order."
-            : "Indicative only. Prices, stock and GST are confirmed by the Plusmark order desk; this page is never authoritative for any of them."}
+          {PRICES_INCLUDE_GST
+            ? "Listed prices include GST. Taxable value and GST breakup are shown on your invoice."
+            : "GST is added as shown and confirmed on the final Plusmark invoice."}
         </p>
       )}
 

@@ -1,18 +1,38 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { applyLiveCatalog, type LiveCatalog } from "@/lib/catalog";
+import { fetchLiveCatalogBrowser } from "@/lib/backend/browser-catalog";
 
-/**
- * Gives the browser the same admin-published prices, visibility and new products the server just used,
- * before anything below it reads the catalogue. Skips on SSR where `ensureLiveCatalog()` already applied
- * the full catalog so compact browser props never strip PDP-only fields in server memory.
- */
 export function LiveCatalogHydrator({ live }: { live: LiveCatalog | null }) {
-  const applied = useRef<LiveCatalog | null>(null);
-  if (typeof window !== "undefined" && live && applied.current !== live) {
+  const lastSyncRef = useRef(0);
+
+  if (live) {
     applyLiveCatalog(live);
-    applied.current = live;
   }
+
+  useEffect(() => {
+    if (live) {
+      applyLiveCatalog(live);
+    }
+    lastSyncRef.current = Date.now();
+    void fetchLiveCatalogBrowser();
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastSyncRef.current < 4000) return;
+      lastSyncRef.current = now;
+      void fetchLiveCatalogBrowser(true);
+    };
+
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    window.addEventListener("focus", onFocusOrVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener("focus", onFocusOrVisible);
+    };
+  }, [live]);
+
   return null;
 }

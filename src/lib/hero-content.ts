@@ -25,8 +25,8 @@ export interface HeroSlideConfig {
 export interface HeroSectionConfig {
   version: 1;
   autoPlaySeconds: number;
-  aspectDesktop: "21/8" | "16/7" | "16/9";
-  aspectMobile: "4/5" | "1/1" | "16/9";
+  aspectDesktop: "2880/848" | "21/8" | "16/7" | "16/9";
+  aspectMobile: "1/1" | "4/5" | "16/9";
   slides: HeroSlideConfig[];
 }
 
@@ -109,104 +109,104 @@ export const HERO_PROMPT_TEMPLATES = [
 export function buildDefaultHeroConfig(): HeroSectionConfig {
   return {
     version: 1,
-    autoPlaySeconds: 6,
-    aspectDesktop: "16/7",
-    aspectMobile: "4/5",
+    autoPlaySeconds: 4,
+    aspectDesktop: "2880/848",
+    aspectMobile: "1/1",
     slides: [
       {
-        id: "whiteboards-from-580",
+        id: "whiteboards-let-ideas-fly",
         active: true,
         href: "/shop/white-boards",
-        alt: "Plusmark Whiteboards starting from ₹580 — Shop whiteboards",
+        alt: "A red paper kite above the rooftops of Ahmedabad drawn on a Plusmark whiteboard.",
         overlayMode: "image-only",
         eyebrow: "Plusmark Whiteboards",
-        headline: "Plusmark Whiteboards From ₹580",
-        subtitle: "Shop whiteboards across Metallic, Eco & Deluxe ranges",
+        headline: "Let ideas fly.",
+        subtitle: "High-gloss writing surfaces across all 4 frame grades",
         ctaLabel: "Shop whiteboards",
         images: {
-          desktop: "/images/plusmark/hero/hero-whiteboards-price-desktop.jpg",
-          tablet: null,
-          mobile: "/images/plusmark/hero/hero-whiteboards-price-mobile.jpg"
+          desktop: "/images/plusmark/posters/hero/desktop/whiteboards.webp",
+          tablet: "/images/plusmark/posters/hero/tablet/whiteboards.webp",
+          mobile: "/images/plusmark/posters/hero/mobile/whiteboards.webp"
         }
       },
       {
-        id: "the-magnetic-board",
-        active: true,
-        href: "/collections/magnetic-boards",
-        alt: "Plusmark — The Magnetic Board — Shop magnetic boards",
-        overlayMode: "image-only",
-        eyebrow: "Plusmark",
-        headline: "The Magnetic Board",
-        subtitle: "Resin coated & ceramic steel writing surfaces",
-        ctaLabel: "Shop magnetic boards",
-        images: {
-          desktop: "/images/plusmark/hero/hero-magnetic-board-desktop.jpg",
-          tablet: null,
-          mobile: "/images/plusmark/hero/hero-magnetic-board-mobile.jpg"
-        }
-      },
-      {
-        id: "notice-boards-pin-1",
-        active: true,
-        href: "/shop/notice-boards",
-        alt: "Plusmark Notice Boards — Pin it here — Shop notice boards",
-        overlayMode: "image-only",
-        eyebrow: "Plusmark Notice Boards",
-        headline: "Pin it here.",
-        subtitle: "Velvet, cork & combination pin-up boards",
-        ctaLabel: "Shop notice boards",
-        images: {
-          desktop: "/images/plusmark/hero/hero-notice-boards-1-desktop.jpg",
-          tablet: null,
-          mobile: "/images/plusmark/hero/hero-notice-boards-1-mobile.jpg"
-        }
-      },
-      {
-        id: "chalk-collection-1",
+        id: "chalkboards-draw-impossible",
         active: true,
         href: "/shop/chalk-boards",
-        alt: "Plusmark — The Chalk Collection — Shop chalkboards",
+        alt: "A whale swims through a chalk drawing of the solar system on a green chalkboard.",
         overlayMode: "image-only",
-        eyebrow: "Plusmark",
-        headline: "The Chalk Collection",
-        subtitle: "Non-reflective green & ceramic chalk boards",
+        eyebrow: "Plusmark Chalkboards",
+        headline: "Draw the impossible.",
+        subtitle: "Glare-free matte green and black classroom chalkboards",
         ctaLabel: "Shop chalkboards",
         images: {
-          desktop: "/images/plusmark/hero/hero-chalk-collection-1-desktop.jpg",
-          tablet: null,
-          mobile: "/images/plusmark/hero/hero-chalk-collection-1-mobile.jpg"
+          desktop: "/images/plusmark/posters/hero/desktop/chalkboards.webp",
+          tablet: "/images/plusmark/posters/hero/tablet/chalkboards.webp",
+          mobile: "/images/plusmark/posters/hero/mobile/chalkboards.webp"
         }
       },
       {
-        id: "notice-boards-pin-2",
+        id: "notice-boards-your-world-pinned",
         active: true,
         href: "/shop/notice-boards",
-        alt: "Plusmark Notice Boards — Pin it here — Shop notice boards",
+        alt: "A Jaipur travel collage pinned to a green notice board with a silver frame and red corners.",
         overlayMode: "image-only",
         eyebrow: "Plusmark Notice Boards",
-        headline: "Pin it here.",
-        subtitle: "Heavy-duty anodized pin-up display boards",
+        headline: "Your world, pinned.",
+        subtitle: "Soft velvet cloth pin-up boards in 6 felt colours",
         ctaLabel: "Shop notice boards",
         images: {
-          desktop: "/images/plusmark/hero/hero-notice-boards-2-desktop.jpg",
-          tablet: null,
-          mobile: "/images/plusmark/hero/hero-notice-boards-2-mobile.jpg"
+          desktop: "/images/plusmark/posters/hero/desktop/notice-boards.webp",
+          tablet: "/images/plusmark/posters/hero/tablet/notice-boards.webp",
+          mobile: "/images/plusmark/posters/hero/mobile/notice-boards.webp"
         }
       },
       {
-        id: "chalk-collection-2",
+        id: "clipboards-pick-your-print",
         active: true,
-        href: "/shop/chalk-boards",
-        alt: "Plusmark — The Chalk Collection — Shop chalkboards",
+        href: "/shop/clipboards",
+        alt: "Three printed clipboards featuring a red tree, a cyclist and a child wearing headphones.",
         overlayMode: "image-only",
-        eyebrow: "Plusmark",
-        headline: "The Chalk Collection",
-        subtitle: "Built for classroom clarity with integrated chalk ledge",
-        ctaLabel: "Shop chalkboards",
+        eyebrow: "Plusmark Clipboards",
+        headline: "Pick your print.",
+        subtitle: "Laminated MDF clipboards for schools & exam halls",
+        ctaLabel: "Shop clipboards",
         images: {
-          desktop: "/images/plusmark/hero/hero-chalk-collection-2-desktop.jpg",
-          tablet: null,
-          mobile: "/images/plusmark/hero/hero-chalk-collection-2-mobile.jpg"
+          desktop: "/images/plusmark/posters/hero/desktop/clipboards.webp",
+          tablet: "/images/plusmark/posters/hero/tablet/clipboards.webp",
+          mobile: "/images/plusmark/posters/hero/mobile/clipboards.webp"
+        }
+      },
+      {
+        id: "key-boards-home-for-every-key",
+        active: true,
+        href: "/product/key-hanger-board",
+        alt: "A silver 20-hook key cabinet on a red hotel wall, beside a brass reception bell.",
+        overlayMode: "image-only",
+        eyebrow: "Plusmark Key Cabinets",
+        headline: "A home for every key.",
+        subtitle: "Lockable aluminium key hanger cabinets",
+        ctaLabel: "Shop key boards",
+        images: {
+          desktop: "/images/plusmark/posters/hero/desktop/key-boards.webp",
+          tablet: "/images/plusmark/posters/hero/tablet/key-boards.webp",
+          mobile: "/images/plusmark/posters/hero/mobile/key-boards.webp"
+        }
+      },
+      {
+        id: "homework-tables-small-table-big-ideas",
+        active: true,
+        href: "/product/student-study-table",
+        alt: "A folded paper giraffe and two trees on a tilted homework table with crayons.",
+        overlayMode: "image-only",
+        eyebrow: "Study Essentials",
+        headline: "Small table. Big ideas.",
+        subtitle: "Portable inclined study desks for children",
+        ctaLabel: "Shop homework tables",
+        images: {
+          desktop: "/images/plusmark/posters/hero/desktop/homework-tables.webp",
+          tablet: "/images/plusmark/posters/hero/tablet/homework-tables.webp",
+          mobile: "/images/plusmark/posters/hero/mobile/homework-tables.webp"
         }
       }
     ]
@@ -251,7 +251,10 @@ export function normalizeHeroConfig(raw: unknown): HeroSectionConfig {
     .filter((x): x is HeroSlideConfig => Boolean(x));
 
   const aspectDesktop =
-    r.aspectDesktop === "21/8" || r.aspectDesktop === "16/9" || r.aspectDesktop === "16/7"
+    r.aspectDesktop === "2880/848" ||
+      r.aspectDesktop === "21/8" ||
+      r.aspectDesktop === "16/9" ||
+      r.aspectDesktop === "16/7"
       ? r.aspectDesktop
       : def.aspectDesktop;
 
@@ -272,8 +275,8 @@ export function normalizeHeroConfig(raw: unknown): HeroSectionConfig {
   };
 }
 
-export type MidBannerDesktopAspect = "21/9" | "21/8" | "16/7" | "16/6";
-export type MidBannerMobileAspect = "3/4" | "4/5" | "4/3" | "1/1";
+export type MidBannerDesktopAspect = "2880/848" | "3/1" | "21/9" | "21/8" | "16/7" | "16/6";
+export type MidBannerMobileAspect = "1/1" | "3/4" | "4/5" | "4/3";
 
 export interface MidBannerConfig {
   version: 1;
@@ -316,24 +319,152 @@ export const MID_BANNER_PRESETS: HeroResolutionPreset[] = [
 export function buildDefaultMidBannerConfig(): MidBannerConfig {
   return {
     version: 1,
-    autoPlaySeconds: 7,
-    aspectDesktop: "21/9",
-    aspectMobile: "3/4",
+    autoPlaySeconds: 5,
+    aspectDesktop: "3/1",
+    aspectMobile: "1/1",
     slides: [
       {
-        id: "artistic-architectural-boards",
+        id: "tiger-clean-editorial",
         active: true,
-        href: "/collections/metallic-premium",
-        alt: "Plusmark anodized writing board framed in a minimalist architectural concrete courtyard overlooking misty hills",
+        href: "/shop/white-boards",
+        alt: "Sunlit Plusmark whiteboard illustrated with a leaping Bengal tiger next to tropical leaves",
         overlayMode: "editorial-bottom",
-        eyebrow: "",
-        headline: "Surfaces, refined.",
-        subtitle: "It's time to invest in architectural boards",
-        ctaLabel: "Shop the edit",
+        eyebrow: "Plusmark Whiteboards",
+        headline: "Built for daily clarity.",
+        subtitle: "Non-ghosting writing boards across 4 frame grades",
+        ctaLabel: "Shop whiteboards",
         images: {
-          desktop: "/images/plusmark/hero/mid-artistic-desktop.jpg",
+          desktop: "/images/plusmark/posters/plates/tiger-clean-desktop.webp",
           tablet: null,
-          mobile: "/images/plusmark/hero/mid-artistic-mobile.jpg"
+          mobile: "/images/plusmark/posters/plates/tiger-clean-mobile.webp"
+        }
+      },
+      {
+        id: "offer-paper-plane",
+        active: true,
+        href: "/shop/white-boards",
+        alt: "Get 10% off all whiteboards with code BOARD10. Shop whiteboards.",
+        overlayMode: "image-only",
+        eyebrow: "Limited Offer",
+        headline: "Whiteboard sale — 10% OFF",
+        subtitle: "Use code BOARD10",
+        ctaLabel: "Shop whiteboards",
+        images: {
+          desktop: "/images/plusmark/posters/offers/desktop/paper-plane.webp",
+          tablet: "/images/plusmark/posters/offers/tablet/paper-plane.webp",
+          mobile: "/images/plusmark/posters/offers/mobile/paper-plane.webp"
+        }
+      },
+      {
+        id: "peacock-clean-editorial",
+        active: true,
+        href: "/collections/eco-premium",
+        alt: "Hand-printed indigo and gold peacocks on textured ivory handmade paper",
+        overlayMode: "editorial-bottom",
+        eyebrow: "Made in Ahmedabad",
+        headline: "Crafted for spaces.",
+        subtitle: "Writing, chalk & notice boards across 4 frame series",
+        ctaLabel: "Explore Eco Premium",
+        images: {
+          desktop: "/images/plusmark/posters/plates/peacock-clean-desktop.webp",
+          tablet: null,
+          mobile: "/images/plusmark/posters/plates/peacock-clean-mobile.webp"
+        }
+      },
+      {
+        id: "offer-emerald",
+        active: true,
+        href: "/shop/white-boards",
+        alt: "10% off all whiteboards — Emerald paper sculpture edition with code BOARD10.",
+        overlayMode: "image-only",
+        eyebrow: "Limited Offer",
+        headline: "Whiteboard sale — 10% OFF",
+        subtitle: "Use code BOARD10",
+        ctaLabel: "Shop whiteboards",
+        images: {
+          desktop: "/images/plusmark/posters/offers/desktop/emerald.webp",
+          tablet: "/images/plusmark/posters/offers/tablet/emerald.webp",
+          mobile: "/images/plusmark/posters/offers/mobile/emerald.webp"
+        }
+      },
+      {
+        id: "garnet-clean-editorial",
+        active: true,
+        href: "/shop/chalk-boards",
+        alt: "Plusmark board wrapped in a satin garnet red ribbon against a deep crimson backdrop",
+        overlayMode: "editorial-bottom",
+        eyebrow: "Schools & Institutions",
+        headline: "Delivered ready to mount.",
+        subtitle: "Reinforced corner protection and GST invoice on every order",
+        ctaLabel: "Browse all boards",
+        images: {
+          desktop: "/images/plusmark/posters/plates/garnet-clean-desktop.webp",
+          tablet: null,
+          mobile: "/images/plusmark/posters/plates/garnet-clean-mobile.webp"
+        }
+      },
+      {
+        id: "emerald-clean-editorial",
+        active: false,
+        href: "/collections/metallic-premium",
+        alt: "Deep emerald pleated paper sculpture backdrop for Plusmark architectural series",
+        overlayMode: "editorial-bottom",
+        eyebrow: "Metallic Premium",
+        headline: "Heavy-gauge precision.",
+        subtitle: "Architectural aluminium frames manufactured in Ahmedabad",
+        ctaLabel: "Explore Metallic Series",
+        images: {
+          desktop: "/images/plusmark/posters/plates/emerald-clean-desktop.webp",
+          tablet: null,
+          mobile: "/images/plusmark/posters/plates/emerald-clean-mobile.webp"
+        }
+      },
+      {
+        id: "offer-bengal-tiger",
+        active: false,
+        href: "/shop/white-boards",
+        alt: "10% off all whiteboards — Bengal Tiger artwork with code BOARD10.",
+        overlayMode: "image-only",
+        eyebrow: "Limited Offer",
+        headline: "Whiteboard sale — 10% OFF",
+        subtitle: "Use code BOARD10",
+        ctaLabel: "Shop whiteboards",
+        images: {
+          desktop: "/images/plusmark/posters/offers/desktop/bengal-tiger.webp",
+          tablet: "/images/plusmark/posters/offers/tablet/bengal-tiger.webp",
+          mobile: "/images/plusmark/posters/offers/mobile/bengal-tiger.webp"
+        }
+      },
+      {
+        id: "offer-peacock",
+        active: false,
+        href: "/shop/white-boards",
+        alt: "10% off all whiteboards — Ahmedabad Peacock heritage edition with code BOARD10.",
+        overlayMode: "image-only",
+        eyebrow: "Limited Offer",
+        headline: "Whiteboard sale — 10% OFF",
+        subtitle: "Use code BOARD10",
+        ctaLabel: "Shop whiteboards",
+        images: {
+          desktop: "/images/plusmark/posters/offers/desktop/peacock.webp",
+          tablet: "/images/plusmark/posters/offers/tablet/peacock.webp",
+          mobile: "/images/plusmark/posters/offers/mobile/peacock.webp"
+        }
+      },
+      {
+        id: "offer-red-ribbon",
+        active: false,
+        href: "/shop/white-boards",
+        alt: "10% off all whiteboards — Garnet Red gift edition with code BOARD10.",
+        overlayMode: "image-only",
+        eyebrow: "Limited Offer",
+        headline: "Whiteboard sale — 10% OFF",
+        subtitle: "Use code BOARD10",
+        ctaLabel: "Shop whiteboards",
+        images: {
+          desktop: "/images/plusmark/posters/offers/desktop/red-ribbon.webp",
+          tablet: "/images/plusmark/posters/offers/tablet/red-ribbon.webp",
+          mobile: "/images/plusmark/posters/offers/mobile/red-ribbon.webp"
         }
       }
     ]
@@ -356,7 +487,12 @@ export function normalizeMidBannerConfig(raw: unknown): MidBannerConfig {
     .filter((x): x is HeroSlideConfig => Boolean(x));
 
   const aspectDesktop: MidBannerDesktopAspect =
-    r.aspectDesktop === "21/8" || r.aspectDesktop === "16/7" || r.aspectDesktop === "16/6" || r.aspectDesktop === "21/9"
+    r.aspectDesktop === "2880/848" ||
+      r.aspectDesktop === "3/1" ||
+      r.aspectDesktop === "21/8" ||
+      r.aspectDesktop === "16/7" ||
+      r.aspectDesktop === "16/6" ||
+      r.aspectDesktop === "21/9"
       ? r.aspectDesktop
       : def.aspectDesktop;
 

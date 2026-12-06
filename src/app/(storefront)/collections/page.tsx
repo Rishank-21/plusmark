@@ -1,9 +1,11 @@
 export const revalidate = 60;
 import { ensureLiveCatalog } from "@/lib/backend/server";
 import type { Metadata } from "next";
+import { CategoryCampaignBanner } from "@/components/commerce/CategoryCampaignBanner";
 import { getLiveCollections } from "@/components/static/collection-data";
 import { PageHeader } from "@/components/static/Editorial";
 import { CollectionBrowser, type BrowseCollection } from "@/components/static/CollectionBrowser";
+import { posterForCollectionSlug } from "@/lib/poster-library";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
@@ -15,6 +17,7 @@ export const metadata: Metadata = pageMetadata({
 export default async function CollectionsPage() {
   await ensureLiveCatalog();
   const liveCollections = getLiveCollections();
+  const featuredBanner = posterForCollectionSlug("metallic-premium");
   const items: BrowseCollection[] = liveCollections.map((collection) => {
     const selected = collection.select();
     const lead = selected.find((product) => product.media.length > 0);
@@ -39,6 +42,11 @@ export default async function CollectionsPage() {
         compact
         bordered={false}
       />
+      {featuredBanner && (
+        <div className="pm-shell pt-2 sm:pt-4">
+          <CategoryCampaignBanner poster={featuredBanner} />
+        </div>
+      )}
       <CollectionBrowser items={items} />
     </>
   );

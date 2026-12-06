@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bookmark, Heart, Headphones, Layers, LayoutGrid, Menu, MessageCircle, Phone, Search, ShoppingBag, ShoppingCart, User, X } from "lucide-react";
+import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
 import { brand, categories, products, seriesList } from "@/lib/catalog";
 import { imageUrl } from "@/lib/media";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -22,10 +23,10 @@ import { useCart } from "@/state/cart";
 import { useWishlist } from "@/state/wishlist";
 import { useSession } from "@/state/session";
 import { useFocusTrap } from "@/lib/useFocusTrap";
+import { useTabResync } from "@/lib/useTabResync";
 import { BrandMark } from "@/components/layout/BrandMark";
 import { ProductImage } from "@/components/ui/ProductImage";
-import { SearchPanel } from "@/components/layout/SearchPanel";
-import { MobileThemeRow, StorefrontThemeToggle } from "@/components/layout/StorefrontThemeToggle";
+import { MobileThemeRow } from "@/components/layout/StorefrontThemeToggle";
 import { useMobileChrome } from "@/components/layout/MobileChrome";
 import type { Product } from "@/types";
 
@@ -77,6 +78,7 @@ export function AnnouncementBar() {
 }
 
 export function Header({ initialNav = null }: { initialNav?: HeaderNavConfig | null }) {
+  const rev = useCatalogRevision();
   const [collapsed, setCollapsed] = useState(false);
   const [navConfig, setNavConfig] = useState<HeaderNavConfig>(() => initialNav ?? buildDefaultHeaderNav());
   const lastY = useRef(0);
@@ -89,23 +91,19 @@ export function Header({ initialNav = null }: { initialNav?: HeaderNavConfig | n
     if (initialNav) setNavConfig(initialNav);
   }, [initialNav]);
 
-  useEffect(() => {
+  useTabResync((isAlive) => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    let alive = true;
     void supabase
       .from("site_content")
       .select("value")
       .eq("key", "header_nav")
       .maybeSingle()
       .then(({ data, error }) => {
-        if (!alive || error || !data?.value) return;
+        if (!isAlive() || error || !data?.value) return;
         setNavConfig(normalizeHeaderNav(data.value));
       });
-    return () => {
-      alive = false;
-    };
-  }, []);
+  });
 
   useEffect(() => {
     document.documentElement.dataset.headerCollapsed = collapsed ? "true" : "false";
@@ -130,7 +128,9 @@ export function Header({ initialNav = null }: { initialNav?: HeaderNavConfig | n
 
   const resolvedNav = useMemo(
     () => resolveHeaderNav(navConfig, { categories, seriesList, products }),
-    [navConfig]
+    // Recompute nav menus dynamically whenever live categories/series/products hydrate from Supabase.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navConfig, rev]
   );
 
   return (
@@ -141,62 +141,53 @@ export function Header({ initialNav = null }: { initialNav?: HeaderNavConfig | n
       )}
     >
       <AnnouncementBar />
-      <div className="border-b border-line bg-surface">
-        <div className="pm-shell flex h-14 items-center justify-between gap-3 lg:h-[4.25rem] lg:gap-8">
+      <div className="bg-surface/95 shadow-[0_1px_0_0_rgb(var(--c-text)/0.07)] backdrop-blur">
+        <div className="relative mx-auto flex min-h-14 w-full items-center justify-between gap-2 px-4 sm:px-6 lg:h-[4.25rem] lg:gap-4 lg:px-7 xl:gap-6 xl:px-8">
           <button
             type="button"
             onClick={chrome.openMenu}
             aria-label="Open navigation menu"
-            className="-ml-1.5 flex size-10 shrink-0 items-center justify-center rounded-md text-ink hover:bg-subtle lg:hidden"
+            className="-ml-1.5 flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-subtle lg:hidden"
           >
             <Menu className="size-5" aria-hidden />
           </button>
 
-          <Link href="/" className="flex shrink-0 items-center rounded-xs" aria-label="Plusmark home">
+          <Link href="/" prefetch={false} className="flex shrink-0 items-center rounded-xs" aria-label="Plusmark home">
             <BrandMark
               surface="surface"
-              sizes="(min-width: 1024px) 170px, 120px"
-              className="h-6 w-auto sm:h-7 lg:h-9"
+              sizes="(min-width: 1024px) 140px, 120px"
+              className="h-6 w-auto sm:h-7"
               priority
             />
           </Link>
 
-          <SearchPanel id="desktop-search" label="Search products" className="hidden min-w-0 flex-1 max-w-2xl lg:block" />
+          <nav
+            aria-label="Product navigation"
+            className="hidden min-w-0 flex-1 flex-nowrap items-center justify-center gap-0.5 self-stretch lg:flex xl:gap-1.5"
+          >
+            {resolvedNav.megaMenu.enabled && <MegaMenu config={resolvedNav.megaMenu} />}
+            {resolvedNav.items.map((link) => (
+              <NavMenu key={link.id} item={link} />
+            ))}
+          </nav>
 
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 lg:gap-2">
-            <button
-              type="button"
-              onClick={chrome.openSearch}
-              aria-label="Search products"
-              className="flex size-9 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-subtle sm:size-10 lg:hidden"
-            >
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <HeaderAction label="Search products" onClick={chrome.openSearch}>
               <Search className="size-[18px] sm:size-5" aria-hidden />
-            </button>
-            <StorefrontThemeToggle />
+            </HeaderAction>
             <HeaderAction label={`Wishlist${wishlist.slugs.length ? ` — ${wishlist.slugs.length} saved` : ""}`} href="/wishlist">
               <Heart className="size-5" aria-hidden />
               {wishlist.slugs.length > 0 && <Dot>{wishlist.slugs.length}</Dot>}
             </HeaderAction>
             <HeaderAction label={`Account${session.account ? " — signed in" : ""}`} href="/account" hideOnMobile>
               <User className="size-5" aria-hidden />
-              <span className="hidden xl:inline">Account</span>
             </HeaderAction>
             <HeaderAction label={`Cart${cart.count ? ` — ${cart.count} items` : ""}`} onClick={cart.openDrawer}>
               <ShoppingCart className="size-5" aria-hidden />
-              <span className="hidden xl:inline">Cart</span>
               {cart.count > 0 && <Dot>{cart.count}</Dot>}
             </HeaderAction>
           </div>
         </div>
-
-        <nav aria-label="Product navigation" className="hidden bg-shell text-shell-on lg:block">
-          <div className="pm-shell relative flex min-h-[2.875rem] flex-wrap items-center justify-center gap-x-4 gap-y-1 py-1 xl:gap-x-7">
-            {resolvedNav.megaMenu.enabled && <MegaMenu config={resolvedNav.megaMenu} />}
-            {resolvedNav.items.map((link) => (
-              <NavMenu key={link.id} item={link} />
-            ))}
-          </div>
-        </nav>
       </div>
 
       <MobileNav open={chrome.menuOpen} onClose={chrome.closeMenu} items={resolvedNav.items} />
@@ -226,11 +217,11 @@ function HeaderAction({
   hideOnMobile?: boolean;
 }) {
   const className = classNames(
-    "relative flex size-9 items-center justify-center gap-2 rounded-md text-caption font-medium text-ink transition-colors hover:bg-subtle sm:size-10 lg:h-10 lg:w-auto lg:px-2.5",
+    "relative flex size-9 items-center justify-center rounded-full text-ink transition-colors hover:bg-subtle sm:size-10",
     hideOnMobile && "hidden lg:flex"
   );
   if (href) {
-    return <Link href={href} aria-label={label} className={className}>{children}</Link>;
+    return <Link href={href} prefetch={false} aria-label={label} className={className}>{children}</Link>;
   }
   return <button type="button" onClick={onClick} aria-label={label} className={className}>{children}</button>;
 }
@@ -306,7 +297,7 @@ function NavDropdownPanel({
         : "grid-cols-1";
 
   return (
-    <div id={id} className={classNames("absolute left-0 top-full z-50 pt-2", widthCls)}>
+    <div id={id} className={classNames("absolute left-1/2 top-full z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 pt-2", widthCls)}>
       <div className="rounded-md border border-line bg-surface p-6 text-ink shadow-lift">
         <div className={classNames("grid gap-8", gridCls)}>
           {hasRanges && (
@@ -317,6 +308,7 @@ function NavDropdownPanel({
                   <li key={`${range.id}-${range.href}`}>
                     <Link
                       href={range.href}
+                      prefetch={false}
                       onClick={onNavigate}
                       className="flex items-center gap-2.5 rounded-xs px-2 py-1.5 transition-colors hover:bg-subtle"
                     >
@@ -337,6 +329,7 @@ function NavDropdownPanel({
                   <li key={`${entry.id}-${entry.href}`}>
                     <Link
                       href={entry.href}
+                      prefetch={false}
                       onClick={onNavigate}
                       className="flex flex-col rounded-xs px-2 py-1.5 transition-colors hover:bg-subtle"
                     >
@@ -356,6 +349,7 @@ function NavDropdownPanel({
                 <Link
                   key={product.slug}
                   href={`/product/${product.slug}`}
+                  prefetch={false}
                   onClick={onNavigate}
                   className="group flex items-center gap-3 rounded-lg border border-line bg-surface p-2 transition-colors hover:border-line-strong"
                 >
@@ -378,6 +372,7 @@ function NavDropdownPanel({
               {ctaLabel && (
                 <Link
                   href={ctaHref}
+                  prefetch={false}
                   onClick={onNavigate}
                   className="mt-1 flex h-10 items-center justify-center rounded-lg border border-line-strong text-caption font-medium uppercase tracking-[0.1em] text-ink transition-colors hover:bg-subtle"
                 >
@@ -417,6 +412,7 @@ function NavMenu({ item }: { item: ResolvedHeaderStripItem }) {
 
   return (
     <div
+      className="flex items-center self-stretch"
       onMouseEnter={show}
       onMouseLeave={scheduleHide}
       onFocus={show}
@@ -429,17 +425,17 @@ function NavMenu({ item }: { item: ResolvedHeaderStripItem }) {
     >
       <Link
         href={item.href}
+        prefetch={false}
         onClick={close}
         aria-expanded={hasDropdown ? open : undefined}
         aria-controls={hasDropdown ? id : undefined}
         className={classNames(
-          "relative block whitespace-nowrap rounded-xs px-2 py-1.5 text-[0.6875rem] uppercase tracking-[0.11em] transition-colors focus-visible:ring-surface focus-visible:ring-offset-shell hover:text-shell-on xl:text-[0.75rem] xl:tracking-[0.13em]",
-          open && "bg-white/15 text-shell-on",
-          !open && (active ? "font-semibold text-shell-on" : "text-shell-on/80")
+          "relative block whitespace-nowrap rounded-full px-1.5 py-1.5 text-[0.6875rem] font-medium tracking-[-0.01em] transition-colors focus-visible:ring-primary focus-visible:ring-offset-surface hover:bg-subtle hover:text-ink xl:px-2.5 xl:text-[0.8125rem]",
+          open && "bg-subtle text-ink",
+          !open && (active ? "bg-subtle/70 font-semibold text-ink" : "text-ink/80")
         )}
       >
         {item.label}
-        {active && <span className="absolute inset-x-2 -bottom-px h-[2px] bg-shell-on" aria-hidden />}
       </Link>
 
       {open && hasDropdown && (
@@ -478,6 +474,7 @@ function MegaMenu({ config }: { config: ResolvedHeaderMegaMenu }) {
 
   return (
     <div
+      className="flex items-center self-stretch"
       onMouseEnter={show}
       onMouseLeave={hide}
       onBlur={(event) => {
@@ -496,8 +493,8 @@ function MegaMenu({ config }: { config: ResolvedHeaderMegaMenu }) {
           setOpen((v) => !v);
         }}
         className={classNames(
-          "whitespace-nowrap rounded-xs px-2 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.11em] transition-colors focus-visible:ring-surface focus-visible:ring-offset-shell hover:text-shell-on xl:text-[0.75rem] xl:tracking-[0.13em]",
-          open ? "bg-white/15 text-shell-on" : "text-shell-on"
+          "whitespace-nowrap rounded-full px-1.5 py-1.5 text-[0.6875rem] font-semibold tracking-[-0.01em] transition-colors focus-visible:ring-primary focus-visible:ring-offset-surface hover:bg-subtle hover:text-ink xl:px-2.5 xl:text-[0.8125rem]",
+          open ? "bg-subtle text-ink" : "text-ink"
         )}
       >
         {config.label}
@@ -552,7 +549,7 @@ function MobileNav({ open, onClose, items }: { open: boolean; onClose: () => voi
         <nav aria-label="Mobile" className="flex-1 overflow-y-auto px-4 py-2">
           <ul className="flex flex-col">
             <li className="border-b border-line">
-              <Link href="/shop" onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
+              <Link href="/shop" prefetch={false} onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
                 <ShoppingBag className="size-5 text-muted" aria-hidden />
                 Shop all products
               </Link>
@@ -577,13 +574,13 @@ function MobileNav({ open, onClose, items }: { open: boolean; onClose: () => voi
                       {isOpen && (
                         <ul className="pb-2">
                           <li>
-                            <Link href={item.href} onClick={onClose} className="flex min-h-11 items-center rounded-xs pl-8 pr-2 text-body-sm font-medium text-ink hover:bg-subtle">
+                            <Link href={item.href} prefetch={false} onClick={onClose} className="flex min-h-11 items-center rounded-xs pl-8 pr-2 text-body-sm font-medium text-ink hover:bg-subtle">
                               All {item.label}
                             </Link>
                           </li>
                           {item.ranges.map((sub) => (
                             <li key={`${sub.id}-${sub.href}`}>
-                              <Link href={sub.href} onClick={onClose} className="flex min-h-11 items-center rounded-xs pl-8 pr-2 text-body-sm text-muted hover:bg-subtle hover:text-ink">
+                              <Link href={sub.href} prefetch={false} onClick={onClose} className="flex min-h-11 items-center rounded-xs pl-8 pr-2 text-body-sm text-muted hover:bg-subtle hover:text-ink">
                                 {sub.label}
                               </Link>
                             </li>
@@ -592,7 +589,7 @@ function MobileNav({ open, onClose, items }: { open: boolean; onClose: () => voi
                       )}
                     </>
                   ) : (
-                    <Link href={item.href} onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
+                    <Link href={item.href} prefetch={false} onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
                       <LayoutGrid className="size-5 text-muted" aria-hidden />
                       {item.label}
                     </Link>
@@ -615,7 +612,7 @@ function MobileNav({ open, onClose, items }: { open: boolean; onClose: () => voi
                 <ul className="pb-2">
                   {seriesList.map((s) => (
                     <li key={s.id}>
-                      <Link href={`/shop?series=${s.id}`} onClick={onClose} className="flex min-h-11 items-center rounded-xs pl-8 pr-2 text-body-sm text-muted hover:bg-subtle hover:text-ink">
+                      <Link href={`/shop?series=${s.id}`} prefetch={false} onClick={onClose} className="flex min-h-11 items-center rounded-xs pl-8 pr-2 text-body-sm text-muted hover:bg-subtle hover:text-ink">
                         {s.name}
                       </Link>
                     </li>
@@ -624,26 +621,26 @@ function MobileNav({ open, onClose, items }: { open: boolean; onClose: () => voi
               )}
             </li>
             <li className="border-b border-line">
-              <Link href="/collections" onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
+              <Link href="/collections" prefetch={false} onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
                 <Bookmark className="size-5 text-muted" aria-hidden />
                 Collections
               </Link>
             </li>
             <li className="border-b border-line">
-              <Link href="/wishlist" onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
+              <Link href="/wishlist" prefetch={false} onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
                 <Heart className="size-5 text-muted" aria-hidden />
                 Wishlist
                 {wishlist.slugs.length > 0 && <span className="tabular ml-auto text-caption text-muted">{wishlist.slugs.length} saved</span>}
               </Link>
             </li>
             <li className="border-b border-line">
-              <Link href="/account" onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
+              <Link href="/account" prefetch={false} onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
                 <User className="size-5 text-muted" aria-hidden />
                 My account
               </Link>
             </li>
             <li>
-              <Link href="/contact" onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
+              <Link href="/contact" prefetch={false} onClick={onClose} className="flex h-[3.25rem] items-center gap-3 text-body font-medium text-ink">
                 <Headphones className="size-5 text-muted" aria-hidden />
                 Support
               </Link>

@@ -71,7 +71,7 @@ export function WishlistView({ inAccount = false }: { inAccount?: boolean }) {
                 Saved in this browser only. Sign in and these boards move onto your account.
               </div>
             )}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {products.map((product) => (
                 <article key={product.slug} className={`${CARD} group flex flex-col overflow-hidden`}>
                   <LinkCardImage product={product} />
@@ -138,7 +138,7 @@ export function WishlistView({ inAccount = false }: { inAccount?: boolean }) {
               </Link>
             </Notice>
           )}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-8 md:grid-cols-3 lg:grid-cols-5">
             {products.map((product) => (
               <ProductCard key={product.slug} product={product} onQuickView={setQuick} />
             ))}

@@ -17,7 +17,10 @@ import {
   isDarkColor,
   normalizeHex,
   normalizeStorefrontTheme,
+  OFFER_STRIP_PRESETS,
   THEME_PRESETS,
+  type OfferStripPreset,
+  type OfferStripThemeConfig,
   type StorefrontThemeConfig,
   type ThemeMode,
   type ThemePalette
@@ -75,8 +78,8 @@ function ColorField({
   }, [value]);
 
   return (
-    <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-surface p-2.5 sm:gap-3">
-      <label className="relative block size-9 shrink-0 cursor-pointer overflow-hidden rounded-lg">
+    <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-line bg-surface p-2.5 sm:gap-3">
+      <label className="relative block size-9 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-line">
         <input
           type="color"
           aria-label={`${label} color picker`}
@@ -169,6 +172,29 @@ export function ThemeManager() {
     }));
   };
 
+  const applyOfferPreset = (preset: OfferStripPreset) => {
+    updateDraft((cur) => ({
+      ...cur,
+      offerStrip: {
+        ...cur.offerStrip,
+        presetId: preset.id,
+        bg: preset.bg,
+        text: preset.text,
+        accent: preset.accent,
+        onAccent: preset.onAccent,
+        border: preset.border
+      }
+    }));
+  };
+
+  const patchOfferStrip = (patch: Partial<OfferStripThemeConfig>, markCustom = true) => {
+    updateDraft((cur) => {
+      const merged = { ...cur.offerStrip, ...patch };
+      if (markCustom) merged.presetId = "custom";
+      return { ...cur, offerStrip: merged };
+    });
+  };
+
   const fixContrastForEditingMode = () => {
     updateDraft((cur) => {
       const p = cur[editingMode];
@@ -217,6 +243,7 @@ export function ThemeManager() {
   const textContrast = contrastRatio(activePalette.text, activePalette.bg);
   const ctaContrast = contrastRatio(activePalette.onPrimary, activePalette.primary);
   const shellContrast = contrastRatio(activePalette.onShell, activePalette.shell);
+  const offerContrast = contrastRatio(draft.offerStrip.text, draft.offerStrip.bg);
 
   return (
     <>
@@ -313,6 +340,76 @@ export function ThemeManager() {
                 checked={draft.showPresetTester}
                 onChange={(showPresetTester) => updateDraft((cur) => ({ ...cur, showPresetTester }))}
               />
+            </div>
+          </div>
+        </Section>
+
+        {/* Scrolling Offer Strip Theme (Paper Bill Cut & Colors) */}
+        <Section
+          title="Scrolling offer strip (below header)"
+          aside={
+            <div className="flex flex-wrap items-center gap-4">
+              <Check
+                label="Show strip"
+                checked={draft.offerStrip.enabled}
+                onChange={(enabled) => patchOfferStrip({ enabled }, false)}
+              />
+              <Check
+                label="Paper bill cut edge"
+                checked={draft.offerStrip.paperCut}
+                onChange={(paperCut) => patchOfferStrip({ paperCut }, false)}
+              />
+            </div>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              {OFFER_STRIP_PRESETS.map((preset) => {
+                const active = draft.offerStrip.presetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyOfferPreset(preset)}
+                    className={classNames(
+                      "flex flex-col justify-between gap-2.5 rounded-xl border p-3 text-left transition-all",
+                      active ? "border-primary bg-surface ring-2 ring-primary/25 shadow-xs" : "border-line bg-surface/80 hover:border-line-strong hover:bg-surface"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-caption font-semibold text-ink">{preset.name}</p>
+                        <p className="mt-0.5 text-[0.6875rem] leading-snug text-muted">{preset.tagline}</p>
+                      </div>
+                      {active && <CheckIcon className="size-3.5 shrink-0 text-primary" aria-hidden />}
+                    </div>
+                    <div
+                      className="flex items-center justify-between rounded-md px-2 py-1 text-[0.625rem] font-semibold"
+                      style={{
+                        backgroundColor: preset.bg,
+                        color: preset.text,
+                        borderTop: `1px dashed ${preset.border}`
+                      }}
+                    >
+                      <span>Free Delivery</span>
+                      <span
+                        className="rounded px-1.5 py-0.5 font-mono text-[0.5625rem] font-bold"
+                        style={{ backgroundColor: preset.accent, color: preset.onAccent }}
+                      >
+                        FLAT100
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+              <ColorField label="Strip sky / fill" value={draft.offerStrip.bg} onChange={(bg) => patchOfferStrip({ bg })} />
+              <ColorField label="Offer text" value={draft.offerStrip.text} onChange={(text) => patchOfferStrip({ text })} />
+              <ColorField label="Coupon pill bg" value={draft.offerStrip.accent} onChange={(accent) => patchOfferStrip({ accent })} />
+              <ColorField label="Text on pill" value={draft.offerStrip.onAccent} onChange={(onAccent) => patchOfferStrip({ onAccent })} />
+              <ColorField label="Bill cut line" value={draft.offerStrip.border} onChange={(border) => patchOfferStrip({ border })} />
             </div>
           </div>
         </Section>
@@ -422,6 +519,49 @@ export function ThemeManager() {
                   <span className="opacity-80">Ceramic</span>
                 </div>
 
+                {/* Row 3 Scrolling Offer Strip Paper Bill Preview (Below Header) */}
+                {draft.offerStrip.enabled && (
+                  <div className={draft.offerStrip.paperCut ? "relative z-10 -mb-[6px]" : "relative z-10"}>
+                    <div
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-[0.625rem] font-semibold"
+                      style={{
+                        backgroundColor: draft.offerStrip.bg,
+                        color: draft.offerStrip.text,
+                        borderBottom: `1px dashed ${draft.offerStrip.border}`
+                      }}
+                    >
+                      <span className="truncate">Free Delivery above ₹999 | ₹100 OFF</span>
+                      <span
+                        className="shrink-0 rounded border border-dashed px-1.5 py-0.5 font-mono text-[0.5625rem] font-bold"
+                        style={{
+                          backgroundColor: draft.offerStrip.accent,
+                          color: draft.offerStrip.onAccent,
+                          borderColor: draft.offerStrip.border
+                        }}
+                      >
+                        FLAT100
+                      </span>
+                    </div>
+                    {draft.offerStrip.paperCut && (
+                      <div
+                        className="h-[6px] w-full"
+                        style={{
+                          backgroundColor: draft.offerStrip.bg,
+                          WebkitMaskImage:
+                            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpolygon fill='black' points='0,0 12,0 6,6'/%3E%3C/svg%3E\")",
+                          maskImage:
+                            "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpolygon fill='black' points='0,0 12,0 6,6'/%3E%3C/svg%3E\")",
+                          WebkitMaskSize: "12px 6px",
+                          maskSize: "12px 6px",
+                          WebkitMaskRepeat: "repeat-x",
+                          maskRepeat: "repeat-x"
+                        }}
+                        aria-hidden
+                      />
+                    )}
+                  </div>
+                )}
+
                 {/* Hero & Sample Card */}
                 <div className="space-y-3 p-4">
                   <div className="space-y-1.5">
@@ -485,7 +625,8 @@ export function ThemeManager() {
                 {[
                   { label: "Text on page background", ratio: textContrast },
                   { label: "CTA text on primary button", ratio: ctaContrast },
-                  { label: "Nav label on category strip", ratio: shellContrast }
+                  { label: "Nav label on category strip", ratio: shellContrast },
+                  { label: "Offer strip readability", ratio: offerContrast }
                 ].map((item) => (
                   <div key={item.label} className="flex items-center justify-between gap-2 text-caption">
                     <span className="text-muted">{item.label}</span>

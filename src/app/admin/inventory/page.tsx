@@ -22,7 +22,13 @@ function Inventory() {
 
   const q = useAdminQuery(async () => {
     const [vars, settings] = await Promise.all([
-      db().from("product_variants").select("id,sku,title,stock,low_stock_threshold,track_inventory,allow_backorder,available,price_inr,products!inner(name,slug,deleted_at)").is("products.deleted_at", null).order("sku").limit(5000),
+      db()
+        .from("product_variants")
+        .select("id,sku,title,stock,low_stock_threshold,track_inventory,allow_backorder,available,price_inr,pack_qty,products!inner(name,slug,deleted_at)")
+        .eq("pack_qty", 1)
+        .is("products.deleted_at", null)
+        .order("sku")
+        .limit(5000),
       db().from("store_settings").select("low_stock_default").single()
     ]);
     if (vars.error) throw new Error(vars.error.message);

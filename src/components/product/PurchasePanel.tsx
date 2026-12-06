@@ -5,7 +5,8 @@ import { Heart, MapPin, MessageCircle } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { brand } from "@/lib/catalog";
-import { classNames, formatInr } from "@/lib/format";
+import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
+import { classNames, formatInr, variantLabel } from "@/lib/format";
 import { useToast } from "@/state/toast";
 import { useWishlist } from "@/state/wishlist";
 import type { Product, Variant } from "@/types";
@@ -18,6 +19,7 @@ import type { Product, Variant } from "@/types";
 export function PurchasePanel({
   product,
   variant,
+  colour = null,
   quantity,
   onQuantityChange,
   onAdd,
@@ -25,6 +27,7 @@ export function PurchasePanel({
 }: {
   product: Product;
   variant: Variant | null;
+  colour?: string | null;
   quantity: number;
   onQuantityChange: (quantity: number) => void;
   onAdd: () => void;
@@ -34,15 +37,23 @@ export function PurchasePanel({
   const wishlist = useWishlist();
   const saved = wishlist.hydrated && wishlist.has(product.slug);
 
-  const priced = product.enquiryOnly ? null : variant?.priceInr ?? firstListedPrice(product);
+  const hasAnyPriced =
+    !product.enquiryOnly &&
+    DEMO_PRICING_ENABLED &&
+    product.variants.some((item) => item.priceInr !== null && item.priceMode !== "on_request");
+  const isVariantUnpriced =
+    variant !== null && (variant.priceInr === null || variant.priceMode === "on_request" || !DEMO_PRICING_ENABLED);
+  const isOnRequest = product.enquiryOnly || !hasAnyPriced || isVariantUnpriced;
+  const priced = isOnRequest ? null : variant?.priceInr ?? firstListedPrice(product);
   const total = priced === null ? null : priced * quantity;
+  const optionParts = [variant ? variantLabel(variant) : null, colour || null].filter(Boolean);
   const enquiryMessage = `Hi Plusmark, I would like a quotation for ${product.name}${
-    variant ? ` (${variant.size.label})` : ""
+    optionParts.length ? ` (${optionParts.join(", ")})` : ""
   }, quantity ${quantity}.`;
   const whatsappHref = `https://wa.me/${brand.whatsapp}?text=${encodeURIComponent(enquiryMessage)}`;
   const contactHref = `/contact?product=${encodeURIComponent(product.slug)}${
     variant ? `&size=${encodeURIComponent(variant.size.label)}` : ""
-  }&quantity=${quantity}`;
+  }${colour ? `&colour=${encodeURIComponent(colour)}` : ""}&quantity=${quantity}`;
 
   return (
     <div id="buy-box" className="flex min-w-0 flex-col gap-3.5" aria-label="Buy this board">
@@ -51,7 +62,7 @@ export function PurchasePanel({
         <div className="flex items-center gap-3">
           {total !== null && quantity > 1 && (
             <span className="tabular text-caption text-muted">
-              {formatInr(total)} + GST
+              {formatInr(total)} {PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"}
             </span>
           )}
           <QuantityStepper
@@ -66,7 +77,7 @@ export function PurchasePanel({
       </div>
 
       <div className="flex flex-col gap-2.5">
-        {product.enquiryOnly ? (
+        {isOnRequest ? (
           <>
             <a
               href={whatsappHref}
@@ -79,6 +90,7 @@ export function PurchasePanel({
             </a>
             <Link
               href={contactHref}
+              prefetch={false}
               className="flex h-12 w-full items-center justify-center rounded-full border-0 bg-subtle text-body-sm font-semibold text-ink transition-colors hover:bg-hair"
             >
               Send an enquiry
@@ -122,9 +134,10 @@ export function PurchasePanel({
         </button>
         <Link
           href={contactHref}
+          prefetch={false}
           className="inline-flex min-h-10 items-center text-caption font-medium text-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-ink lg:min-h-0"
         >
-          {product.enquiryOnly ? "Custom quote" : "Bulk or custom quote"}
+          {isOnRequest ? "Custom quote" : "Bulk or custom quote"}
         </Link>
       </div>
     </div>

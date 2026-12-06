@@ -4,10 +4,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowDown, CornerDownRight, Frame, PenLine, Ruler } from "lucide-react";
+import { CategoryCampaignBanner } from "@/components/commerce/CategoryCampaignBanner";
 import { getCollection, getLiveCollections, relatedCollections, seriesFacts } from "@/components/static/collection-data";
 import { PageHeader, Section } from "@/components/static/Editorial";
 import { ProductGrid } from "@/components/static/Policy";
 import { ProductImage } from "@/components/ui/ProductImage";
+import { posterForCollectionSlug } from "@/lib/poster-library";
 import { pageMetadata } from "@/lib/seo";
 
 export function generateStaticParams() {
@@ -31,6 +33,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const collection = getCollection((await params).slug);
   if (!collection) notFound();
   const selected = collection.select();
+  const collectionBanner = posterForCollectionSlug(collection.slug);
   const series = seriesFacts(collection.slug);
   const leadProduct = selected.find((product) => product.media.length > 0) ?? null;
   const leadImage = collection.image ?? leadProduct?.media[0] ?? null;
@@ -109,6 +112,11 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           </div>
         </section>
       )}
+      {collectionBanner && (
+        <div className="pm-shell pt-6 sm:pt-8">
+          <CategoryCampaignBanner poster={collectionBanner} hrefOverride={null} />
+        </div>
+      )}
       <Section id="collection-products" title={`Products in this ${collection.kind.toLowerCase()}`} bordered={false}>
         <ProductGrid products={selected} />
       </Section>
@@ -119,6 +127,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <li key={item.slug}>
                 <Link
                   href={`/collections/${item.slug}`}
+                  prefetch={false}
                   className="group flex h-full items-center gap-4 rounded-lg bg-surface p-3 transition-shadow hover:shadow-card"
                 >
                   <span className="size-20 shrink-0 overflow-hidden rounded-md bg-page">

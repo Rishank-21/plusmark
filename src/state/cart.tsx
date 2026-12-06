@@ -209,8 +209,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const variant = variantOf(product, variantId);
     if (!variant) return { ok: false, message: "Choose an available size before adding to the cart." };
     if (!variant.available) return { ok: false, message: `${variantLabel(variant)} is not available right now.` };
-    if (variant.priceMode === "on_request" && !DEMO_PRICING_ENABLED) {
-      return { ok: false, message: "This size is quoted on request. Use Request a Bulk Quote instead." };
+    if (variant.priceMode === "on_request" || variant.priceInr === null || !DEMO_PRICING_ENABLED) {
+      return { ok: false, message: "This size is quoted on request. Use Send an enquiry or WhatsApp instead." };
     }
 
     const colourSuffix = colour ? ` · ${colour}` : "";

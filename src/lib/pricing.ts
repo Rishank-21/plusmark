@@ -1,3 +1,4 @@
+import { PRICES_INCLUDE_GST } from "@/lib/config";
 import type { CartLineView, CartTotals, Coupon, ShippingMethod } from "@/types";
 
 export const SHIPPING_METHODS: ShippingMethod[] = [
@@ -88,21 +89,28 @@ export function computeTotals(input: {
   const discountInr = couponDiscountInr(input.coupon ?? null, subtotalInr);
   const netAfterDiscount = subtotalInr - discountInr;
 
-  // GST is levied per line at that product's rate; the prototype uses a single
-  // configured rate until the tax engine is wired to the backend.
+  // GST is derived per line according to PRICES_INCLUDE_GST (client Excel prices already include GST).
   let gstInr = 0;
   for (const line of priced) {
     const rate = input.gstPercentByProduct?.[line.product.categoryId] ?? line.product.gstRatePercent ?? 12;
     const lineNet = (line.lineTotalInr ?? 0) - (discountInr * ((line.lineTotalInr ?? 0) / subtotalInr));
-    gstInr += (lineNet * rate) / 100;
+    gstInr += PRICES_INCLUDE_GST ? lineNet - lineNet / (1 + rate / 100) : (lineNet * rate) / 100;
   }
   const listedShipping = input.shippingMethod?.priceInr ?? null;
   const freeOver = input.shippingMethod?.freeOverInr;
   const shippingInr =
     listedShipping !== null && freeOver !== null && freeOver !== undefined && netAfterDiscount >= freeOver ? 0 : listedShipping;
-  if (shippingInr) gstInr += (shippingInr * (input.shippingMethod?.gstRatePercent ?? 0)) / 100;
+  if (shippingInr) {
+    const sRate = input.shippingMethod?.gstRatePercent ?? 0;
+    gstInr += PRICES_INCLUDE_GST ? shippingInr - shippingInr / (1 + sRate / 100) : (shippingInr * sRate) / 100;
+  }
   gstInr = Math.round(gstInr);
-  const totalInr = shippingInr === null ? null : netAfterDiscount + gstInr + shippingInr;
+  const totalInr =
+    shippingInr === null
+      ? null
+      : PRICES_INCLUDE_GST
+        ? netAfterDiscount + shippingInr
+        : netAfterDiscount + gstInr + shippingInr;
 
   return {
     subtotalInr,
@@ -123,15 +131,25 @@ export function gstBreakdownByRate(input: {
   for (const line of input.lines) {
     if (line.lineTotalInr === null) continue;
     const share = (line.lineTotalInr / subtotal) * input.discountInr;
-    const taxable = line.lineTotalInr - share;
+    const grossOrTaxable = line.lineTotalInr - share;
     const rate = line.product.gstRatePercent ?? 12;
-    byRate.set(rate, (byRate.get(rate) ?? 0) + taxable);
+    byRate.set(rate, (byRate.get(rate) ?? 0) + grossOrTaxable);
   }
   return [...byRate.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([ratePercent, taxableInr]) => ({
-      ratePercent,
-      taxableInr: Math.round(taxableInr),
-      gstInr: Math.round((taxableInr * ratePercent) / 100)
-    }));
+    .map(([ratePercent, amount]) => {
+      if (PRICES_INCLUDE_GST) {
+        const taxableInr = Math.round(amount / (1 + ratePercent / 100));
+        return {
+          ratePercent,
+          taxableInr,
+          gstInr: Math.max(0, Math.round(amount) - taxableInr)
+        };
+      }
+      return {
+        ratePercent,
+        taxableInr: Math.round(amount),
+        gstInr: Math.round((amount * ratePercent) / 100)
+      };
+    });
 }

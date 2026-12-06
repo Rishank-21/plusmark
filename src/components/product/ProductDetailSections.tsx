@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { Ruler } from "lucide-react";
 import { formatDimension, formatInr, variantLabel } from "@/lib/format";
 import { buildProductDetailContent } from "@/lib/product-details";
-import { DEMO_PRICING_ENABLED } from "@/lib/config";
+import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import type { Product, Variant } from "@/types";
 
 /**
@@ -33,26 +33,41 @@ export function ProductDetailSections({
 
   const rawParagraphs = skipLeadParagraph ? content.description.slice(1) : content.description;
   const paragraphs = rawParagraphs.length > 0 ? rawParagraphs : content.description;
+  const highlights = product.highlights ?? [];
   const hasSizes = product.variants.some((v) => (v.packQty ?? 1) === 1);
 
-  if (paragraphs.length === 0 && content.specs.length === 0 && !hasSizes) return null;
+  if (paragraphs.length === 0 && highlights.length === 0 && content.specs.length === 0 && !hasSizes) return null;
 
   return (
     <div
       id="product-details"
       className={
-        layout === "wide" && paragraphs.length > 0 && content.specs.length > 0
+        layout === "wide" && (paragraphs.length > 0 || highlights.length > 0) && content.specs.length > 0
           ? "scroll-mt-28 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-12 text-body-sm"
           : "scroll-mt-28 flex flex-col gap-5 text-body-sm"
       }
     >
-      {(paragraphs.length > 0 || (hasSizes && onOpenSizeGuide)) && (
+      {(paragraphs.length > 0 || highlights.length > 0 || (hasSizes && onOpenSizeGuide)) && (
         <div className="flex min-w-0 flex-col gap-4">
           {paragraphs.length > 0 && (
             <div className="max-w-[58ch] space-y-2.5 leading-relaxed text-ink/90 sm:text-body">
               {paragraphs.map((paragraph, index) => (
                 <p key={index}>{paragraph}</p>
               ))}
+            </div>
+          )}
+
+          {highlights.length > 0 && (
+            <div className="max-w-[58ch] space-y-2 pt-1">
+              <h3 className="text-caption font-semibold uppercase tracking-[0.08em] text-muted">Key highlights</h3>
+              <ul className="space-y-1.5 text-body-sm leading-relaxed text-ink/85">
+                {highlights.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <span className="mt-[0.48rem] size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
@@ -106,6 +121,10 @@ export function ProductSizeGuideTable({
   onSelect?: (variant: Variant) => void;
 }) {
   const variants = product.variants.filter((item) => (item.packQty ?? 1) === 1);
+  const showPriceColumn =
+    DEMO_PRICING_ENABLED &&
+    !product.enquiryOnly &&
+    variants.some((item) => item.priceInr !== null && item.priceMode !== "on_request");
 
   return (
     <div className="flex flex-col gap-4">
@@ -116,8 +135,10 @@ export function ProductSizeGuideTable({
               <th scope="col" className="px-3.5 py-2.5">Size</th>
               <th scope="col" className="px-3.5 py-2.5">Dimensions</th>
               <th scope="col" className="px-3.5 py-2.5">SKU</th>
-              {DEMO_PRICING_ENABLED && !product.enquiryOnly && (
-                <th scope="col" className="px-3.5 py-2.5 text-right">Price</th>
+              {showPriceColumn && (
+                <th scope="col" className="px-3.5 py-2.5 text-right">
+                  Price ({PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "excl. GST"})
+                </th>
               )}
             </tr>
           </thead>
@@ -125,6 +146,7 @@ export function ProductSizeGuideTable({
             {variants.map((variant) => {
               const selected = variant.id === selectedId;
               const dim = formatDimension(variant.size.widthCm, variant.size.heightCm);
+              const variantPrice = variant.priceMode !== "on_request" ? variant.priceInr : null;
               return (
                 <tr
                   key={variant.id}
@@ -148,9 +170,9 @@ export function ProductSizeGuideTable({
                   </td>
                   <td className="tabular whitespace-nowrap px-3.5 py-2.5 text-muted">{dim}</td>
                   <td className="tabular whitespace-nowrap px-3.5 py-2.5 text-caption text-muted">{variant.sku}</td>
-                  {DEMO_PRICING_ENABLED && !product.enquiryOnly && (
+                  {showPriceColumn && (
                     <td className="tabular whitespace-nowrap px-3.5 py-2.5 text-right font-medium text-ink">
-                      {variant.priceInr !== null ? formatInr(variant.priceInr) : "On request"}
+                      {variantPrice !== null ? formatInr(variantPrice) : "On request"}
                     </td>
                   )}
                 </tr>

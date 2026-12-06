@@ -85,7 +85,7 @@ function Tab({
   if (href) {
     return (
       <li>
-        <Link href={href} aria-current={active ? "page" : undefined} className={className}>
+        <Link href={href} prefetch={false} aria-current={active ? "page" : undefined} className={className}>
           {content}
         </Link>
       </li>

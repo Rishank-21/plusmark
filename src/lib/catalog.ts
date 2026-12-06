@@ -1,10 +1,11 @@
 import raw from "@/data/catalog.json";
+import driveManifestRaw from "@/data/drive-media-manifest.json";
 import faqRaw from "@/data/live-faq.json";
 import orgRaw from "@/data/live-org.json";
 import { DEMO_PRICING_ENABLED } from "@/lib/config";
 import { CATALOG_COPY, type CatalogCopy } from "@/lib/catalog-copy";
-import { buildSize, demoPackPriceInr, demoUnitPriceInr } from "@/lib/demo-pricing";
-import { imageUrl } from "@/lib/media";
+import { buildSize } from "@/lib/demo-pricing";
+import { extractGoogleDriveId, imageUrl } from "@/lib/media";
 import { isDeadSeedMediaId, localCategoryImage, localProductImages } from "@/lib/local-assets";
 import { setLiveCompareCuration, type CompareCurationMap } from "@/lib/compare-meta";
 import type {
@@ -20,6 +21,28 @@ import type {
   SurfaceKind,
   Variant
 } from "@/types";
+
+interface RawVariantEntry {
+  sizeLabel: string;
+  packQty: number;
+  sku?: string;
+  colourSkus?: Record<string, string>;
+  priceInr: number | null;
+  compareAtInr: number | null;
+  packageCm?: string | null;
+  weightKg?: number | null;
+  coreType?: string | null;
+}
+
+interface DriveManifestEntry {
+  media?: string[];
+  aPlusMedia?: string[];
+  bySize?: Record<string, string[]>;
+  byPack?: Record<string, string>;
+  byColour?: Record<string, { default?: string[]; bySize?: Record<string, string[]> }>;
+}
+
+const DRIVE_MANIFEST = driveManifestRaw as Record<string, DriveManifestEntry>;
 
 interface RawSeries {
   name: string;
@@ -44,11 +67,15 @@ interface RawProduct {
   name: string;
   categoryId: string;
   seriesId: string | null;
+  frameGroupKey?: string | null;
+  frameSeries?: string | null;
   subcategoryIds: string[];
   magnetic: boolean | null;
   doubleSided: boolean | null;
   sizes: string[];
+  variantData?: RawVariantEntry[];
   images: string[];
+  aPlusMedia?: string[];
   imageSource: "product" | "video-poster" | "none";
   videoId: string | null;
   surface: string | null;
@@ -59,6 +86,17 @@ interface RawProduct {
   enquiryOnly?: boolean;
   needsData?: boolean;
   specs?: ProductSpec[];
+  highlights?: string[];
+  colours?: string[];
+  tags?: string[];
+  keywords?: string[];
+  warranty?: string | null;
+  recommendedUses?: string[];
+  targetAudience?: string[];
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  hsnCode?: string | null;
+  gstRatePercent?: number;
   sourceDescription?: string | null;
   published?: boolean;
 }
@@ -145,22 +183,43 @@ function sizeId(label: string): string {
 function mediaFor(product: RawProduct, series: Series | null): MediaAsset[] {
   const type = CATEGORY_SUBJECT[product.categoryId] ?? "product";
   const alt = `${product.name} - ${series ? `${series.name} ` : ""}${type} by Plusmark`;
+  const feedImages = (product.images ?? []).filter(
+    (publicId) => !publicId.startsWith("plusmark/videos/") && !isDeadSeedMediaId(publicId)
+  );
+  // Prefer verified multi-photo / Google Drive product galleries when present; fall back to Cloudinary slugs otherwise.
+  const hasRichFeed = feedImages.some((id) => id.startsWith("gdrive:") || id.startsWith("/") || id.startsWith("http")) || feedImages.length > 1;
+  if (hasRichFeed) {
+    return feedImages.map((publicId) => ({
+      publicId,
+      alt,
+      width: 1400,
+      height: 1400,
+      source: product.imageSource === "video-poster" ? "video-poster" : "product"
+    }));
+  }
   const local = localProductImages(product.slug);
   if (local) {
     return local.map((publicId) => ({ publicId, alt, width: 1400, height: 1400, source: "product" }));
   }
-  // The source feed lists video ids alongside photographs; a video id is not a
-  // renderable image, so those products fall back to the pending panel until a
-  // real photograph is uploaded.
-  return product.images
-    .filter((publicId) => !publicId.startsWith("plusmark/videos/"))
-    .map((publicId) => ({
-      publicId,
-      alt,
-      width: 2000,
-      height: 1600,
-      source: product.imageSource === "video-poster" ? "video-poster" : "product"
-    }));
+  return feedImages.map((publicId) => ({
+    publicId,
+    alt,
+    width: 2000,
+    height: 1600,
+    source: product.imageSource === "video-poster" ? "video-poster" : "product"
+  }));
+}
+
+function aPlusMediaFor(product: RawProduct): MediaAsset[] {
+  const manifestAPlus = DRIVE_MANIFEST[product.slug]?.aPlusMedia ?? [];
+  const ids = (product.aPlusMedia && product.aPlusMedia.length > 0) ? product.aPlusMedia : manifestAPlus;
+  return ids.map((publicId, idx) => ({
+    publicId,
+    alt: `${product.name} — feature banner ${idx + 1}`,
+    width: 1600,
+    height: 1000,
+    source: "a_plus"
+  }));
 }
 
 function blurbFor(product: RawProduct, copy?: CatalogCopy): string {
@@ -196,17 +255,56 @@ function descriptionFor(product: RawProduct, series: Series | null, copy?: Catal
 }
 
 function buildVariants(product: RawProduct): Variant[] {
-  const series = product.seriesId ? seriesById.get(product.seriesId) ?? null : null;
+  const packPhotos = DRIVE_MANIFEST[product.slug]?.byPack ?? {};
+  const pricingAllowed = DEMO_PRICING_ENABLED && !product.enquiryOnly;
+
+  if (product.variantData && product.variantData.length > 0) {
+    return product.variantData.map((item) => {
+      const packQty = item.packQty ?? 1;
+      const baseId = `${product.slug}--${sizeId(item.sizeLabel)}`;
+      const id = packQty > 1 ? `${baseId}--pack-${packQty}` : baseId;
+      const priceInr = pricingAllowed && item.priceInr !== null && item.priceInr !== undefined ? Number(item.priceInr) : null;
+      const compareAtInr = priceInr !== null && item.compareAtInr !== null && item.compareAtInr !== undefined ? Number(item.compareAtInr) : null;
+      const size = buildSize(sizeId(item.sizeLabel), item.sizeLabel);
+      const packImageId = packPhotos[`${item.sizeLabel}|${packQty}`];
+
+      return {
+        id,
+        productId: product.slug,
+        sku: item.sku ?? (packQty > 1 ? `${skuFor(product, item.sizeLabel)}-P${packQty}` : skuFor(product, item.sizeLabel)),
+        size,
+        priceMode: priceInr !== null ? "fixed" : "on_request",
+        priceInr,
+        compareAtInr,
+        stock: null,
+        trackInventory: false,
+        available: true,
+        leadTimeDays: null,
+        ...(packQty > 1 ? { packQty } : {}),
+        ...(item.colourSkus ? { colourSkus: item.colourSkus } : {}),
+        ...(item.packageCm ? { packageCm: item.packageCm } : {}),
+        ...(item.weightKg !== undefined && item.weightKg !== null ? { weightKg: item.weightKg } : {}),
+        ...(item.coreType ? { coreType: item.coreType } : {}),
+        ...(packImageId
+          ? {
+              imageOverride: {
+                publicId: packImageId,
+                alt: `${product.name} ${item.sizeLabel} Pack of ${packQty}`,
+                width: 1400,
+                height: 1400,
+                source: "product" as const
+              }
+            }
+          : {})
+      };
+    });
+  }
+
   const offers = PACK_OFFERS[product.slug] ?? {};
   const variants: Variant[] = [];
-  // Enquiry-only models are quoted by the order desk; no figure is published.
-  const pricingAllowed = DEMO_PRICING_ENABLED && !product.enquiryOnly;
 
   for (const label of product.sizes) {
     const id = `${product.slug}--${sizeId(label)}`;
-    const priceInr = pricingAllowed
-      ? demoUnitPriceInr({ slug: product.slug, categoryId: product.categoryId, series, sizeLabel: label })
-      : null;
     const size = buildSize(id.split("--")[1], label);
 
     variants.push({
@@ -214,10 +312,10 @@ function buildVariants(product: RawProduct): Variant[] {
       productId: product.slug,
       sku: skuFor(product, label),
       size,
-      priceMode: priceInr !== null ? "fixed" : "on_request",
-      priceInr,
+      priceMode: "on_request",
+      priceInr: null,
       compareAtInr: null,
-      // Plusmark works make-to-order, so no on-hand quantity is published.
+      // Plusmark works make-to-order without list prices for unpriced lines.
       stock: null,
       trackInventory: false,
       available: true,
@@ -225,16 +323,13 @@ function buildVariants(product: RawProduct): Variant[] {
     });
 
     for (const packQty of offers[label] ?? []) {
-      const packPriceInr = pricingAllowed
-        ? demoPackPriceInr({ slug: product.slug, sizeLabel: label, packQty })
-        : null;
       variants.push({
         id: `${id}--pack-${packQty}`,
         productId: product.slug,
         sku: `${skuFor(product, label)}-P${packQty}`,
         size,
-        priceMode: packPriceInr !== null ? "fixed" : "on_request",
-        priceInr: packPriceInr,
+        priceMode: "on_request",
+        priceInr: null,
         compareAtInr: null,
         stock: null,
         trackInventory: false,
@@ -297,26 +392,37 @@ export const allProducts: Product[] = (raw.products as RawProduct[])
       name: p.name,
       categoryId: p.categoryId,
       seriesId: p.seriesId,
+      frameGroupKey: p.frameGroupKey ?? null,
+      frameSeries: p.frameSeries ?? p.seriesId ?? null,
       subcategoryIds: p.subcategoryIds,
-      surface: copy?.surface ?? p.surface,
-      frame: copy?.frame ?? p.frame,
-      corners: copy?.corners !== undefined ? copy.corners : p.corners,
+      surface: p.surface ?? copy?.surface ?? null,
+      frame: p.frame ?? copy?.frame ?? null,
+      corners: p.corners !== undefined && p.corners !== null ? p.corners : copy?.corners ?? null,
       magnetic: Boolean(p.magnetic),
       doubleSided: Boolean(p.doubleSided),
       boardType: p.boardType ?? "n/a",
       surfaceKind: p.surfaceKind ?? "other",
       blurb: blurbFor(p, copy),
       description: descriptionFor(p, series, copy),
+      highlights: p.highlights ?? copy?.built ?? [],
+      specs: p.specs ?? [],
+      colours: p.colours,
+      tags: p.tags ?? [],
+      keywords: p.keywords ?? [],
+      warranty: p.warranty ?? null,
+      recommendedUses: p.recommendedUses,
+      targetAudience: p.targetAudience,
+      seoTitle: p.seoTitle ?? null,
+      seoDescription: p.seoDescription ?? null,
       media: mediaFor(p, series),
-      aPlusMedia: [],
+      aPlusMedia: aPlusMediaFor(p),
       videoId: p.videoId,
       variants,
       priceMode: variants.every((v) => v.priceMode === "on_request") ? "on_request" : "fixed",
-      gstRatePercent: 12,
-      hsnCode: null,
+      gstRatePercent: p.gstRatePercent ?? 12,
+      hsnCode: p.hsnCode ?? null,
       minimumOrderQuantity: 1,
       bulkSuggestionQuantity: 10,
-      specs: p.specs ?? [],
       enquiryOnly: Boolean(p.enquiryOnly),
       needsData: Boolean(p.needsData),
       published: p.published !== false,
@@ -401,6 +507,174 @@ export function heroImageFor(publicId: string): string {
   return imageUrl(publicId, { fit: "fill", width: 1600, height: 1000 });
 }
 
+/** Resolves SKU for a variant, accounting for Notice Board cloth colour overrides. */
+export function skuForVariant(variant: Variant | null, colour?: string | null): string | null {
+  if (!variant) return null;
+  if (colour && variant.colourSkus?.[colour]) return variant.colourSkus[colour];
+  return variant.sku;
+}
+
+/**
+ * Resolves the best ordered gallery for the selected size, pack, and colour
+ * from Drive media manifest entries, falling back to `product.media`.
+ */
+export function resolveProductGallery(
+  product: Product,
+  variant?: Variant | null,
+  colour?: string | null
+): MediaAsset[] {
+  const entry = DRIVE_MANIFEST[product.slug];
+  if (!entry) return product.media;
+
+  const sizeLabel = variant?.size.label;
+  let ids: string[] | undefined;
+
+  if (colour && entry.byColour?.[colour]) {
+    const cEntry = entry.byColour[colour];
+    if (sizeLabel && cEntry.bySize?.[sizeLabel]?.length) ids = cEntry.bySize[sizeLabel];
+    else if (cEntry.default?.length) ids = cEntry.default;
+  }
+
+  if (!ids && sizeLabel && entry.bySize?.[sizeLabel]?.length) {
+    ids = entry.bySize[sizeLabel];
+  }
+
+  if (!ids || ids.length === 0) return product.media;
+
+  // Put explicit pack hero photo first when e.g. Pack of 2 / Pack of 4 has a dedicated lead shot
+  let ordered = [...ids];
+  if (variant?.imageOverride?.publicId) {
+    const packId = variant.imageOverride.publicId;
+    ordered = [packId, ...ordered.filter((id) => id !== packId)];
+  }
+
+  return ordered.map((publicId, idx) => ({
+    publicId,
+    alt: `${product.name}${colour ? ` (${colour})` : ""}${sizeLabel ? ` ${sizeLabel}` : ""} — view ${idx + 1}`,
+    width: 1400,
+    height: 1400,
+    source: "product"
+  }));
+}
+
+/**
+ * Finds sibling boards across the 4 frame grades sharing the same board family (`frameGroupKey`),
+ * ordered canonically by `SERIES_ORDER`.
+ */
+export const FRAME_TAG_PREFIX = "frame:";
+
+export function parseFrameTag(tags?: string[] | null): string | null | undefined {
+  if (!Array.isArray(tags)) return undefined;
+  const hit = tags.find((t) => String(t).trim().toLowerCase().startsWith(FRAME_TAG_PREFIX));
+  if (!hit) return undefined;
+  const rawVal = hit.slice(FRAME_TAG_PREFIX.length).trim().toLowerCase();
+  if (!rawVal || rawVal === "none" || rawVal === "off") return null;
+  return rawVal;
+}
+
+export function canonicalFrameSeries(
+  seriesId?: string | null,
+  slug?: string | null,
+  frame?: string | null
+): string | null {
+  if (seriesId && (SERIES_ORDER as readonly string[]).includes(seriesId)) return seriesId;
+  const hay = `${slug ?? ""} ${frame ?? ""}`.toLowerCase();
+  for (const sid of SERIES_ORDER) {
+    if (hay.includes(sid) || hay.includes(sid.replace("-", " "))) return sid;
+  }
+  return seriesId ?? null;
+}
+
+/**
+ * Computes the canonical 4-frame switcher group for a product from Admin fields
+ * (`categoryId`, `boardType`, `surfaceKind`, `doubleSided`) or an explicit `frame:<group>` tag.
+ */
+export function deriveFrameGroupKey(input: {
+  slug?: string | null;
+  name?: string | null;
+  categoryId?: string | null;
+  boardType?: BoardType | string | null;
+  surfaceKind?: SurfaceKind | string | null;
+  doubleSided?: boolean | null;
+  tags?: string[] | null;
+}): string | null {
+  const explicit = parseFrameTag(input.tags);
+  if (explicit !== undefined) return explicit;
+
+  const slugName = `${input.slug ?? ""} ${input.name ?? ""}`.toLowerCase();
+  const cat = (input.categoryId ?? "").trim();
+  const bt = (input.boardType ?? "n/a").trim();
+  const sk = (input.surfaceKind ?? "other").trim();
+  const ds = Boolean(input.doubleSided);
+
+  if (ds || cat === "double-sided-boards") return "double-sided-board";
+  if (cat === "white-boards" || (sk === "marker" && cat === "")) {
+    if (sk === "marker" || cat === "white-boards") {
+      if (bt === "ceramic") return "white-board--ceramic";
+      if (bt === "magnetic") return "white-board--magnetic";
+      if (bt === "non-magnetic" || bt === "n/a") return "white-board--non-magnetic";
+    }
+  }
+  if (cat === "chalk-boards" || sk === "chalk") {
+    if (bt === "ceramic") return "chalk-board--ceramic";
+    if (bt === "magnetic") return "chalk-board--magnetic";
+    if (bt === "non-magnetic" || bt === "n/a") return "chalk-board--non-magnetic";
+  }
+  if (cat === "notice-boards" || (sk === "pin-up" && cat !== "acrylic-door-cover-notice-boards")) {
+    if (slugName.includes("cork") || slugName.includes("combination") || slugName.includes("fabric")) return null;
+    return "notice-board--pin-up";
+  }
+  if (cat === "acrylic-door-cover-notice-boards") {
+    if (/double[\s-]*door/.test(slugName)) return "adc-notice-board--double-door";
+    if (/single[\s-]*door/.test(slugName)) return "adc-notice-board--single-door";
+  }
+  if (/key[\s-]*hanger/.test(slugName)) return "key-hanger-board";
+  return null;
+}
+
+function extractColoursFromLiveRow(row: Pick<LiveRow, "specs" | "product_options">): string[] | undefined {
+  const colorOpt = (row.product_options ?? []).find((o) => o.kind === "color");
+  const fromOpts = (colorOpt?.product_option_values ?? []).map((v) => v.value.trim()).filter(Boolean);
+  if (fromOpts.length > 0) return fromOpts;
+
+  const colourSpec = (row.specs ?? []).find((s) => /^(?:felt\s+)?colou?rs?$/i.test(String(s.label ?? "").trim()));
+  if (colourSpec?.value) {
+    const parsed = String(colourSpec.value)
+      .split(/,\s*|\s+and\s+/)
+      .map((c) => c.trim().replace(/\.$/, ""))
+      .filter(Boolean);
+    if (parsed.length > 0) return parsed;
+  }
+  return undefined;
+}
+
+export function frameSiblingsFor(product: Product): Product[] {
+  if (!product.frameGroupKey) return [];
+  const rankMap = new Map<string, number>(SERIES_ORDER.map((id, i) => [id, i]));
+  return products
+    .filter((p) => p.published && p.frameGroupKey === product.frameGroupKey)
+    .sort((a, b) => {
+      const ra = rankMap.get(a.frameSeries ?? a.seriesId ?? "") ?? 99;
+      const rb = rankMap.get(b.frameSeries ?? b.seriesId ?? "") ?? 99;
+      return ra - rb || a.name.localeCompare(b.name);
+    });
+}
+
+export function matchingVariantForSize(
+  target: Product,
+  sizeLabel?: string | null,
+  packQty?: number | null
+): Variant | null {
+  if (!sizeLabel) return null;
+  const desiredPack = packQty ?? 1;
+  return (
+    target.variants.find((v) => v.size.label === sizeLabel && (v.packQty ?? 1) === desiredPack && v.available) ??
+    target.variants.find((v) => v.size.label === sizeLabel && (v.packQty ?? 1) === 1 && v.available) ??
+    target.variants.find((v) => v.size.label === sizeLabel) ??
+    null
+  );
+}
+
 /* ------------------------------ live overlay ------------------------------ */
 /*
  * The built-in catalogue above is the starting point. The backend (Supabase) is the authority for what is
@@ -427,6 +701,7 @@ export interface LiveRow {
   description: string | null;
   specs: ProductSpec[] | null;
   video_id: string | null;
+  tags?: string[] | null;
   price_mode: "fixed" | "on_request";
   gst_rate: number | string;
   hsn_code: string | null;
@@ -440,6 +715,12 @@ export interface LiveRow {
   flipkart_price_inr?: number | string | null;
   created_at: string;
   product_media: { public_id: string; alt: string | null; width: number | null; height: number | null; source: string; sort_order: number }[];
+  product_options?: {
+    kind: string;
+    name: string;
+    sort_order: number;
+    product_option_values: { value: string; swatch_hex: string | null; sort_order: number }[];
+  }[];
   product_variants: {
     sku: string;
     external_ref: string | null;
@@ -454,6 +735,7 @@ export interface LiveRow {
     available: boolean;
     lead_time_days: number | null;
     pack_qty: number;
+    weight_g?: number | null;
     sort_order: number;
     id: string;
   }[];
@@ -485,7 +767,10 @@ export interface LiveSeriesRow {
 }
 
 export interface LiveProductOverride {
-  variants: Record<string, Pick<Variant, "priceInr" | "compareAtInr" | "available" | "stock" | "trackInventory" | "leadTimeDays">>;
+  variants: Record<
+    string,
+    Pick<Variant, "sku" | "priceInr" | "compareAtInr" | "available" | "stock" | "trackInventory" | "leadTimeDays" | "weightKg">
+  >;
   added: Variant[];
   featured: boolean;
   name: string;
@@ -503,6 +788,8 @@ export interface LiveProductOverride {
   description?: string | null;
   specs?: ProductSpec[] | null;
   videoId?: string | null;
+  tags?: string[] | null;
+  colours?: string[];
   gstRatePercent: number;
   hsnCode: string | null;
   bulkSuggestionQuantity: number;
@@ -552,7 +839,8 @@ function variantFromRow(row: LiveRow["product_variants"][number], slug: string):
     trackInventory: row.track_inventory,
     available: row.available && (!row.track_inventory || row.stock > 0 || row.allow_backorder),
     leadTimeDays: row.lead_time_days,
-    packQty: row.pack_qty > 1 ? row.pack_qty : undefined
+    packQty: row.pack_qty > 1 ? row.pack_qty : undefined,
+    ...(row.weight_g ? { weightKg: Math.round((row.weight_g / 1000) * 1000) / 1000 } : {})
   };
 }
 
@@ -577,12 +865,24 @@ function productFromRow(row: LiveRow): Product {
   const variants = [...row.product_variants].sort((a, b) => a.sort_order - b.sort_order).map((v) => variantFromRow(v, row.slug));
   const subject = categoryById.get(row.category_id)?.subject ?? "product";
   const { media, aPlusMedia } = splitRowMedia(row, subject);
+  const colours = extractColoursFromLiveRow(row);
+  const frameGroupKey = deriveFrameGroupKey({
+    slug: row.slug,
+    name: row.name,
+    categoryId: row.category_id,
+    boardType: row.board_type,
+    surfaceKind: row.surface_kind,
+    doubleSided: row.double_sided,
+    tags: row.tags
+  });
   return {
     id: row.slug,
     slug: row.slug,
     name: row.name,
     categoryId: row.category_id,
     seriesId: row.series_id,
+    frameGroupKey,
+    frameSeries: canonicalFrameSeries(row.series_id, row.slug, row.frame),
     subcategoryIds: row.subcategory_ids ?? [],
     surface: row.surface,
     frame: row.frame,
@@ -594,6 +894,8 @@ function productFromRow(row: LiveRow): Product {
     blurb: row.blurb ?? row.name,
     description: row.description ?? row.blurb ?? row.name,
     specs: row.specs ?? [],
+    ...(colours ? { colours } : {}),
+    ...(row.tags ? { tags: row.tags, keywords: row.tags.filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX)) } : {}),
     media,
     aPlusMedia,
     videoId: row.video_id,
@@ -643,7 +945,7 @@ function applyLiveCategories(rows: LiveCategoryRow[] | undefined): void {
       name: row.name,
       description: row.description ?? baseCat?.description ?? "",
       subject: row.subject ?? baseCat?.subject ?? row.name,
-      image: localCategoryImage(row.id) ?? row.image ?? baseCat?.image ?? null,
+      image: (/^https?:|^gdrive:/i.test(row.image ?? "") ? row.image : null) ?? localCategoryImage(row.id) ?? row.image ?? baseCat?.image ?? null,
       subcategories: subsByParent.get(row.id) ?? []
     };
   });
@@ -718,7 +1020,9 @@ export function buildLiveCatalog(
     const known = BASE_VARIANT_IDS.get(row.slug) ?? new Set<string>();
     const subject = categoryById.get(row.category_id)?.subject ?? "product";
     const { media, aPlusMedia } = splitRowMedia(row, subject);
-    const hasCustomMedia = media.some((m) => /^https?:|^\//.test(m.publicId)) || (!localProductImages(row.slug) && media.length > 0);
+    const hasCustomMedia =
+      media.some((m) => extractGoogleDriveId(m.publicId) !== null || /^https?:|^\//.test(m.publicId)) ||
+      (!localProductImages(row.slug) && media.length > 0);
     const entry: LiveProductOverride = {
       variants: {},
       added: [],
@@ -738,6 +1042,8 @@ export function buildLiveCatalog(
       description: row.description,
       specs: row.specs,
       videoId: row.video_id,
+      tags: row.tags ?? null,
+      colours: extractColoursFromLiveRow(row),
       gstRatePercent: Number(row.gst_rate),
       hsnCode: row.hsn_code,
       bulkSuggestionQuantity: row.bulk_suggestion_quantity,
@@ -754,12 +1060,14 @@ export function buildLiveCatalog(
       const mapped = variantFromRow(v, row.slug);
       if (known.has(mapped.id)) {
         entry.variants[mapped.id] = {
+          sku: mapped.sku,
           priceInr: mapped.priceInr,
           compareAtInr: mapped.compareAtInr,
           available: mapped.available,
           stock: mapped.stock,
           trackInventory: mapped.trackInventory,
-          leadTimeDays: mapped.leadTimeDays
+          leadTimeDays: mapped.leadTimeDays,
+          ...(mapped.weightKg !== undefined ? { weightKg: mapped.weightKg } : {})
         };
       } else {
         entry.added.push(mapped);
@@ -777,12 +1085,30 @@ export function buildLiveCatalog(
   };
 }
 
+const compactCatalogCache = new WeakMap<LiveCatalog, LiveCatalog>();
+let appliedLiveSnapshot: LiveCatalog | null = null;
+let catalogRevision = 0;
+const catalogListeners = new Set<() => void>();
+
+export function getCatalogRevision(): number {
+  return catalogRevision;
+}
+
+export function subscribeCatalog(listener: () => void): () => void {
+  catalogListeners.add(listener);
+  return () => {
+    catalogListeners.delete(listener);
+  };
+}
+
 /**
  * Strips heavy PDP-only copy (descriptions, specs, A+ galleries) from the layout
  * hydration payload so route transitions only carry fields client UI components need.
  */
 export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null {
   if (!live) return null;
+  const cached = compactCatalogCache.get(live);
+  if (cached) return cached;
   const overrides: LiveCatalog["overrides"] = {};
   for (const [slug, entry] of Object.entries(live.overrides)) {
     overrides[slug] = {
@@ -800,6 +1126,8 @@ export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null
       doubleSided: entry.doubleSided,
       boardType: entry.boardType,
       surfaceKind: entry.surfaceKind,
+      tags: entry.tags ?? null,
+      ...(entry.colours ? { colours: entry.colours } : {}),
       gstRatePercent: entry.gstRatePercent,
       hsnCode: entry.hsnCode,
       bulkSuggestionQuantity: entry.bulkSuggestionQuantity,
@@ -821,7 +1149,7 @@ export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null
     aPlusMedia: [],
     videoId: null
   }));
-  return {
+  const compact: LiveCatalog = {
     publishedSlugs: live.publishedSlugs,
     overrides,
     extra,
@@ -829,11 +1157,14 @@ export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null
     ...(live.series ? { series: live.series } : {}),
     ...(live.compareCuration ? { compareCuration: live.compareCuration } : {})
   };
+  compactCatalogCache.set(live, compact);
+  return compact;
 }
 
 /** Applies a snapshot to the in-memory catalogue. Safe to call repeatedly; the newest snapshot wins. */
 export function applyLiveCatalog(live: LiveCatalog | null): void {
-  if (!live) return;
+  if (!live || live === appliedLiveSnapshot) return;
+  appliedLiveSnapshot = live;
   if (live.compareCuration) {
     setLiveCompareCuration(live.compareCuration);
   }
@@ -874,9 +1205,26 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
     if (entry.blurb !== undefined && entry.blurb !== null) product.blurb = entry.blurb;
     if (entry.description !== undefined && entry.description !== null) product.description = entry.description;
     if (entry.specs !== undefined && entry.specs !== null) product.specs = entry.specs;
+    if (entry.tags !== undefined && entry.tags !== null) {
+      product.tags = entry.tags;
+      product.keywords = entry.tags.filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX));
+    }
+    if (entry.colours && entry.colours.length > 0) product.colours = entry.colours;
+    product.frameGroupKey = deriveFrameGroupKey({
+      slug: product.slug,
+      name: product.name,
+      categoryId: product.categoryId,
+      boardType: product.boardType,
+      surfaceKind: product.surfaceKind,
+      doubleSided: product.doubleSided,
+      tags: product.tags
+    });
+    product.frameSeries = canonicalFrameSeries(product.seriesId, product.slug, product.frame);
     if (entry.videoId !== undefined) product.videoId = entry.videoId;
-    product.gstRatePercent = entry.gstRatePercent;
-    product.hsnCode = entry.hsnCode;
+    if (entry.media && entry.media.length > 0) product.media = entry.media;
+    if (entry.aPlusMedia && entry.aPlusMedia.length > 0) product.aPlusMedia = entry.aPlusMedia;
+    if (Number.isFinite(entry.gstRatePercent) && entry.gstRatePercent >= 0) product.gstRatePercent = entry.gstRatePercent;
+    if (entry.hsnCode) product.hsnCode = entry.hsnCode;
     product.bulkSuggestionQuantity = entry.bulkSuggestionQuantity;
     product.enquiryOnly = entry.enquiryOnly;
     product.needsData = entry.needsData;
@@ -884,14 +1232,13 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
     if (entry.amazonPriceInr !== undefined) product.amazonPriceInr = entry.amazonPriceInr;
     if (entry.flipkartUrl !== undefined) product.flipkartUrl = entry.flipkartUrl;
     if (entry.flipkartPriceInr !== undefined) product.flipkartPriceInr = entry.flipkartPriceInr;
-    if (entry.media) product.media = entry.media;
-    if (entry.aPlusMedia !== undefined) product.aPlusMedia = entry.aPlusMedia;
     for (const variant of product.variants) {
       const o = entry.variants[variant.id];
       if (!o) {
         variant.available = false;
         continue;
       }
+      if (o.sku) variant.sku = o.sku;
       variant.priceInr = o.priceInr;
       variant.priceMode = o.priceInr === null ? "on_request" : "fixed";
       variant.compareAtInr = o.compareAtInr;
@@ -899,6 +1246,7 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
       variant.stock = o.stock;
       variant.trackInventory = o.trackInventory;
       variant.leadTimeDays = o.leadTimeDays;
+      if (o.weightKg !== undefined) variant.weightKg = o.weightKg;
     }
     if (entry.added.length) {
       product.variants.push(...entry.added);
@@ -912,4 +1260,12 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
     liveExtraSlugs.add(product.slug);
   }
   products.splice(0, products.length, ...allProducts.filter((p) => p.published));
+  catalogRevision += 1;
+  for (const listener of catalogListeners) {
+    try {
+      listener();
+    } catch {
+      /* ignore subscriber error */
+    }
+  }
 }

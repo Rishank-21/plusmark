@@ -51,9 +51,15 @@ function buildSpecs(product: Product, selectedVariant?: Variant | null): DetailS
   if (selectedVariant) {
     const dim = formatDimension(selectedVariant.size.widthCm, selectedVariant.size.heightCm);
     pushUnique("Selected size", dim ? `${variantLabel(selectedVariant)} (${dim})` : variantLabel(selectedVariant));
+    pushUnique("Core construction", selectedVariant.coreType);
+    pushUnique("Package dimensions", selectedVariant.packageCm);
+    if (selectedVariant.weightKg) {
+      pushUnique("Shipping weight", `${selectedVariant.weightKg} kg`);
+    }
     pushUnique("SKU", selectedVariant.sku);
   }
 
+  pushUnique("Warranty", product.warranty);
   pushUnique("HSN code", product.hsnCode);
   return rows;
 }

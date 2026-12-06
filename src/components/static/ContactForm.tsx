@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Check, Copy, Mail, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextArea, TextField } from "@/components/ui/Field";
-import { brand } from "@/lib/catalog";
+import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
+import { brand, getProduct } from "@/lib/catalog";
 import { required, validateEmail, validateName, validatePhone, type FieldError } from "@/lib/validation";
 
 const TOPICS = [
@@ -30,11 +32,56 @@ const EMPTY: FormState = { name: "", email: "", phone: "", organisation: "", top
  * WhatsApp or email support desk without losing entered details.
  */
 export function ContactForm({ prefill }: { prefill?: { topic?: string; message?: string } }) {
+  return (
+    <Suspense fallback={<ContactFormBody prefill={prefill} />}>
+      <ContactFormWithParams fallbackPrefill={prefill} />
+    </Suspense>
+  );
+}
+
+function ContactFormWithParams({ fallbackPrefill }: { fallbackPrefill?: { topic?: string; message?: string } }) {
+  const searchParams = useSearchParams();
+  const rev = useCatalogRevision();
+  const slug = searchParams.get("product")?.trim() ?? "";
+  const size = searchParams.get("size")?.trim() ?? "";
+  const qtyRaw = searchParams.get("quantity")?.trim() ?? "";
+  const quantity = /^\d+$/.test(qtyRaw) ? qtyRaw : "";
+  const product = slug ? getProduct(slug) : undefined;
+  void rev;
+
+  const queryPrefill = product
+    ? {
+        topic: "custom",
+        message: [
+          `I would like a quotation for ${product.name}.`,
+          size ? `Size: ${size}.` : "",
+          quantity ? `Quantity: ${quantity}.` : "",
+          "Delivery city:"
+        ]
+          .filter(Boolean)
+          .join("\n")
+      }
+    : fallbackPrefill;
+
+  return <ContactFormBody prefill={queryPrefill} />;
+}
+
+function ContactFormBody({ prefill }: { prefill?: { topic?: string; message?: string } }) {
+  const [dirty, setDirty] = useState(false);
   const [form, setForm] = useState<FormState>(() => ({
     ...EMPTY,
     topic: prefill?.topic && TOPICS.some((topic) => topic.value === prefill.topic) ? prefill.topic : EMPTY.topic,
     message: prefill?.message ?? EMPTY.message
   }));
+
+  useEffect(() => {
+    if (dirty || !prefill?.message) return;
+    setForm((current) => ({
+      ...current,
+      topic: prefill.topic && TOPICS.some((topic) => topic.value === prefill.topic) ? prefill.topic : current.topic,
+      message: prefill.message ?? current.message
+    }));
+  }, [dirty, prefill?.topic, prefill?.message]);
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [prepared, setPrepared] = useState<{ summary: string; topicLabel: string; formattedBody: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -42,6 +89,7 @@ export function ContactForm({ prefill }: { prefill?: { topic?: string; message?:
   const errorFor = (field: keyof FormState) => errors.find((e) => e.field === field)?.message ?? null;
 
   const update = (field: keyof FormState) => (value: string) => {
+    setDirty(true);
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => current.filter((e) => e.field !== field));
   };

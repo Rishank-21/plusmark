@@ -15,8 +15,9 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { CheckboxField, PhoneField, TextField } from "@/components/ui/Field";
 import { EmptyState, Notice, Skeleton } from "@/components/ui/States";
 import { Breadcrumbs } from "@/components/ui/Nav";
-import { DEMO_PRICING_LABEL, PRICES_ARE_LIVE } from "@/lib/config";
+import { DEMO_PRICING_LABEL, PRICES_ARE_LIVE, PRICES_INCLUDE_GST } from "@/lib/config";
 import { formatInr, variantLabel } from "@/lib/format";
+import { orderDetailHref } from "@/lib/order-links";
 import { computeTotals, gstBreakdownByRate, SHIPPING_METHODS } from "@/lib/pricing";
 import { lookupPincode, type PincodePlace } from "@/lib/pincode";
 import { validateEmail, validateName, validatePhone, validatePincode } from "@/lib/validation";
@@ -85,7 +86,7 @@ type PinStatus =
 /** Signed-in customers go to their account; guests get a private tracking link. */
 function orderLink(placed: Order): string {
   return placed.customerId
-    ? `/account/orders/${placed.id}`
+    ? orderDetailHref(placed.id)
     : `/track-order?order=${encodeURIComponent(placed.reference)}&token=${encodeURIComponent(guestTokenFor(placed.id) ?? "")}`;
 }
 
@@ -599,7 +600,9 @@ export function CheckoutFlow() {
 
   const selectedDispatch = cart.shippingMethod;
   const goodsPayable =
-    totals.subtotalInr !== null ? Math.max(0, totals.subtotalInr - totals.discountInr) + totals.gstInr : null;
+    totals.subtotalInr !== null
+      ? Math.max(0, totals.subtotalInr - totals.discountInr) + (PRICES_INCLUDE_GST ? 0 : totals.gstInr)
+      : null;
   const buttonAmount = totals.totalInr ?? goodsPayable;
   const totalLabel =
     totals.totalInr === null
@@ -1011,7 +1014,7 @@ export function CheckoutFlow() {
         </p>
       </div>
 
-      {!PRICES_ARE_LIVE && <p className="hidden pb-2xl pt-md text-caption text-muted lg:block">{DEMO_PRICING_LABEL}.</p>}
+      {!PRICES_ARE_LIVE && !PRICES_INCLUDE_GST && <p className="hidden pb-2xl pt-md text-caption text-muted lg:block">{DEMO_PRICING_LABEL}.</p>}
     </div>
   );
 }
@@ -1045,7 +1048,7 @@ function OpeningPaymentPanel({ order }: { order: { reference: string; id: string
         <p className="text-caption leading-relaxed text-muted">
           If the window was blocked or closed, nothing has been charged. No card or UPI details are entered on this page.
         </p>
-        <ButtonLink href={`/account/orders/${order.id}`} variant="secondary">
+        <ButtonLink href={orderDetailHref(order.id)} variant="secondary">
           Open order {order.reference}
         </ButtonLink>
       </div>

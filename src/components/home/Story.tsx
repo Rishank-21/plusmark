@@ -11,7 +11,7 @@ const HIGHLIGHTS = [
 
 export function ProductBenefits() {
   return (
-    <section className="border-t border-line bg-surface py-10 sm:py-12 lg:py-14" aria-labelledby="benefits-heading">
+    <section className="bg-surface py-10 sm:py-12 lg:py-14" aria-labelledby="benefits-heading">
       <div className="pm-shell">
         <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
           <h2
@@ -29,7 +29,13 @@ export function ProductBenefits() {
               const Icon = item.icon;
               return (
                 <li key={item.label} className="flex min-w-0 flex-col items-center gap-2 text-center">
-                  <span className="flex size-9 items-center justify-center rounded-full bg-subtle text-ink sm:size-11">
+                  <span
+                    className="flex size-9 items-center justify-center rounded-full sm:size-11"
+                    style={{
+                      backgroundColor: "var(--pm-paper-soft)",
+                      color: "var(--pm-paper-accent)"
+                    }}
+                  >
                     <Icon className="size-4 sm:size-5" aria-hidden />
                   </span>
                   <span className="text-[0.6875rem] font-medium leading-tight text-ink sm:text-body-sm">
@@ -50,7 +56,7 @@ export function ProductBenefits() {
             </Link>
             <Link
               href="/faq"
-              className="inline-flex items-center gap-1.5 text-body-sm font-medium text-ink underline-offset-4 hover:underline"
+              className="pm-paper-slip inline-flex h-11 items-center gap-1.5 rounded-full px-5 text-body-sm font-medium transition-opacity hover:opacity-85"
             >
               <span>Read the FAQ</span>
               <ArrowRight className="size-4" aria-hidden />

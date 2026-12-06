@@ -82,6 +82,7 @@ export function filterProducts(state: ProductFilterState): Product[] {
 
 export function sortProducts(list: Product[], sort: SortKey): Product[] {
   const copy = [...list];
+  const hasPrice = (p: Product) => (priceRangeFor(p).min !== null ? 1 : 0);
   switch (sort) {
     case "price_asc":
       return copy.sort((a, b) => (priceRangeFor(a).min ?? Infinity) - (priceRangeFor(b).min ?? Infinity));
@@ -92,10 +93,12 @@ export function sortProducts(list: Product[], sort: SortKey): Product[] {
     case "name_asc":
       return copy.sort((a, b) => a.name.localeCompare(b.name));
     case "popular":
-      return copy;
+      return copy.sort((a, b) => hasPrice(b) - hasPrice(a));
     case "featured":
     default:
-      return copy.sort((a, b) => Number(b.featured) - Number(a.featured) || rank(a) - rank(b));
+      return copy.sort(
+        (a, b) => hasPrice(b) - hasPrice(a) || Number(b.featured) - Number(a.featured) || rank(a) - rank(b)
+      );
   }
 }
 
@@ -114,10 +117,16 @@ function matches(p: Product, q: string): boolean {
     p.boardType,
     p.surfaceKind,
     p.blurb,
+    p.hsnCode,
+    ...(p.tags ?? []),
+    ...(p.keywords ?? []),
+    ...(p.highlights ?? []),
+    ...(p.colours ?? []),
     ...p.specs.map((spec) => `${spec.label} ${spec.value}`),
     categories.find((c) => c.id === p.categoryId)?.name,
     seriesList.find((s) => s.id === p.seriesId)?.name,
     ...p.variants.map((v) => v.sku),
+    ...p.variants.flatMap((v) => (v.colourSkus ? Object.values(v.colourSkus) : [])),
     ...p.variants.map((v) => v.size.label)
   ]
     .filter(Boolean)

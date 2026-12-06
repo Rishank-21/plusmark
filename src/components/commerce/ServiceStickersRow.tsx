@@ -12,6 +12,39 @@ export const SERVICE_STICKERS: { id: string; label: string; icon: LucideIcon }[]
   { id: "support", label: "Order desk support", icon: Headset }
 ];
 
+function HeroServiceStrip() {
+  return (
+    <section className="bg-surface py-4 sm:py-6" aria-label="Plusmark service guarantees">
+      <div className="pm-shell">
+        <ul className="no-scrollbar -mx-md flex flex-nowrap items-start gap-3 overflow-x-auto px-md pb-0.5 sm:mx-0 sm:grid sm:grid-cols-6 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0">
+          {SERVICE_STICKERS.map((service) => {
+            const Icon = service.icon;
+            return (
+              <li
+                key={service.id}
+                className="flex w-[5.75rem] shrink-0 flex-col items-center gap-1.5 text-center sm:w-auto sm:min-w-0 sm:gap-2"
+              >
+                <span
+                  className="flex size-10 items-center justify-center rounded-full sm:size-11"
+                  style={{
+                    backgroundColor: "var(--pm-paper-soft)",
+                    color: "var(--pm-paper-accent)"
+                  }}
+                >
+                  <Icon className="size-4 sm:size-[18px]" aria-hidden />
+                </span>
+                <span className="text-[0.75rem] font-medium leading-snug text-ink sm:text-caption">
+                  {service.label}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 export function ServiceStickersRow({ variant = "pdp" }: { variant?: "pdp" | "hero-strip" }) {
   const track = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
@@ -32,27 +65,7 @@ export function ServiceStickersRow({ variant = "pdp" }: { variant?: "pdp" | "her
   }, [variant]);
 
   if (variant === "hero-strip") {
-    return (
-      <section className="border-b border-line bg-surface py-5 sm:py-6" aria-label="Plusmark service guarantees">
-        <div className="pm-shell">
-          <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-6 sm:gap-4">
-            {SERVICE_STICKERS.map((service) => {
-              const Icon = service.icon;
-              return (
-                <li key={service.id} className="flex min-w-0 flex-col items-center gap-2 text-center">
-                  <span className="flex size-10 items-center justify-center rounded-full bg-subtle text-ink sm:size-11">
-                    <Icon className="size-4 sm:size-[18px]" aria-hidden />
-                  </span>
-                  <span className="text-[0.75rem] font-medium leading-snug text-ink sm:text-caption">
-                    {service.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </section>
-    );
+    return <HeroServiceStrip />;
   }
 
   return (
@@ -64,13 +77,19 @@ export function ServiceStickersRow({ variant = "pdp" }: { variant?: "pdp" | "her
         tabIndex={0}
         role="group"
         aria-label="Service highlights"
-        className="grid grid-cols-3 gap-x-2 gap-y-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:flex lg:gap-5 lg:overflow-x-auto lg:pb-1 lg:no-scrollbar"
+        className="flex flex-nowrap items-start gap-3 overflow-x-auto pb-1 no-scrollbar max-lg:-mx-md max-lg:px-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary lg:gap-5"
       >
         {SERVICE_STICKERS.map((service) => {
           const Icon = service.icon;
           return (
-            <div key={service.id} className="flex min-w-0 flex-col items-center gap-1.5 text-center lg:w-[4.75rem] lg:shrink-0">
-              <span className="flex size-10 items-center justify-center rounded-full bg-subtle text-ink">
+            <div key={service.id} className="flex w-[5.25rem] shrink-0 flex-col items-center gap-1.5 text-center lg:w-[4.75rem]">
+              <span
+                className="flex size-10 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: "var(--pm-paper-soft)",
+                  color: "var(--pm-paper-accent)"
+                }}
+              >
                 <Icon className="size-4" aria-hidden />
               </span>
               <span className="text-[0.75rem] leading-snug text-ink">{service.label}</span>

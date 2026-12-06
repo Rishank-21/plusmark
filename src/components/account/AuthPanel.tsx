@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, ExternalLink, Eye, EyeOff, MailCheck } from "lucide-react";
 import { CaptchaField } from "@/components/account/CaptchaField";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -21,7 +21,28 @@ type Mode = "sign-in" | "register";
 
 const RESEND_SECONDS = 45;
 
-export function AuthPanel({ mode, next, initialEmail = "" }: { mode: Mode; next: string; initialEmail?: string }) {
+export function AuthPanel({ mode, next = "/account", initialEmail = "" }: { mode: Mode; next?: string; initialEmail?: string }) {
+  return (
+    <Suspense fallback={<AuthPanelBody mode={mode} next={next} initialEmail={initialEmail} />}>
+      <AuthPanelWithParams mode={mode} next={next} initialEmail={initialEmail} />
+    </Suspense>
+  );
+}
+
+function AuthPanelWithParams({ mode, next, initialEmail }: { mode: Mode; next: string; initialEmail: string }) {
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get("next");
+  const emailParam = searchParams.get("email");
+  return (
+    <AuthPanelBody
+      mode={mode}
+      next={nextParam ?? next}
+      initialEmail={emailParam?.trim() || initialEmail}
+    />
+  );
+}
+
+function AuthPanelBody({ mode, next, initialEmail = "" }: { mode: Mode; next: string; initialEmail?: string }) {
   const session = useSession();
   const toast = useToast();
   const router = useRouter();
