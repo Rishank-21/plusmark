@@ -42,8 +42,8 @@ export default async function HomePage() {
       <Selection
         products={featured}
         id="featured"
-        heading="Ready to buy online"
-        lead=""
+        heading="Explore Boards — By Frame Series"
+        lead="Metallic Premium, Eco Premium, Deluxe Standard & Eco Regular arranged by frame grade."
         tone="canvas"
         showDivider={false}
       />
@@ -52,8 +52,8 @@ export default async function HomePage() {
       <Selection
         products={more}
         id="more"
-        heading="Keep browsing the catalogue"
-        lead=""
+        heading="Shop by Board — Whiteboards, Chalkboards & Pinboards"
+        lead="Whiteboards, Chalkboards, Pinboards with fabric colours, and Double-Sided boards across every frame."
         tone="canvas"
         showCustomSizeNote={false}
       />

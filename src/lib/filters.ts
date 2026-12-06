@@ -1,4 +1,5 @@
 import { allSizes, categories, priceRangeFor, products, seriesList } from "@/lib/catalog";
+import { compareShowcaseProducts } from "@/lib/showcase-order";
 import type { Product, ProductFilterState, SearchSuggestion, SortKey } from "@/types";
 
 export const EMPTY_FILTERS: ProductFilterState = {
@@ -96,16 +97,8 @@ export function sortProducts(list: Product[], sort: SortKey): Product[] {
       return copy.sort((a, b) => hasPrice(b) - hasPrice(a));
     case "featured":
     default:
-      return copy.sort(
-        (a, b) => hasPrice(b) - hasPrice(a) || Number(b.featured) - Number(a.featured) || rank(a) - rank(b)
-      );
+      return copy.sort((a, b) => hasPrice(b) - hasPrice(a) || compareShowcaseProducts(a, b));
   }
-}
-
-function rank(p: Product): number {
-  const idx = p.seriesId ? seriesList.findIndex((s) => s.id === p.seriesId) : -1;
-  const seriesRank = idx >= 0 ? idx : seriesList.length;
-  return seriesRank * 1000 + p.name.length;
 }
 
 function matches(p: Product, q: string): boolean {

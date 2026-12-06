@@ -2,6 +2,7 @@ import { CATALOG_COPY } from "@/lib/catalog-copy";
 import { products } from "@/lib/catalog";
 
 const COLOUR_LINE = /^(?:felt )?colours\s*[—-]\s*(.+)$/i;
+const ABOUT_COLOUR_LINE = /available colours:\s*([^.]+)/i;
 
 const COLOUR_SWATCH_MAP: Record<string, string> = {
   blue: "#1D55C0",
@@ -21,9 +22,16 @@ export function swatchHexForColour(name: string): string {
   return COLOUR_SWATCH_MAP[name.trim().toLowerCase()] ?? "#64748B";
 }
 
+function parseColourList(raw: string): string[] {
+  return raw
+    .split(/,\s*|\s+and\s+/i)
+    .map((colour) => colour.trim().replace(/\.$/, ""))
+    .filter(Boolean);
+}
+
 /**
  * Published colour choices for a product: prefers explicit Excel/DB product colours
- * first, then falls back to the catalogue's "Colours —" line.
+ * first, then falls back to the catalogue's "Colours —" or "Available colours:" lines.
  */
 export function productColours(slug: string, explicitColours?: string[] | null): string[] {
   if (explicitColours && explicitColours.length > 0) return explicitColours;
@@ -33,11 +41,11 @@ export function productColours(slug: string, explicitColours?: string[] | null):
   if (!entry) return [];
   for (const line of entry.built) {
     const match = line.match(COLOUR_LINE);
-    if (!match) continue;
-    return match[1]
-      .split(/,\s*|\s+and\s+/)
-      .map((colour) => colour.trim().replace(/\.$/, ""))
-      .filter(Boolean);
+    if (match) return parseColourList(match[1]);
+  }
+  for (const line of entry.about) {
+    const match = line.match(ABOUT_COLOUR_LINE);
+    if (match) return parseColourList(match[1]);
   }
   return [];
 }

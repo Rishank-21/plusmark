@@ -37,6 +37,8 @@ export function Selection({
     return id === "featured" ? selections.featured : selections.more;
   }, [rev, id, initialProducts]);
 
+  if (products.length === 0) return null;
+
   return (
     <section
       className={classNames(

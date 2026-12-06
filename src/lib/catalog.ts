@@ -496,9 +496,10 @@ export function baseVariants(product: Product): Variant[] {
 }
 
 export function priceRangeFor(product: Product): { min: number | null; max: number | null } {
+  if (product.enquiryOnly) return { min: null, max: null };
   const values = baseVariants(product)
-    .map((v) => v.priceInr)
-    .filter((v): v is number => v !== null);
+    .filter((v) => v.available && v.priceMode !== "on_request" && v.priceInr !== null)
+    .map((v) => v.priceInr as number);
   if (!values.length) return { min: null, max: null };
   return { min: Math.min(...values), max: Math.max(...values) };
 }

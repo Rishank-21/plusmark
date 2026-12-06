@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Heart, ShoppingCart } from "lucide-react";
@@ -8,8 +8,9 @@ import { QuickView } from "@/components/commerce/QuickView";
 import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
 import { PriceRange } from "@/components/ui/Price";
 import { ProductImage } from "@/components/ui/ProductImage";
-import { getSeries } from "@/lib/catalog";
+import { getSeries, resolveProductGallery } from "@/lib/catalog";
 import { classNames, variantLabel } from "@/lib/format";
+import { productColours, swatchHexForColour } from "@/lib/product-colours";
 import { useCart } from "@/state/cart";
 import { useToast } from "@/state/toast";
 import { useWishlist } from "@/state/wishlist";
@@ -60,8 +61,11 @@ export function ProductCard({
   const cart = useCart();
   const toast = useToast();
 
-  const primary = product.media[0] ?? null;
-  const secondary = product.media[1] ?? null;
+  const colours = useMemo(
+    () => productColours(product.slug, product.colours),
+    [product.slug, product.colours]
+  );
+  const [chosenColour, setChosenColour] = useState<string | null>(() => colours[0] ?? null);
   const saved = wishlist.hydrated && wishlist.has(product.slug);
   const madeToOrder = !product.variants.some((v) => v.available);
 
@@ -84,7 +88,17 @@ export function ProductCard({
     product.variants.find((v) => v.id === chosenVariantId && v.available) ?? defaultVariant;
   const isOnRequest = product.enquiryOnly || !activeVariant || activeVariant.priceInr === null || activeVariant.priceMode === "on_request";
 
+  const gallery = useMemo(
+    () => resolveProductGallery(product, activeVariant, chosenColour),
+    [product, activeVariant, chosenColour]
+  );
+  const primary = gallery[0] ?? product.media[0] ?? null;
+  const secondary = gallery[1] ?? product.media[1] ?? null;
+
   const eyebrow = cardSeriesEyebrow(product);
+  const productHref = chosenColour
+    ? `/product/${product.slug}?colour=${encodeURIComponent(chosenColour)}`
+    : `/product/${product.slug}`;
 
   const handleQuickView = () => {
     if (onQuickView) {
@@ -96,7 +110,11 @@ export function ProductCard({
 
   const handleAction = (mode: "drawer" | "checkout") => {
     if (!activeVariant) return;
-    const result = cart.add({ productId: product.slug, variantId: activeVariant.id });
+    const result = cart.add({
+      productId: product.slug,
+      variantId: activeVariant.id,
+      ...(chosenColour ? { colour: chosenColour } : {})
+    });
     if (!result.ok) {
       toast.push(result.message, "error");
       return;
@@ -117,7 +135,7 @@ export function ProductCard({
         )}
       >
         <Link
-          href={`/product/${product.slug}`}
+          href={productHref}
           prefetch={false}
           className="absolute inset-0 z-10"
           tabIndex={-1}
@@ -177,7 +195,7 @@ export function ProductCard({
           </p>
           <h3 className="mt-0.5 text-[0.75rem] font-normal leading-[1.3] text-ink/90 sm:text-[0.8125rem] sm:leading-snug">
             <Link
-              href={`/product/${product.slug}`}
+              href={productHref}
               prefetch={false}
               className="rounded-xs underline-offset-4 hover:underline"
               title={product.name}
@@ -226,7 +244,7 @@ export function ProductCard({
             })}
             {overflowSizeCount > 0 && (
               <Link
-                href={`/product/${product.slug}`}
+                href={productHref}
                 prefetch={false}
                 className="inline-flex min-h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full border-0 bg-subtle/70 px-2 py-0.5 text-[0.625rem] font-medium leading-tight tabular-nums text-muted transition-colors hover:bg-[var(--pm-paper-soft)] hover:text-ink sm:px-2.5 sm:text-[0.6875rem]"
                 aria-label={`${overflowSizeCount} more sizes for ${product.name}`}
@@ -241,6 +259,36 @@ export function ProductCard({
           </p>
         )}
 
+        {colours.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Colours for ${product.name}`}>
+            {colours.map((c) => {
+              const selected = chosenColour === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  title={c}
+                  aria-label={`${c} cloth`}
+                  aria-pressed={selected}
+                  onClick={() => setChosenColour(c)}
+                  className={classNames(
+                    "z-20 size-3.5 shrink-0 rounded-full border-0 transition-transform sm:size-4",
+                    selected
+                      ? "scale-110 ring-2 ring-[var(--pm-paper-accent)] ring-offset-1 ring-offset-surface"
+                      : "opacity-80 hover:scale-105 hover:opacity-100"
+                  )}
+                  style={{ backgroundColor: swatchHexForColour(c) }}
+                />
+              );
+            })}
+            {chosenColour && (
+              <span className="ml-0.5 truncate text-[0.625rem] font-medium text-muted sm:text-[0.6875rem]">
+                {chosenColour}
+              </span>
+            )}
+          </div>
+        )}
+
         <div className="mt-auto space-y-2 pt-2">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
             <PriceRange size="md" product={product} variant={activeVariant} />
@@ -251,7 +299,7 @@ export function ProductCard({
             {isOnRequest ? (
               <>
                 <Link
-                  href={`/product/${product.slug}`}
+                  href={productHref}
                   prefetch={false}
                   className="pm-paper-slip z-20 flex h-8 flex-1 min-w-0 items-center justify-center rounded-full px-2.5 text-[0.6875rem] font-semibold transition-opacity hover:opacity-90 sm:text-caption"
                 >
