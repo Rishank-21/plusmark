@@ -7,8 +7,10 @@ import { AdminProductStudio } from "@/components/admin/AdminProductStudio";
 import {
   CategoryPickerDrawer,
   CollectionPickerDrawer,
-  PickerFieldButton
+  PickerFieldButton,
+  ProductPickerDrawer
 } from "@/components/admin/CatalogPickerDrawers";
+import { CompareSimilarEditor } from "@/components/admin/CompareSimilarEditor";
 import { SpecBuilder } from "@/components/admin/SpecBuilder";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import { Area, Check, ErrorLine, Input, Loading, Pick, Section } from "@/components/admin/kit";
@@ -18,6 +20,7 @@ import type {
   Option,
   OptionValue,
   ProductFormState,
+  RelatedProductCandidate,
   SeriesRecord,
   SpecRow,
   Variant
@@ -95,19 +98,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const [variants, setVariants] = useState<Variant[]>([]);
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [seriesList, setSeriesList] = useState<SeriesRecord[]>([]);
-  const [products, setProducts] = useState<
-    {
-      id: string;
-      name: string;
-      slug: string;
-      category_id?: string;
-      series_id?: string | null;
-      board_type?: string;
-      surface_kind?: string;
-      double_sided?: boolean;
-      tags?: string[] | null;
-    }[]
-  >([]);
+  const [products, setProducts] = useState<RelatedProductCandidate[]>([]);
   const [presets, setPresets] = useState<AdminProductPresetsConfig>(() => buildDefaultAdminPresets());
   const [compare, setCompare] = useState<string[]>([]);
   const [alsoBought, setAlsoBought] = useState<string[]>([]);
@@ -119,7 +110,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const [uploading, setUploading] = useState(false);
   const [uploadingAPlus, setUploadingAPlus] = useState(false);
   const [fetchingMarketplace, setFetchingMarketplace] = useState<"amazon" | "flipkart" | null>(null);
-  const [pickerDrawer, setPickerDrawer] = useState<"category" | "collection" | null>(null);
+  const [pickerDrawer, setPickerDrawer] = useState<"category" | "collection" | "compare" | "also_bought" | null>(null);
   const [customSizeLabel, setCustomSizeLabel] = useState("");
   const [customSizePrice, setCustomSizePrice] = useState("");
   const [customSizeStock, setCustomSizeStock] = useState("10");
@@ -140,15 +131,21 @@ export function ProductEditor({ slug }: { slug?: string }) {
     (async () => {
       try {
         const client = db();
-        const [cats, serFull, metaRow, prods, presetRow] = await Promise.all([
+        const [cats, serFull, metaRow, prods, listings, presetRow] = await Promise.all([
           client.from("categories").select("id,name,parent_id,default_gst_rate").order("sort_order"),
           client.from("series").select("id,name,surface,frame,corners,sizes,kind").order("rank"),
           client.from("site_content").select("value").eq("key", COLLECTION_META_KEY).maybeSingle(),
           client
             .from("products")
-            .select("id,name,slug,category_id,series_id,board_type,surface_kind,double_sided,tags")
+            .select(
+              "id,name,slug,category_id,series_id,board_type,surface_kind,double_sided,magnetic,surface,frame,corners,tags,published,enquiry_only,product_media(public_id,sort_order)"
+            )
             .is("deleted_at", null)
             .order("name")
+            .limit(1000),
+          client
+            .from("product_listing")
+            .select("id,cover_image,min_price_inr,max_price_inr,published,enquiry_only")
             .limit(1000),
           client.from("site_content").select("value").eq("key", ADMIN_PRESETS_KEY).maybeSingle()
         ]);
@@ -158,6 +155,14 @@ export function ProductEditor({ slug }: { slug?: string }) {
           serData = serBase.data as Json[] | null;
         }
         const metaMap = normalizeCollectionSeriesMeta(metaRow.data?.value);
+        const listingById = new Map<
+          string,
+          { cover_image?: string | null; min_price_inr?: number | null; max_price_inr?: number | null; published?: boolean; enquiry_only?: boolean }
+        >(
+          ((listings.data ?? []) as { id: string; cover_image?: string | null; min_price_inr?: number | null; max_price_inr?: number | null; published?: boolean; enquiry_only?: boolean }[]).map(
+            (row) => [row.id, row]
+          )
+        );
         if (!alive) return;
         setCategories((cats.data ?? []) as CategoryRecord[]);
         setSeriesList(
@@ -166,7 +171,37 @@ export function ProductEditor({ slug }: { slug?: string }) {
             kind: s.kind ?? metaMap[s.id]?.kind ?? "series"
           }))
         );
-        setProducts(prods.data ?? []);
+        setProducts(
+          ((prods.data ?? []) as (RelatedProductCandidate & { product_media?: { public_id?: string | null; sort_order?: number | null }[] })[]).map(
+            (p) => {
+              const ls = listingById.get(p.id);
+              const firstMedia = [...(p.product_media ?? [])]
+                .sort((a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99))
+                .find((m) => m.public_id?.trim())?.public_id?.trim();
+              const cleanCandidate: RelatedProductCandidate = {
+                id: p.id,
+                name: p.name,
+                slug: p.slug,
+                category_id: p.category_id,
+                series_id: p.series_id,
+                board_type: p.board_type,
+                surface_kind: p.surface_kind,
+                double_sided: p.double_sided,
+                magnetic: p.magnetic,
+                surface: p.surface,
+                frame: p.frame,
+                corners: p.corners,
+                tags: p.tags,
+                cover_image: ls?.cover_image ?? firstMedia ?? p.cover_image ?? null,
+                min_price_inr: ls?.min_price_inr ?? p.min_price_inr ?? null,
+                max_price_inr: ls?.max_price_inr ?? p.max_price_inr ?? null,
+                published: ls?.published ?? p.published,
+                enquiry_only: ls?.enquiry_only ?? p.enquiry_only
+              };
+              return cleanCandidate;
+            }
+          )
+        );
         if (presetRow.data?.value) {
           setPresets(normalizeAdminPresets(presetRow.data.value));
         }
@@ -1006,32 +1041,11 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const selectedSeries = seriesList.find((s) => s.id === form.series_id) ?? null;
   const sizeOption = options.find((o) => o.kind === "size");
   const addedSizeLabels = new Set((sizeOption?.values ?? []).map((v) => v.value.trim().toLowerCase()));
-  const otherProducts = products.filter((p) => p.id !== id);
-
-  const picker = (label: string, selected: string[], setSelected: (ids: string[]) => void, hint: string) => (
-    <div className="flex flex-col gap-2">
-      <h3 className="font-semibold text-ink">{label}</h3>
-      <p className="text-caption text-muted">{hint}</p>
-      <ol className="flex flex-col gap-1.5">
-        {selected.map((pid, i) => {
-          const p = products.find((x) => x.id === pid);
-          return (
-            <li key={pid} className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2 text-body-sm">
-              <span>{i + 1}. {p?.name ?? pid}</span>
-              <span className="flex gap-2">
-                <button type="button" className="px-1 text-muted hover:text-ink" onClick={() => i > 0 && setSelected(selected.map((x, j) => (j === i - 1 ? selected[i] : j === i ? selected[i - 1] : x)))}>↑</button>
-                <button type="button" className="px-1 text-muted hover:text-danger" onClick={() => setSelected(selected.filter((x) => x !== pid))}>Remove</button>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <select className="h-10 rounded-xl border-0 bg-surface px-3 text-body-sm focus:outline-none focus:ring-2 focus:ring-ink/15" value="" onChange={(e) => e.target.value && selected.length < 12 && setSelected([...selected, e.target.value])}>
-        <option value="">Add a product…</option>
-        {otherProducts.filter((p) => !selected.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>
-    </div>
-  );
+  const firstCoverImage = media.find((m) => m.public_id.trim())?.public_id.trim() ?? null;
+  const variantPrices = variants
+    .map((v) => num(String(v.price_inr)))
+    .filter((n): n is number => n !== null && Number.isFinite(n) && n > 0);
+  const minCandidatePrice = variantPrices.length > 0 ? Math.min(...variantPrices) : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -1123,6 +1137,8 @@ export function ProductEditor({ slug }: { slug?: string }) {
           onApplyQuickFillPrice={applyQuickFillPrice}
           onOpenCategoryPicker={() => setPickerDrawer("category")}
           onOpenCollectionPicker={() => setPickerDrawer("collection")}
+          onOpenComparePicker={() => setPickerDrawer("compare")}
+          onOpenAlsoBoughtPicker={() => setPickerDrawer("also_bought")}
           onAddOption={addOption}
           onPatchOption={patchOption}
           onAddValue={addValue}
@@ -1266,34 +1282,34 @@ export function ProductEditor({ slug }: { slug?: string }) {
             </div>
           </Section>
 
-          <Section title="Specifications & Reusable Presets">
-            <div className="mb-5 grid gap-3.5 sm:grid-cols-3">
-              <Input label="Surface" value={form.surface} onChange={(e) => set("surface", e.target.value)} />
-              <Input label="Frame" value={form.frame} onChange={(e) => set("frame", e.target.value)} />
-              <Input label="Corners" value={form.corners} onChange={(e) => set("corners", e.target.value)} />
-              <Pick
-                label="Board type"
-                value={form.board_type}
-                onChange={(v) => set("board_type", v as BoardType)}
-                options={[["n/a", "Not applicable"], ["non-magnetic", "Non magnetic"], ["magnetic", "Magnetic"], ["ceramic", "Ceramic"]]}
-              />
-              <Pick
-                label="Surface kind"
-                value={form.surface_kind}
-                onChange={(v) => set("surface_kind", v as SurfaceKind)}
-                options={[["other", "Other"], ["marker", "Marker"], ["chalk", "Chalk"], ["pin-up", "Pin up"]]}
-              />
-              <Input label="Video id" value={form.video_id} onChange={(e) => set("video_id", e.target.value)} />
-              <Check label="Magnetic" checked={form.magnetic} onChange={(v) => set("magnetic", v)} />
-              <Check label="Double sided" checked={form.double_sided} onChange={(v) => set("double_sided", v)} />
-            </div>
-
+          <Section
+            title="Specifications & Live Website Preview"
+            aside={<span className="text-caption text-muted">Edit left · Live preview right</span>}
+          >
             <SpecBuilder
               specs={specs}
               onChange={setSpecs}
               presets={presets}
               onSavePresets={savePresets}
               onApplyTemplateAttributes={applyTemplateAttributes}
+              boardFacts={{
+                productName: form.name,
+                surface: form.surface,
+                frame: form.frame,
+                corners: form.corners,
+                board_type: form.board_type,
+                surface_kind: form.surface_kind,
+                magnetic: form.magnetic,
+                double_sided: form.double_sided,
+                sku: variants[0]?.sku,
+                sizeLabel: variants[0]?.title,
+                hsn_code: form.hsn_code,
+                onPatchCore: (patch) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    ...patch
+                  }))
+              }}
             />
           </Section>
 
@@ -1335,27 +1351,30 @@ export function ProductEditor({ slug }: { slug?: string }) {
             </div>
           </Section>
 
-          <Section title="A+ showcase">
+          <Section
+            title="Product Showcase Banners (A+)"
+            aside={<span className="text-caption text-muted">Shown when buyers open Product Showcase tab</span>}
+          >
             {aPlusMedia.length === 0 ? (
               <p className="text-body-sm text-muted">No A+ banners added yet.</p>
             ) : (
               <div className="flex flex-col gap-3">
                 {aPlusMedia.map((m, i) => (
-                  <div key={i} className="flex flex-col gap-2 rounded-2xl bg-surface p-3 sm:flex-row sm:items-center sm:gap-4">
+                  <div key={i} className="flex flex-col gap-2 rounded-2xl bg-subtle/45 p-3 sm:flex-row sm:items-center sm:gap-4">
                     {m.public_id.trim() ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
                         src={imageUrl(m.public_id.trim(), { fit: "scale", width: 800 })}
                         alt={m.alt || `A+ panel ${i + 1}`}
                         referrerPolicy="no-referrer"
-                        className="h-24 w-full shrink-0 rounded-xl bg-subtle/40 object-cover sm:w-56"
+                        className="h-24 w-full shrink-0 rounded-xl bg-white object-cover sm:w-56"
                       />
                     ) : (
-                      <div className="flex h-24 w-full shrink-0 items-center justify-center rounded-xl bg-subtle text-caption text-muted sm:w-56">Preview</div>
+                      <div className="flex h-24 w-full shrink-0 items-center justify-center rounded-xl bg-surface text-caption text-muted sm:w-56">Preview</div>
                     )}
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                       <input
-                        className="h-9 w-full rounded-xl border-0 bg-subtle/60 px-2.5 text-caption focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
+                        className="h-9 w-full rounded-xl border-0 bg-surface px-3 text-caption focus:outline-none focus:ring-2 focus:ring-ink/15"
                         placeholder="Image link, Google Drive link, or Cloudinary id"
                         value={m.public_id}
                         onChange={(e) =>
@@ -1365,23 +1384,23 @@ export function ProductEditor({ slug }: { slug?: string }) {
                         }
                         aria-label={`A+ image ${i + 1} url or id`}
                       />
-                      <input className="h-9 w-full rounded-xl border-0 bg-subtle/60 px-2.5 text-caption focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15" placeholder="Alt text (optional)" value={m.alt} onChange={(e) => setAPlusMedia(aPlusMedia.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} aria-label={`A+ image ${i + 1} alt text`} />
+                      <input className="h-9 w-full rounded-xl border-0 bg-surface px-3 text-caption focus:outline-none focus:ring-2 focus:ring-ink/15" placeholder="Alt text (optional)" value={m.alt} onChange={(e) => setAPlusMedia(aPlusMedia.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} aria-label={`A+ image ${i + 1} alt text`} />
                     </div>
-                    <div className="flex shrink-0 items-center gap-3 text-caption">
-                      <button type="button" disabled={i === 0} className="text-muted hover:text-ink disabled:opacity-30" onClick={() => i > 0 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i - 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i - 1] : x)))}>Up</button>
-                      <button type="button" disabled={i === aPlusMedia.length - 1} className="text-muted hover:text-ink disabled:opacity-30" onClick={() => i < aPlusMedia.length - 1 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i + 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i + 1] : x)))}>Down</button>
-                      <button type="button" className="text-muted hover:text-danger" onClick={() => setAPlusMedia(aPlusMedia.filter((_, j) => j !== i))}>Remove</button>
+                    <div className="flex shrink-0 items-center gap-2 text-caption">
+                      <button type="button" disabled={i === 0} className="rounded-full bg-surface px-2.5 py-1 text-muted hover:text-ink disabled:opacity-30" onClick={() => i > 0 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i - 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i - 1] : x)))}>Up</button>
+                      <button type="button" disabled={i === aPlusMedia.length - 1} className="rounded-full bg-surface px-2.5 py-1 text-muted hover:text-ink disabled:opacity-30" onClick={() => i < aPlusMedia.length - 1 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i + 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i + 1] : x)))}>Down</button>
+                      <button type="button" className="rounded-full bg-red-50 px-3 py-1 font-semibold text-danger hover:bg-red-100" onClick={() => setAPlusMedia(aPlusMedia.filter((_, j) => j !== i))}>Remove</button>
                     </div>
                   </div>
                 ))}
               </div>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label className="cursor-pointer rounded-full bg-surface px-4 py-2 text-body-sm font-medium text-ink transition-colors hover:bg-hair">
-                {uploadingAPlus ? "Uploading…" : "Upload A+ images"}
+              <label className="cursor-pointer rounded-full bg-ink px-4 py-2 text-body-sm font-semibold text-page transition-colors hover:bg-primary">
+                {uploadingAPlus ? "Uploading…" : "Upload A+ banners"}
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="sr-only" onChange={(e) => void uploadImages(e.target.files, "a_plus")} />
               </label>
-              <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={() => setAPlusMedia([...aPlusMedia, { public_id: "", alt: "" }])}>Add link / id</Button>
+              <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => setAPlusMedia([...aPlusMedia, { public_id: "", alt: "" }])}>Add banner link</Button>
             </div>
           </Section>
 
@@ -1714,15 +1733,33 @@ export function ProductEditor({ slug }: { slug?: string }) {
             </details>
           </Section>
 
-          <Section title="Compare & suggestions">
-            {!id ? (
-              <p className="text-body-sm text-muted">Save the product first to pick comparisons.</p>
-            ) : (
-              <div className="grid gap-6 lg:grid-cols-2">
-                {picker("Compare with similar products", compare, setCompare, "Up to 3 items in comparison table.")}
-                {picker("You may also like", alsoBought, setAlsoBought, "Shown first on the product page.")}
-              </div>
-            )}
+          <Section
+            title="Compare & Similar Products"
+            aside={<span className="text-caption text-muted">Pick with photos in Product Sidebar</span>}
+          >
+            <CompareSimilarEditor
+              productId={id}
+              currentProduct={{
+                slug: form.slug || slug || "product",
+                name: form.name,
+                coverImage: firstCoverImage,
+                surface: form.surface,
+                frame: form.frame,
+                corners: form.corners,
+                seriesId: form.series_id,
+                minPriceInr: minCandidatePrice
+              }}
+              products={products}
+              seriesList={seriesList}
+              compare={compare}
+              setCompare={setCompare}
+              alsoBought={alsoBought}
+              setAlsoBought={setAlsoBought}
+              compareMeta={compareMeta}
+              setCompareMeta={setCompareMeta}
+              onOpenComparePicker={() => setPickerDrawer("compare")}
+              onOpenAlsoBoughtPicker={() => setPickerDrawer("also_bought")}
+            />
           </Section>
 
           <Section title="Visibility">
@@ -1767,6 +1804,29 @@ export function ProductEditor({ slug }: { slug?: string }) {
         selectedSeriesId={form.series_id}
         onSelectSeries={(nextSeriesId) => set("series_id", nextSeriesId)}
         onApplyDefaults={applySeriesDefaults}
+      />
+
+      <ProductPickerDrawer
+        open={pickerDrawer === "compare" || pickerDrawer === "also_bought"}
+        onClose={() => setPickerDrawer(null)}
+        title={
+          pickerDrawer === "compare"
+            ? "Pick Compare Similar Products"
+            : "Pick You May Also Like Products"
+        }
+        subtitle={
+          pickerDrawer === "compare"
+            ? "Choose up to 3 products with photos to compare side-by-side on the website."
+            : "Choose companion products shown in the recommendations shelf."
+        }
+        products={products}
+        categories={categories}
+        seriesList={seriesList}
+        currentProductId={id}
+        currentCategoryId={form.category_id}
+        selectedIds={pickerDrawer === "compare" ? compare : alsoBought}
+        onChangeSelected={pickerDrawer === "compare" ? setCompare : setAlsoBought}
+        maxCount={pickerDrawer === "compare" ? 3 : 12}
       />
     </div>
   );

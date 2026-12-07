@@ -94,3 +94,24 @@ export interface SeriesRecord {
   corners?: string | null;
   sizes?: string[] | null;
 }
+
+export interface RelatedProductCandidate {
+  id: string;
+  name: string;
+  slug: string;
+  category_id?: string;
+  series_id?: string | null;
+  board_type?: string;
+  surface_kind?: string;
+  double_sided?: boolean;
+  magnetic?: boolean;
+  surface?: string | null;
+  frame?: string | null;
+  corners?: string | null;
+  tags?: string[] | null;
+  cover_image?: string | null;
+  min_price_inr?: number | null;
+  max_price_inr?: number | null;
+  published?: boolean;
+  enquiry_only?: boolean;
+}

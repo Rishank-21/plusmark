@@ -16,7 +16,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Breadcrumbs } from "@/components/ui/Nav";
 import { SizeSelector } from "@/components/commerce/SizeSelector";
 import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
-import { brand, categories, frameSiblingsFor, getProduct, getSeries, matchingVariantForSize, skuForVariant } from "@/lib/catalog";
+import { bestMatchingVariantForFrame, brand, categories, frameSiblingsFor, getProduct, getSeries, matchingVariantForSize, resolveProductAPlus, skuForVariant } from "@/lib/catalog";
 import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST, STORAGE_KEYS } from "@/lib/config";
 import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
@@ -48,6 +48,7 @@ interface FrameChoiceItem {
   seriesKey: string;
   frameTitle: string;
   target: Variant;
+  exactSize: boolean;
   isCurrent: boolean;
 }
 
@@ -96,6 +97,11 @@ function FrameSwitcher({
                 />
               </span>
               <span className="whitespace-nowrap">{choice.frameTitle}</span>
+              {!choice.exactSize && !choice.isCurrent && (
+                <span className="whitespace-nowrap text-[0.7rem] font-normal text-muted">
+                  ({choice.target.size.label.replace(/\s*x\s*/gi, "×")})
+                </span>
+              )}
               {choice.isCurrent && <Check className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden />}
             </>
           );
@@ -204,6 +210,7 @@ export function ProductApp({
     : null;
   const category = categories.find((item) => item.id === product.categoryId);
   const series = getSeries(product.seriesId);
+  const activeFrameSeries = getSeries(product.frameSeries ?? product.seriesId);
   const badge = PRODUCT_BADGES[product.slug];
   const socialProof = PRODUCT_SOCIAL_PROOF[product.slug];
   const activeSku = skuForVariant(variant, colour);
@@ -240,17 +247,18 @@ export function ProductApp({
   const savings = mrp !== null && price !== null && visibleDiscount !== null && mrp > price ? mrp - price : null;
 
   const frameChoices = useMemo(() => {
-    if (siblings.length <= 1 || !variant) return [];
+    if (siblings.length <= 1) return [];
     return siblings
       .map((sibling) => {
         const sibSeries = getSeries(sibling.frameSeries ?? sibling.seriesId);
-        const sameSizeMatch = matchingVariantForSize(sibling, variant.size.label, variant.packQty);
-        if (!sameSizeMatch || !sameSizeMatch.available) return null;
+        const match = bestMatchingVariantForFrame(sibling, variant?.size.label, variant?.packQty);
+        if (!match) return null;
         return {
           sibling,
           seriesKey: sibling.frameSeries ?? sibling.seriesId ?? "",
           frameTitle: sibSeries?.name ?? sibling.frameSeries ?? sibling.frame ?? sibling.name,
-          target: sameSizeMatch,
+          target: match.variant,
+          exactSize: match.exactSize,
           isCurrent: sibling.slug === product.slug
         };
       })
@@ -366,9 +374,14 @@ export function ProductApp({
     return () => window.removeEventListener("hashchange", syncHash);
   }, []);
 
+  const storyMedia = useMemo(
+    () => resolveProductAPlus(product, variant),
+    [product, variant]
+  );
+
   const hasShowcase = useMemo(
-    () => resolveStoryPanels(product.slug, product.name, product.aPlusMedia).length > 0,
-    [product.slug, product.name, product.aPlusMedia]
+    () => resolveStoryPanels(product.slug, product.name, storyMedia).length > 0,
+    [product.slug, product.name, storyMedia]
   );
 
   const horizontalSections: { id: DetailSectionId; label: string; trailing?: ReactNode }[] = [
@@ -474,10 +487,10 @@ export function ProductApp({
                 selectedVariant={variant}
                 selectedColour={colour}
               />
-              {variant && (
+              {frameChoices.length > 1 && (
                 <FrameSwitcher
                   choices={frameChoices}
-                  seriesName={series?.name}
+                  seriesName={activeFrameSeries?.name}
                   colour={colour}
                   compact
                   className="pt-3 lg:hidden"
@@ -638,9 +651,9 @@ export function ProductApp({
                           style={
                             active
                               ? {
-                                  backgroundColor: "var(--pm-paper-tint)",
-                                  color: "var(--pm-paper-ink)"
-                                }
+                                backgroundColor: "var(--pm-paper-tint)",
+                                color: "var(--pm-paper-ink)"
+                              }
                               : undefined
                           }
                         >
@@ -685,10 +698,10 @@ export function ProductApp({
                   showLegend={false}
                   showHelper={false}
                 />
-                {variant && (
+                {frameChoices.length > 1 && (
                   <FrameSwitcher
                     choices={frameChoices}
-                    seriesName={series?.name}
+                    seriesName={activeFrameSeries?.name}
                     colour={colour}
                     className="hidden pt-3.5 lg:block"
                   />
@@ -797,7 +810,7 @@ export function ProductApp({
 
         {hasShowcase && (
           <section aria-label="Product showcase" className="pm-shell scroll-mt-24 pt-6 lg:scroll-mt-32 lg:pt-10">
-            <ProductStory slug={product.slug} name={product.name} media={product.aPlusMedia} embedded />
+            <ProductStory slug={product.slug} name={product.name} media={storyMedia} embedded />
           </section>
         )}
 

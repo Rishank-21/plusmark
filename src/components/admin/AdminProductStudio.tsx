@@ -27,6 +27,7 @@ import {
   X
 } from "lucide-react";
 import { PickerFieldButton } from "@/components/admin/CatalogPickerDrawers";
+import { CompareSimilarEditor } from "@/components/admin/CompareSimilarEditor";
 import { SpecBuilder } from "@/components/admin/SpecBuilder";
 import { AmazonBlackLogo, FlipkartBlackLogo, MarketplaceChips } from "@/components/product/MarketplaceChips";
 import type {
@@ -34,6 +35,7 @@ import type {
   MediaItem,
   Option,
   ProductFormState,
+  RelatedProductCandidate,
   SeriesRecord,
   SpecRow,
   Variant
@@ -53,7 +55,6 @@ import type { ProductCompareMeta } from "@/lib/compare-meta";
 import { localProductImages } from "@/lib/local-assets";
 import { extractGoogleDriveId, imageUrl, normalizeMediaInput } from "@/lib/media";
 import { swatchHexForColour } from "@/lib/product-colours";
-import type { BoardType, SurfaceKind, UsageLevel } from "@/types";
 
 const NOTICE_BOARD_DEFAULT_COLOURS = ["Royal Blue", "Navy Blue", "Green", "Maroon", "Light Grey", "Red"];
 
@@ -123,6 +124,8 @@ export function AdminProductStudio({
   onApplyQuickFillPrice,
   onOpenCategoryPicker,
   onOpenCollectionPicker,
+  onOpenComparePicker,
+  onOpenAlsoBoughtPicker,
   onPatchVariant,
   onApplyBulkDiscount,
   onDiscountVariantRow,
@@ -146,17 +149,7 @@ export function AdminProductStudio({
   setVariants: (next: Variant[]) => void;
   categories: CategoryRecord[];
   seriesList: SeriesRecord[];
-  products: {
-    id: string;
-    name: string;
-    slug: string;
-    category_id?: string;
-    series_id?: string | null;
-    board_type?: string;
-    surface_kind?: string;
-    double_sided?: boolean;
-    tags?: string[] | null;
-  }[];
+  products: RelatedProductCandidate[];
   compare: string[];
   setCompare: (ids: string[]) => void;
   alsoBought: string[];
@@ -188,6 +181,8 @@ export function AdminProductStudio({
   onApplyQuickFillPrice?: (price: string, onlyBlank: boolean) => void;
   onOpenCategoryPicker?: () => void;
   onOpenCollectionPicker?: () => void;
+  onOpenComparePicker?: () => void;
+  onOpenAlsoBoughtPicker?: () => void;
   onPatchVariant: (i: number, patch: Partial<Variant>) => void;
   onApplyBulkDiscount: (pct: number) => void;
   onDiscountVariantRow: (v: Variant, pct: number) => Variant;
@@ -321,7 +316,12 @@ export function AdminProductStudio({
     return null;
   })();
 
-  const otherProducts = products.filter((p) => p.id !== id);
+  const minPreviewPrice = (() => {
+    const nums = variants
+      .map((v) => num(String(v.price_inr)))
+      .filter((n): n is number => n !== null && Number.isFinite(n) && n > 0);
+    return nums.length > 0 ? Math.min(...nums) : null;
+  })();
 
   const jumpToMenu = (tab: "details" | "delivery" | "care" | "reviews" | "showcase" | "compare") => {
     setActiveMenuTab(tab);
@@ -1680,112 +1680,55 @@ export function AdminProductStudio({
                   id: "details" as const,
                   label: "Product Details & Specifications",
                   content: (
-                    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start">
-                      <div>
-                        <h3 className="font-display text-lg font-bold text-ink">Overview</h3>
+                    <div className="flex flex-col gap-6">
+                      <div className="rounded-2xl bg-subtle/45 p-4">
+                        <h3 className="font-display text-lg font-bold text-ink">Product Overview (Description)</h3>
                         <p className="mt-0.5 text-caption text-muted">
-                          First paragraph appears directly beneath Add to cart; remaining paragraphs & specs appear inside this tab.
+                          First paragraph appears directly under &ldquo;Buy Now / Add to Cart&rdquo;; remaining paragraphs appear here on the website.
                         </p>
                         <textarea
-                          rows={8}
+                          rows={6}
                           value={form.description}
                           onChange={(e) => setField("description", e.target.value)}
-                          placeholder="Write detailed product description, features, room usage, and benefits..."
+                          placeholder="Write clear details about the board surface, frame strength, wall-mount hardware, and ideal use..."
                           className={classNames(
-                            "mt-3 min-h-[12rem] w-full rounded-2xl border p-4 text-body-sm leading-relaxed text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15",
-                            form.description.trim() ? "border-line-strong bg-surface" : "border-amber-300 bg-amber-50/50"
+                            "mt-3 min-h-[9rem] w-full rounded-2xl border-0 p-4 text-body-sm leading-relaxed text-ink focus:outline-none focus:ring-2 focus:ring-ink/15",
+                            form.description.trim() ? "bg-surface" : "bg-amber-50/80"
                           )}
                         />
                       </div>
 
-                      <div className="flex flex-col gap-4">
-                        <h3 className="font-display text-lg font-bold text-ink">Specifications</h3>
-
-                        <div className="rounded-2xl border border-line bg-surface p-4 text-body-sm">
-                          <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 py-1.5">
-                            <span className="font-medium text-muted">Surface</span>
-                            <input
-                              value={form.surface}
-                              onChange={(e) => setField("surface", e.target.value)}
-                              placeholder="e.g. High Gloss Marker HPL"
-                              className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-                            />
-                          </div>
-                          <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 py-1.5">
-                            <span className="font-medium text-muted">Frame</span>
-                            <input
-                              value={form.frame}
-                              onChange={(e) => setField("frame", e.target.value)}
-                              placeholder="e.g. Anodized aluminium"
-                              className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-                            />
-                          </div>
-                          <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 py-1.5">
-                            <span className="font-medium text-muted">Corners</span>
-                            <input
-                              value={form.corners}
-                              onChange={(e) => setField("corners", e.target.value)}
-                              placeholder="e.g. ABS Dual-Tone"
-                              className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-                            />
-                          </div>
-                          <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 py-1.5">
-                            <span className="font-medium text-muted">Board & Face</span>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <select
-                                value={form.board_type}
-                                onChange={(e) => setField("board_type", e.target.value as BoardType)}
-                                aria-label="Board type"
-                                className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption"
-                              >
-                                <option value="n/a">Not applicable</option>
-                                <option value="non-magnetic">Non-magnetic</option>
-                                <option value="magnetic">Magnetic</option>
-                                <option value="ceramic">Ceramic steel</option>
-                              </select>
-                              <select
-                                value={form.surface_kind}
-                                onChange={(e) => setField("surface_kind", e.target.value as SurfaceKind)}
-                                aria-label="Surface kind"
-                                className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption"
-                              >
-                                <option value="other">Other</option>
-                                <option value="marker">Marker (white)</option>
-                                <option value="chalk">Chalk</option>
-                                <option value="pin-up">Pin-up</option>
-                              </select>
-                              <label className="inline-flex items-center gap-1.5 text-caption">
-                                <input type="checkbox" checked={form.magnetic} onChange={(e) => setField("magnetic", e.target.checked)} />
-                                Magnetic
-                              </label>
-                              <label className="inline-flex items-center gap-1.5 text-caption">
-                                <input type="checkbox" checked={form.double_sided} onChange={(e) => setField("double_sided", e.target.checked)} />
-                                2-sided
-                              </label>
-                            </div>
-                          </div>
-                          {previewVariant && (
-                            <div className="grid grid-cols-[7.5rem_1fr] items-center gap-3 pt-1.5 text-caption">
-                              <span className="font-medium text-muted">Selected SKU</span>
-                              <span className="font-medium text-ink">
-                                {formatSizeBadge(previewVariant.title)}
-                                {sizeDimPreview ? ` (${sizeDimPreview})` : ""} · {previewVariant.sku}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="rounded-2xl border border-line bg-surface p-4">
-                          <SpecBuilder
-                            specs={specs}
-                            onChange={setSpecs}
-                            presets={presets}
-                            onSavePresets={onSavePresets}
-                            onApplyTemplateAttributes={onApplyTemplateAttributes}
-                            compact
-                          />
-                        </div>
-                      </div>
+                      <SpecBuilder
+                        specs={specs}
+                        onChange={setSpecs}
+                        presets={presets}
+                        onSavePresets={onSavePresets}
+                        onApplyTemplateAttributes={onApplyTemplateAttributes}
+                        boardFacts={{
+                          productName: form.name,
+                          surface: form.surface,
+                          frame: form.frame,
+                          corners: form.corners,
+                          board_type: form.board_type,
+                          surface_kind: form.surface_kind,
+                          magnetic: form.magnetic,
+                          double_sided: form.double_sided,
+                          sku: previewVariant?.sku,
+                          sizeLabel: previewVariant
+                            ? `${formatSizeBadge(previewVariant.title)}${sizeDimPreview ? ` (${sizeDimPreview})` : ""}`
+                            : undefined,
+                          hsn_code: form.hsn_code,
+                          onPatchCore: (patch) => {
+                            if (patch.surface !== undefined) setField("surface", patch.surface);
+                            if (patch.frame !== undefined) setField("frame", patch.frame);
+                            if (patch.corners !== undefined) setField("corners", patch.corners);
+                            if (patch.board_type !== undefined) setField("board_type", patch.board_type);
+                            if (patch.surface_kind !== undefined) setField("surface_kind", patch.surface_kind);
+                            if (patch.magnetic !== undefined) setField("magnetic", patch.magnetic);
+                            if (patch.double_sided !== undefined) setField("double_sided", patch.double_sided);
+                          }
+                        }}
+                      />
                     </div>
                   )
                 },
@@ -1916,7 +1859,7 @@ export function AdminProductStudio({
                                   type="button"
                                   disabled={i === 0}
                                   onClick={() => i > 0 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i - 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i - 1] : x)))}
-                                  className="text-muted hover:text-ink disabled:opacity-30"
+                                  className="rounded-full bg-surface px-2.5 py-1 text-muted hover:text-ink disabled:opacity-30"
                                 >
                                   Up
                                 </button>
@@ -1924,14 +1867,14 @@ export function AdminProductStudio({
                                   type="button"
                                   disabled={i === aPlusMedia.length - 1}
                                   onClick={() => i < aPlusMedia.length - 1 && setAPlusMedia(aPlusMedia.map((x, j) => (j === i + 1 ? aPlusMedia[i] : j === i ? aPlusMedia[i + 1] : x)))}
-                                  className="text-muted hover:text-ink disabled:opacity-30"
+                                  className="rounded-full bg-surface px-2.5 py-1 text-muted hover:text-ink disabled:opacity-30"
                                 >
                                   Down
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setAPlusMedia(aPlusMedia.filter((_, j) => j !== i))}
-                                  className="text-danger hover:underline"
+                                  className="rounded-full bg-red-50 px-3 py-1 font-semibold text-danger hover:bg-red-100"
                                 >
                                   Remove
                                 </button>
@@ -1972,186 +1915,29 @@ export function AdminProductStudio({
                   id: "compare" as const,
                   label: "Compare & Similar",
                   content: (
-                    <div className="flex flex-col gap-6">
-                      {!id ? (
-                        <p className="rounded-2xl bg-subtle/45 p-4 text-caption text-muted">
-                          Save the product once to pin comparison &amp; more-like-this picks. You can still configure comparison attributes below.
-                        </p>
-                      ) : (
-                        <div className="grid gap-6 lg:grid-cols-2">
-                          {[
-                            {
-                              title: "Compare Similar (max 3)",
-                              list: compare,
-                              setList: setCompare
-                            },
-                            {
-                              title: "More Like This / You May Also Like",
-                              list: alsoBought,
-                              setList: setAlsoBought
-                            }
-                          ].map((group) => (
-                            <div key={group.title} className="rounded-2xl bg-subtle/45 p-4">
-                              <p className="text-body-sm font-bold text-ink">{group.title}</p>
-                              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                {group.list.map((pid, idx) => {
-                                  const peer = products.find((p) => p.id === pid);
-                                  return (
-                                    <span key={pid} className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-caption">
-                                      <span>{idx + 1}. {peer?.name ?? pid}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => group.setList(group.list.filter((x) => x !== pid))}
-                                        className="text-muted hover:text-danger"
-                                      >
-                                        ×
-                                      </button>
-                                    </span>
-                                  );
-                                })}
-                                {group.list.length === 0 && (
-                                  <span className="text-caption text-muted">Automatic storefront matches</span>
-                                )}
-                              </div>
-                              <select
-                                value=""
-                                onChange={(e) => e.target.value && group.list.length < 12 && group.setList([...group.list, e.target.value])}
-                                className="mt-3 h-9 w-full rounded-xl border-0 bg-surface px-3 text-caption"
-                              >
-                                <option value="">+ Pin product…</option>
-                                {otherProducts
-                                  .filter((p) => !group.list.includes(p.id))
-                                  .map((p) => (
-                                    <option key={p.id} value={p.id}>{p.name}</option>
-                                  ))}
-                              </select>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="rounded-2xl bg-subtle/45 p-4">
-                        <p className="text-body-sm font-bold text-ink">Comparison Table Attributes</p>
-                        <p className="mt-0.5 text-caption text-muted">
-                          Shown in the &ldquo;Compare with similar&rdquo; table on the product page (or filled automatically by AI Copilot).
-                        </p>
-                        <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                          <label className="flex flex-col gap-1 sm:col-span-2">
-                            <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Best for</span>
-                            <input
-                              value={compareMeta.bestFor ?? ""}
-                              onChange={(e) => setCompareMeta({ ...compareMeta, bestFor: e.target.value })}
-                              placeholder="e.g. Daily classrooms, training rooms, corporate offices"
-                              className="h-9 rounded-xl border-0 bg-surface px-3 text-caption focus:outline-none focus:ring-2 focus:ring-ink/15"
-                            />
-                          </label>
-                          <label className="flex flex-col gap-1">
-                            <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Usage level</span>
-                            <select
-                              value={compareMeta.usageLevel ?? ""}
-                              onChange={(e) =>
-                                setCompareMeta({
-                                  ...compareMeta,
-                                  usageLevel: (e.target.value || null) as UsageLevel | null
-                                })
-                              }
-                              className="h-9 rounded-xl border-0 bg-surface px-3 text-caption"
-                            >
-                              <option value="">Auto from series</option>
-                              <option value="light">Light</option>
-                              <option value="regular">Regular</option>
-                              <option value="daily-intensive">Daily intensive</option>
-                            </select>
-                          </label>
-                        </div>
-
-                        <div className="mt-3 flex flex-wrap items-center gap-3">
-                          <label className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-caption text-ink">
-                            <span>Lockable:</span>
-                            <select
-                              value={compareMeta.lockable === true ? "yes" : compareMeta.lockable === false ? "no" : "auto"}
-                              onChange={(e) =>
-                                setCompareMeta({
-                                  ...compareMeta,
-                                  lockable: e.target.value === "yes" ? true : e.target.value === "no" ? false : null
-                                })
-                              }
-                              className="border-0 bg-transparent text-caption font-semibold text-ink focus:outline-none"
-                            >
-                              <option value="auto">Auto</option>
-                              <option value="yes">Yes</option>
-                              <option value="no">No</option>
-                            </select>
-                          </label>
-                        </div>
-
-                        <div className="mt-4 flex flex-col gap-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
-                              Custom comparison rows
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const cur = { ...(compareMeta.attributes ?? {}) };
-                                let key = "Attribute";
-                                let n = 1;
-                                while (Object.prototype.hasOwnProperty.call(cur, key)) {
-                                  n += 1;
-                                  key = `Attribute ${n}`;
-                                }
-                                cur[key] = "";
-                                setCompareMeta({ ...compareMeta, attributes: cur });
-                              }}
-                              className="inline-flex h-7 items-center gap-1 rounded-full bg-surface px-3 text-[0.75rem] font-medium text-ink hover:bg-hair"
-                            >
-                              <Plus className="size-3" aria-hidden />
-                              Add row
-                            </button>
-                          </div>
-                          {Object.entries(compareMeta.attributes ?? {}).map(([attrKey, attrVal], idx) => (
-                            <div key={idx} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
-                              <input
-                                value={attrKey}
-                                placeholder="Row label (e.g. Warranty)"
-                                onChange={(e) => {
-                                  const entries = Object.entries(compareMeta.attributes ?? {});
-                                  const next: Record<string, string> = {};
-                                  entries.forEach(([k, v], i) => {
-                                    next[i === idx ? e.target.value : k] = v;
-                                  });
-                                  setCompareMeta({ ...compareMeta, attributes: next });
-                                }}
-                                className="h-9 rounded-xl border-0 bg-surface px-3 text-caption"
-                              />
-                              <input
-                                value={attrVal}
-                                placeholder="Value (e.g. 2 Years)"
-                                onChange={(e) => {
-                                  const next = { ...(compareMeta.attributes ?? {}) };
-                                  next[attrKey] = e.target.value;
-                                  setCompareMeta({ ...compareMeta, attributes: next });
-                                }}
-                                className="h-9 rounded-xl border-0 bg-surface px-3 text-caption"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const entries = Object.entries(compareMeta.attributes ?? {}).filter((_, i) => i !== idx);
-                                  setCompareMeta({
-                                    ...compareMeta,
-                                    attributes: entries.length ? Object.fromEntries(entries) : null
-                                  });
-                                }}
-                                className="px-2 text-caption text-muted hover:text-danger"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
+                    <CompareSimilarEditor
+                      productId={id}
+                      currentProduct={{
+                        slug: form.slug || slugParam || "product",
+                        name: form.name,
+                        coverImage: media.find((m) => m.public_id.trim())?.public_id.trim() ?? null,
+                        surface: form.surface,
+                        frame: form.frame,
+                        corners: form.corners,
+                        seriesId: form.series_id,
+                        minPriceInr: minPreviewPrice
+                      }}
+                      products={products}
+                      seriesList={seriesList}
+                      compare={compare}
+                      setCompare={setCompare}
+                      alsoBought={alsoBought}
+                      setAlsoBought={setAlsoBought}
+                      compareMeta={compareMeta}
+                      setCompareMeta={setCompareMeta}
+                      onOpenComparePicker={() => onOpenComparePicker?.()}
+                      onOpenAlsoBoughtPicker={() => onOpenAlsoBoughtPicker?.()}
+                    />
                   )
                 }
               ]

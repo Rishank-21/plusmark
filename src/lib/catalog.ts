@@ -37,6 +37,7 @@ interface RawVariantEntry {
 interface DriveManifestEntry {
   media?: string[];
   aPlusMedia?: string[];
+  aPlusBySize?: Record<string, string[]>;
   bySize?: Record<string, string[]>;
   byPack?: Record<string, string>;
   byColour?: Record<string, { default?: string[]; bySize?: Record<string, string[]> }>;
@@ -540,6 +541,24 @@ export function resolveProductGallery(
     ids = entry.bySize[sizeLabel];
   }
 
+  // Ensure curated manifest galleries/fixes supersede stale partial DB overrides
+  if (!ids && entry.media && entry.media.length > 0) {
+    const firstLiveId = product.media[0]?.publicId ?? "";
+    const isStaleGraphicClip =
+      product.slug === "heavy-duty-clear-acrylic-clipboard" &&
+      firstLiveId.includes("1gNrLLm-paNDIU90kRE6i-dN8PLR_H_aI");
+    const isStaleMetallicCeramicChalk =
+      product.slug === "deluxe-standard-ceramic-chalk-board" &&
+      firstLiveId.includes("1GZK4CHWI5QbdKfTDLv3o_07GGGi7mmii");
+    const isIncompleteManifestGallery =
+      Object.keys(entry.bySize ?? {}).length === 0 &&
+      Object.keys(entry.byColour ?? {}).length === 0 &&
+      product.media.length < entry.media.length;
+    if (product.media.length === 0 || isStaleGraphicClip || isStaleMetallicCeramicChalk || isIncompleteManifestGallery) {
+      ids = entry.media;
+    }
+  }
+
   if (!ids || ids.length === 0) return product.media;
 
   // Put explicit pack hero photo first when e.g. Pack of 2 / Pack of 4 has a dedicated lead shot
@@ -555,6 +574,43 @@ export function resolveProductGallery(
     width: 1400,
     height: 1400,
     source: "product"
+  }));
+}
+
+/**
+ * Resolves the best ordered A+ feature banners for the active product & size,
+ * switching the lead banner dynamically to the size-matched hero banner when available.
+ */
+export function resolveProductAPlus(
+  product: Product,
+  variant?: Variant | null
+): MediaAsset[] {
+  const entry = DRIVE_MANIFEST[product.slug];
+  const sizeLabel = variant?.size.label;
+  const bySizeIds = sizeLabel ? entry?.aPlusBySize?.[sizeLabel] : undefined;
+  const fallbackIds = entry?.aPlusMedia ?? [];
+
+  const chosen = bySizeIds && bySizeIds.length > 0 ? bySizeIds : null;
+  if (chosen) {
+    return chosen.map((publicId, idx) => ({
+      publicId,
+      alt: `${product.name}${sizeLabel ? ` ${sizeLabel}` : ""} — feature banner ${idx + 1}`,
+      width: 1600,
+      height: 1000,
+      source: "a_plus"
+    }));
+  }
+
+  if (product.aPlusMedia && product.aPlusMedia.length > 0) {
+    return product.aPlusMedia;
+  }
+
+  return fallbackIds.map((publicId, idx) => ({
+    publicId,
+    alt: `${product.name} — feature banner ${idx + 1}`,
+    width: 1600,
+    height: 1000,
+    source: "a_plus"
   }));
 }
 
@@ -583,6 +639,12 @@ export function canonicalFrameSeries(
   for (const sid of SERIES_ORDER) {
     if (hay.includes(sid) || hay.includes(sid.replace("-", " "))) return sid;
   }
+  if (hay.includes("metallic")) return "metallic-premium";
+  if (hay.includes("deluxe")) return "deluxe-standard";
+  if (hay.includes("eco") && (hay.includes("dual-tone") || hay.includes("dual tone") || hay.includes("premium"))) {
+    return "eco-premium";
+  }
+  if (hay.includes("eco")) return "eco-regular";
   return seriesId ?? null;
 }
 
@@ -674,6 +736,52 @@ export function matchingVariantForSize(
     target.variants.find((v) => v.size.label === sizeLabel) ??
     null
   );
+}
+
+/**
+ * Matches a sibling frame's closest available variant so every available frame option
+ * remains visible in the PDP frame switcher even when the current size is narrower
+ * than that frame's size range (e.g., 1x1 ft Eco -> 2x3 ft Metallic / 3x4 ft Deluxe).
+ */
+export function bestMatchingVariantForFrame(
+  target: Product,
+  sizeLabel?: string | null,
+  packQty?: number | null
+): { variant: Variant; exactSize: boolean } | null {
+  const exact = matchingVariantForSize(target, sizeLabel, packQty);
+  if (exact && exact.available) {
+    return { variant: exact, exactSize: true };
+  }
+
+  const available = target.variants.filter((v) => v.available);
+  if (available.length === 0) return null;
+
+  const single = available.filter((v) => (v.packQty ?? 1) === 1);
+  const pool = single.length > 0 ? single : available;
+
+  if (sizeLabel) {
+    const dim = /^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i.exec(sizeLabel);
+    if (dim) {
+      const targetArea = Number(dim[1]) * Number(dim[2]);
+      let closest: Variant | null = null;
+      let bestDelta = Number.POSITIVE_INFINITY;
+      for (const candidate of pool) {
+        const cdim = /^(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/i.exec(candidate.size.label);
+        if (!cdim) continue;
+        const delta = Math.abs(Number(cdim[1]) * Number(cdim[2]) - targetArea);
+        if (delta < bestDelta) {
+          bestDelta = delta;
+          closest = candidate;
+        }
+      }
+      if (closest) return { variant: closest, exactSize: false };
+    }
+  }
+
+  const fallback =
+    pool.find((v) => v.priceInr !== null && v.priceMode !== "on_request") ??
+    pool[0];
+  return fallback ? { variant: fallback, exactSize: false } : null;
 }
 
 /* ------------------------------ live overlay ------------------------------ */
@@ -1220,7 +1328,7 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
       doubleSided: product.doubleSided,
       tags: product.tags
     });
-    product.frameSeries = canonicalFrameSeries(product.seriesId, product.slug, product.frame);
+    product.frameSeries = canonicalFrameSeries(product.seriesId, product.slug, product.frame) ?? product.frameSeries;
     if (entry.videoId !== undefined) product.videoId = entry.videoId;
     if (entry.media && entry.media.length > 0) product.media = entry.media;
     if (entry.aPlusMedia && entry.aPlusMedia.length > 0) product.aPlusMedia = entry.aPlusMedia;
