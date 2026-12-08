@@ -306,7 +306,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateOrderStatus = useCallback((id: string, status: Order["status"]) => {
-    setOrders((current) => current.map((order) => (order.id === id ? { ...order, status } : order)));
+    setOrders((current) =>
+      current.map((order) =>
+        order.id === id
+          ? {
+              ...order,
+              status,
+              ...(status === "cancelled" && !order.cancelledAt ? { cancelledAt: new Date().toISOString() } : {})
+            }
+          : order
+      )
+    );
   }, []);
 
   const submitEnquiry = useCallback((enquiry: BulkEnquiry) => {

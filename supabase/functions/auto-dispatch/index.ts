@@ -1,0 +1,344 @@
+// Cron / Background worker: Auto-assigns 3PL delivery partners for orders
+// whose customer cancellation period has ended (when order is NOT set to Manual).
+import { adminClient, callerClient, json, preflight, timingSafeEqual } from "../_shared/common.ts";
+
+interface DueOrderBundle {
+  order: {
+    id: string;
+    order_number: string;
+    placed_at: string;
+    payment_method: string;
+    total_inr: number;
+    email: string;
+    shipping_address: {
+      recipient_name?: string;
+      recipientName?: string;
+      phone?: string;
+      line1?: string;
+      line2?: string;
+      city?: string;
+      state?: string;
+      pincode?: string;
+    };
+  };
+  items: {
+    name: string;
+    sku?: string;
+    quantity: number;
+    variant_label?: string;
+    unit_price_inr?: number;
+    line_total_inr?: number;
+    hsn_code?: string;
+  }[];
+}
+
+function cleanPhone(raw: string | undefined, fb: string): string {
+  const d = String(raw ?? fb).replace(/\D/g, "");
+  return d.length >= 10 ? d.slice(-10) : "9898000000";
+}
+
+function addDays(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+function estimateParcel(
+  items: DueOrderBundle["items"],
+  settings: Record<string, unknown>
+): { weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number } {
+  const defL = Number(settings.defaultLengthCm) || 95;
+  const defB = Number(settings.defaultBreadthCm) || 65;
+  const defH = Number(settings.defaultHeightCm) || 8;
+  const defW = Number(settings.defaultWeightGrams) || 3500;
+  const pad = Number(settings.packagePaddingCm) || 5;
+  if (!items || items.length === 0) return { weightGrams: defW, lengthCm: defL, breadthCm: defB, heightCm: defH };
+
+  let w = 0, maxL = 0, maxB = 0, h = 0;
+  for (const it of items) {
+    const qty = Math.max(1, Number(it.quantity) || 1);
+    const lbl = String(it.variant_label ?? "");
+    const m = lbl.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/i);
+    const lCm = m ? Math.max(Number(m[1]), Number(m[2])) * 30.48 : defL;
+    const bCm = m ? Math.min(Number(m[1]), Number(m[2])) * 30.48 : defB;
+    maxL = Math.max(maxL, Math.round(lCm + pad));
+    maxB = Math.max(maxB, Math.round(bCm + pad));
+    h += Math.min(qty * 3.2, 24);
+    const sqFt = (lCm * bCm) / 929.03;
+    w += Math.max(850, Math.round(sqFt * 650 + 450)) * qty;
+  }
+  return {
+    weightGrams: Math.max(500, Math.round(w || defW)),
+    lengthCm: Math.max(15, maxL || defL),
+    breadthCm: Math.max(15, maxB || defB),
+    heightCm: Math.max(4, Math.min(90, Math.round(h + 3)))
+  };
+}
+
+// deno-lint-ignore no-explicit-any
+async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: Record<string, unknown>) {
+  const o = bundle.order;
+  const addr = o.shipping_address ?? {};
+  const dropPin = String(addr.pincode ?? "").trim();
+  const originPin = String(settings.pincode ?? "382405").trim();
+  const parcel = estimateParcel(bundle.items ?? [], settings);
+  const weightKg = Math.max(0.5, Math.round((parcel.weightGrams / 1000) * 100) / 100);
+  const creds = (prov.credentials ?? {}) as Record<string, string>;
+  const schedulePickup = settings.autoSchedulePickup !== false;
+
+  if (!/^[1-9][0-9]{5}$/.test(dropPin)) {
+    throw new Error("Order shipping address is missing a valid 6-digit PIN code.");
+  }
+
+  // Sandbox mode simulation
+  if (prov.mode !== "live") {
+    const prefix = prov.id === "shiprocket" ? "SR" : prov.id === "delhivery" ? "DLV" : prov.id === "amazon_shipping" ? "AMZ" : "C3P";
+    const suffix = `${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 899)}`;
+    const awb = `${prefix}${suffix}`;
+    const tpl =
+      prov.id === "shiprocket"
+        ? `https://shiprocket.co/tracking/${awb}`
+        : prov.id === "delhivery"
+          ? `https://www.delhivery.com/track/package/${awb}`
+          : prov.id === "amazon_shipping"
+            ? `https://track.amazon.in/tracking/${awb}`
+            : `https://track.example.com/${awb}`;
+    const factor = originPin.slice(0, 2) === dropPin.slice(0, 2) ? 1 : 1.35;
+    const rate = Math.round((78 + weightKg * 46) * factor + (o.payment_method === "cod" ? 45 : 0));
+
+    return {
+      provider: prov.id,
+      carrierId: prov.id,
+      carrierName: `${prov.name} (Sandbox)`,
+      serviceName: "Auto Assigned",
+      awb,
+      trackingUrl: tpl,
+      providerOrderId: `${prefix}-${o.order_number}`,
+      providerShipmentId: `${prefix}-SHP-${suffix}`,
+      labelUrl: null,
+      pickupToken: schedulePickup ? `PKP-${suffix.slice(-5)}` : null,
+      shippingCostInr: rate,
+      parcel,
+      etaFrom: addDays(2),
+      etaTo: addDays(5),
+      raw: { sandbox: true, autoDispatchedAt: new Date().toISOString() }
+    };
+  }
+
+  if (prov.id === "shiprocket") {
+    const email = (creds.email || Deno.env.get("SHIPROCKET_EMAIL") || "").trim();
+    const password = (creds.password || Deno.env.get("SHIPROCKET_PASSWORD") || "").trim();
+    if (!email || !password) throw new Error("Shiprocket Live credentials missing.");
+
+    const authRes = await fetch("https://apiv2.shiprocket.in/v1/external/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const authJson = await authRes.json().catch(() => ({}));
+    if (!authRes.ok || !authJson.token) throw new Error(`Shiprocket auth failed: ${authRes.status}`);
+
+    const headers = { "Content-Type": "application/json", Authorization: `Bearer ${authJson.token}` };
+    const createRes = await fetch("https://apiv2.shiprocket.in/v1/external/orders/create/adhoc", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        order_id: o.order_number,
+        order_date: new Date(o.placed_at).toISOString().slice(0, 16).replace("T", " "),
+        pickup_location: creds.pickupLocation || settings.pickupName || "Primary",
+        billing_customer_name: (addr.recipient_name || addr.recipientName || "Customer").split(" ")[0],
+        billing_last_name: (addr.recipient_name || addr.recipientName || "").split(" ").slice(1).join(" ") || ".",
+        billing_address: addr.line1 || "",
+        billing_address_2: addr.line2 || "",
+        billing_city: addr.city || "",
+        billing_pincode: dropPin,
+        billing_state: addr.state || "",
+        billing_country: "India",
+        billing_email: o.email,
+        billing_phone: cleanPhone(addr.phone, String(settings.phone ?? "")),
+        shipping_is_billing: true,
+        order_items: (bundle.items ?? []).map((it) => ({
+          name: it.name.slice(0, 180),
+          sku: it.sku || "BOARD",
+          units: it.quantity,
+          selling_price: String(Math.max(1, Math.round(it.unit_price_inr ?? 500))),
+          hsn: Number(String(it.hsn_code ?? "96100000").replace(/\D/g, "")) || 96100000
+        })),
+        payment_method: o.payment_method === "cod" ? "COD" : "Prepaid",
+        sub_total: Math.max(1, Math.round(o.total_inr)),
+        length: parcel.lengthCm,
+        breadth: parcel.breadthCm,
+        height: parcel.heightCm,
+        weight: weightKg
+      })
+    });
+    const created = await createRes.json().catch(() => ({}));
+    if (!createRes.ok || !created.shipment_id) {
+      throw new Error(`Shiprocket create failed: ${created.message || createRes.status}`);
+    }
+
+    const awbRes = await fetch("https://apiv2.shiprocket.in/v1/external/courier/assign/awb", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shipment_id: created.shipment_id })
+    });
+    const awbJson = await awbRes.json().catch(() => ({}));
+    const awb = awbJson?.response?.data?.awb_code;
+    if (!awbRes.ok || !awb) {
+      throw new Error(`Shiprocket AWB assign failed: ${awbJson.message || awbRes.status}`);
+    }
+
+    if (schedulePickup) {
+      await fetch("https://apiv2.shiprocket.in/v1/external/courier/generate/pickup", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ shipment_id: [created.shipment_id] })
+      }).catch(() => null);
+    }
+
+    return {
+      provider: "shiprocket",
+      carrierId: "shiprocket",
+      carrierName: `Shiprocket · ${awbJson.response.data.courier_name || "Auto"}`,
+      serviceName: "Auto Assigned",
+      awb,
+      trackingUrl: `https://shiprocket.co/tracking/${awb}`,
+      providerOrderId: String(created.order_id ?? o.order_number),
+      providerShipmentId: String(created.shipment_id),
+      labelUrl: null,
+      pickupToken: schedulePickup ? "SCHEDULED" : null,
+      shippingCostInr: awbJson.response.data.freight_charges ?? null,
+      parcel,
+      etaFrom: null,
+      etaTo: null,
+      raw: awbJson
+    };
+  }
+
+  if (prov.id === "delhivery") {
+    const token = (creds.apiToken || Deno.env.get("DELHIVERY_API_TOKEN") || "").trim();
+    if (!token) throw new Error("Delhivery Live token missing.");
+    const host = String(creds.useStaging ?? "").toLowerCase() === "true" ? "https://staging-express.delhivery.com" : "https://track.delhivery.com";
+    const cmuData = {
+      shipments: [
+        {
+          name: addr.recipient_name || addr.recipientName || "Customer",
+          add: `${addr.line1 || ""}${addr.line2 ? `, ${addr.line2}` : ""}`,
+          pin: dropPin,
+          city: addr.city || "",
+          state: addr.state || "",
+          country: "India",
+          phone: cleanPhone(addr.phone, String(settings.phone ?? "")),
+          order: o.order_number,
+          payment_mode: o.payment_method === "cod" ? "COD" : "Prepaid",
+          return_pin: originPin,
+          products_desc: (bundle.items ?? []).map((i) => `${i.name} x${i.quantity}`).join(", ").slice(0, 200),
+          cod_amount: o.payment_method === "cod" ? String(Math.round(o.total_inr)) : "0",
+          total_amount: String(Math.round(o.total_inr)),
+          weight: String(parcel.weightGrams),
+          shipping_mode: "Surface"
+        }
+      ],
+      pickup_location: { name: creds.pickupLocation || String(settings.pickupName ?? "Primary") }
+    };
+    const res = await fetch(`${host}/api/cmu/create.json`, {
+      method: "POST",
+      headers: { Authorization: `Token ${token}`, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ format: "json", data: JSON.stringify(cmuData) }).toString()
+    });
+    const j = await res.json().catch(() => ({}));
+    const awb = j?.packages?.[0]?.waybill;
+    if (!res.ok || !j.success || !awb) throw new Error(`Delhivery manifest failed: ${j.rmk || res.status}`);
+    return {
+      provider: "delhivery",
+      carrierId: "delhivery",
+      carrierName: "Delhivery Surface",
+      serviceName: "Surface",
+      awb,
+      trackingUrl: `https://www.delhivery.com/track/package/${awb}`,
+      providerOrderId: o.order_number,
+      providerShipmentId: awb,
+      labelUrl: null,
+      pickupToken: null,
+      shippingCostInr: null,
+      parcel,
+      etaFrom: null,
+      etaTo: null,
+      raw: j
+    };
+  }
+
+  throw new Error(`Provider ${prov.id} live background auto-booking requires manual booking or Admin trigger.`);
+}
+
+Deno.serve(async (req) => {
+  const pre = preflight(req);
+  if (pre) return pre;
+  if (req.method !== "POST") return json(req, { error: "method_not_allowed" }, 405);
+
+  const secret = Deno.env.get("NOTIFICATION_JOB_SECRET") ?? "";
+  const provided = req.headers.get("x-job-secret") ?? "";
+  let authorised = secret.length >= 16 && provided.length > 0 && timingSafeEqual(secret, provided);
+  if (!authorised) {
+    const { data } = await callerClient(req).rpc("is_admin");
+    authorised = data === true;
+  }
+  if (!authorised) return json(req, { error: "forbidden" }, 403);
+
+  const db = adminClient();
+  const [{ data: dueRaw, error: dueErr }, { data: provsRaw }, { data: cfgRaw }] = await Promise.all([
+    db.rpc("claim_due_auto_dispatch_orders", { p_limit: 10 }),
+    db.from("logistics_providers").select("*").eq("enabled", true).order("priority"),
+    db.from("site_content").select("value").eq("key", "logistics_settings").maybeSingle()
+  ]);
+
+  if (dueErr) return json(req, { ok: false, error: dueErr.message }, 500);
+  const dueOrders = (Array.isArray(dueRaw) ? dueRaw : []) as DueOrderBundle[];
+  if (dueOrders.length === 0) return json(req, { ok: true, processed: 0, assigned: 0, failed: 0 });
+
+  const settings = (cfgRaw?.value && typeof cfgRaw.value === "object" ? cfgRaw.value : {}) as Record<string, unknown>;
+  const providers = (provsRaw ?? []) as { id: string; name: string; priority: number }[];
+  if (providers.length === 0) return json(req, { ok: true, processed: 0, message: "no_enabled_providers" });
+
+  const preferredId = String(settings.defaultProvider ?? "shiprocket");
+  const primaryProv = providers.find((p) => p.id === preferredId) ?? providers[0];
+
+  let assigned = 0;
+  let failed = 0;
+
+  for (const bundle of dueOrders) {
+    try {
+      const booked = await dispatchSingleOrder(bundle, primaryProv, settings);
+      await db.rpc("complete_auto_dispatch_order", {
+        p_order_id: bundle.order.id,
+        p_ok: true,
+        p_provider: booked.provider,
+        p_carrier_id: booked.carrierId,
+        p_carrier_name: booked.carrierName,
+        p_service_name: booked.serviceName,
+        p_tracking_number: booked.awb,
+        p_tracking_url: booked.trackingUrl,
+        p_provider_order_id: booked.providerOrderId,
+        p_provider_shipment_id: booked.providerShipmentId,
+        p_label_url: booked.labelUrl,
+        p_pickup_token: booked.pickupToken,
+        p_shipping_cost_inr: booked.shippingCostInr,
+        p_weight_grams: booked.parcel.weightGrams,
+        p_length_cm: booked.parcel.lengthCm,
+        p_breadth_cm: booked.parcel.breadthCm,
+        p_height_cm: booked.parcel.heightCm,
+        p_eta_from: booked.etaFrom,
+        p_eta_to: booked.etaTo,
+        p_raw: booked.raw
+      });
+      assigned++;
+    } catch (err) {
+      await db.rpc("complete_auto_dispatch_order", {
+        p_order_id: bundle.order.id,
+        p_ok: false,
+        p_error: (err as Error).message
+      });
+      failed++;
+    }
+  }
+
+  return json(req, { ok: true, processed: dueOrders.length, assigned, failed });
+});

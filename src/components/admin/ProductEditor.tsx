@@ -11,6 +11,7 @@ import {
   ProductPickerDrawer
 } from "@/components/admin/CatalogPickerDrawers";
 import { CompareSimilarEditor } from "@/components/admin/CompareSimilarEditor";
+import { FrameSwitcherEditor } from "@/components/admin/FrameSwitcherEditor";
 import { SpecBuilder } from "@/components/admin/SpecBuilder";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import { Area, Check, ErrorLine, Input, Loading, Pick, Section } from "@/components/admin/kit";
@@ -37,6 +38,10 @@ import {
 import { db, revalidateStorefront, rpc, type Json } from "@/lib/backend/admin";
 import { COLLECTION_META_KEY, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
 import { COMPARE_CURATION_KEY, normalizeCompareCurationMap, type ProductCompareMeta } from "@/lib/compare-meta";
+import { PRODUCT_REVIEW_SETTINGS_KEY, isProductReviewsVisible, normalizeProductReviewSettings, toggleSlugInReviewSettings } from "@/lib/storefront-flags";
+import { PRODUCT_SEO_KEY, normalizeProductSeoMap } from "@/lib/seo-meta";
+import { ProductSeoMerchantPanel } from "@/components/admin/ProductSeoMerchantPanel";
+import { getProduct, isInternalFrameTag } from "@/lib/catalog";
 import { calculateDiscountedPrice, computeDiscountPercent } from "@/lib/discount";
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
@@ -72,6 +77,10 @@ const EMPTY_FORM: ProductFormState = {
   needs_data: false,
   published: false,
   featured: false,
+  seo_title: "",
+  seo_description: "",
+  google_product_category: "",
+  gtin: "",
   amazon_url: "",
   amazon_price_inr: "",
   flipkart_url: "",
@@ -103,6 +112,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const [compare, setCompare] = useState<string[]>([]);
   const [alsoBought, setAlsoBought] = useState<string[]>([]);
   const [compareMeta, setCompareMeta] = useState<ProductCompareMeta>({});
+  const [showReviews, setShowReviews] = useState(true);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [basePrice, setBasePrice] = useState("");
   const [baseStock, setBaseStock] = useState("0");
@@ -213,7 +223,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
           .eq("slug", slug)
           .maybeSingle();
         if (e || !p) throw new Error(e?.message ?? "That product was not found.");
-        const [costs, rel, mpRow, cmpRow] = await Promise.all([
+        const [costs, rel, mpRow, cmpRow, revRow, seoRow] = await Promise.all([
           client
             .from("variant_costs")
             .select("variant_id,cost_inr")
@@ -224,11 +234,17 @@ export function ProductEditor({ slug }: { slug?: string }) {
             .eq("product_id", p.id)
             .order("sort_order"),
           client.from("site_content").select("value").eq("key", MARKETPLACE_PRICES_KEY).maybeSingle(),
-          client.from("site_content").select("value").eq("key", COMPARE_CURATION_KEY).maybeSingle()
+          client.from("site_content").select("value").eq("key", COMPARE_CURATION_KEY).maybeSingle(),
+          client.from("site_content").select("value").eq("key", PRODUCT_REVIEW_SETTINGS_KEY).maybeSingle(),
+          client.from("site_content").select("value").eq("key", PRODUCT_SEO_KEY).maybeSingle()
         ]);
         if (!alive) return;
 
+        setShowReviews(isProductReviewsVisible(p.slug, normalizeProductReviewSettings(revRow.data?.value)));
         const cmpMap = normalizeCompareCurationMap(cmpRow.data?.value);
+        const seoMap = normalizeProductSeoMap(seoRow.data?.value);
+        const seoEntry = seoMap[String(p.slug).toLowerCase()];
+        const builtinProd = getProduct(p.slug);
         setCompareMeta(cmpMap[p.slug] ?? {});
 
         const mpMap = normalizeMarketplacePricesMap(mpRow.data?.value);
@@ -277,6 +293,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
           needs_data: Boolean(p.needs_data),
           published: Boolean(p.published),
           featured: Boolean(p.featured),
+          seo_title: seoEntry?.seoTitle ?? builtinProd?.seoTitle ?? "",
+          seo_description: seoEntry?.seoDescription ?? builtinProd?.seoDescription ?? "",
+          google_product_category: seoEntry?.googleProductCategory ?? builtinProd?.googleProductCategory ?? "",
+          gtin: seoEntry?.gtin ?? builtinProd?.gtin ?? "",
           amazon_url: amazonUrl,
           amazon_price_inr: amazonPrice,
           flipkart_url: flipkartUrl,
@@ -499,7 +519,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
     }
   };
 
-  const addCustomSizeVariant = (rawLabel: string, rawPrice: string, rawStock: string) => {
+  const addCustomSizeVariant = (rawLabel: string, rawPrice: string, rawStock: string, rawMrp?: string) => {
     const cleanLabel = rawLabel.trim();
     if (!cleanLabel) {
       toast.push("Enter a size name first (for example: 3 x 4 ft).", "error");
@@ -509,6 +529,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
     const sizeAxisName = existingSizeOpt?.name || "Size";
     const otherActiveAxes = options.filter((o) => o.kind !== "size" && o.values.length > 0);
     const std = STANDARD_BOARD_SIZES.find((s) => s.label.toLowerCase() === cleanLabel.toLowerCase());
+    const cleanPrice = rawPrice.trim();
+    const cleanMrp = (rawMrp ?? "").trim();
+    const cleanStock = rawStock.trim();
 
     setOptions((prev) => {
       const sizeIdx = prev.findIndex((o) => o.kind === "size");
@@ -534,9 +557,24 @@ export function ProductEditor({ slug }: { slug?: string }) {
     });
 
     if (otherActiveAxes.length === 0) {
+      let didUpdateExisting = false;
       setVariants((prev) => {
-        if (prev.some((v) => (v.options?.[sizeAxisName] ?? v.title ?? "").trim().toLowerCase() === cleanLabel.toLowerCase())) {
-          return prev;
+        const matchIdx = prev.findIndex(
+          (v) => (v.options?.[sizeAxisName] ?? v.title ?? "").trim().toLowerCase() === cleanLabel.toLowerCase()
+        );
+        if (matchIdx >= 0) {
+          if (!cleanPrice && !cleanMrp && !cleanStock) return prev;
+          didUpdateExisting = true;
+          return prev.map((v, idx) =>
+            idx === matchIdx
+              ? {
+                ...v,
+                ...(cleanPrice ? { price_inr: cleanPrice } : {}),
+                ...(cleanMrp ? { compare_at_inr: cleanMrp } : {}),
+                ...(cleanStock ? { stock: cleanStock } : {})
+              }
+              : v
+          );
         }
         return [
           ...prev,
@@ -544,10 +582,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             sku: makeSkuForLabel(cleanLabel, prev.length),
             title: cleanLabel,
             options: { [sizeAxisName]: cleanLabel },
-            price_inr: rawPrice.trim() || basePrice,
-            compare_at_inr: "",
+            price_inr: cleanPrice || basePrice,
+            compare_at_inr: cleanMrp,
             cost_inr: "",
-            stock: rawStock.trim() || baseStock || "10",
+            stock: cleanStock || baseStock || "10",
             available: true,
             track_inventory: true,
             allow_backorder: false,
@@ -559,8 +597,48 @@ export function ProductEditor({ slug }: { slug?: string }) {
           }
         ];
       });
+      toast.push(
+        didUpdateExisting
+          ? `Updated price for "${cleanLabel}".`
+          : `Added "${cleanLabel}"${cleanPrice ? ` · ₹${cleanPrice}` : ""}.`,
+        "success"
+      );
+      return;
     }
-    toast.push(`Added "${cleanLabel}". Set its selling price directly in the table.`, "success");
+
+    let combos: Record<string, string>[] = [{}];
+    for (const axis of otherActiveAxes) {
+      combos = combos.flatMap((c) => axis.values.map((val) => ({ ...c, [axis.name]: val.value })));
+    }
+    const baseCode = (form.slug || slugify(form.name) || "ITEM").replace(/-/g, "").toUpperCase();
+    const key = (o: Record<string, string>) => JSON.stringify(Object.entries(o).sort());
+    setVariants((prev) => {
+      const existing = new Set(prev.map((v) => key(v.options)));
+      const next = [...prev];
+      for (const combo of combos) {
+        const fullOpts = { [sizeAxisName]: cleanLabel, ...combo };
+        if (existing.has(key(fullOpts))) continue;
+        next.push({
+          sku: `${baseCode}-${Object.values(fullOpts).map((v) => v.replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase()).join("-")}`,
+          title: Object.values(fullOpts).join(" / "),
+          options: fullOpts,
+          price_inr: cleanPrice || basePrice,
+          compare_at_inr: cleanMrp,
+          cost_inr: "",
+          stock: cleanStock || baseStock || "10",
+          available: true,
+          track_inventory: true,
+          allow_backorder: false,
+          low_stock_threshold: "",
+          pack_qty: "1",
+          lead_time_days: "",
+          weight_g: "",
+          image_public_id: ""
+        });
+      }
+      return next;
+    });
+    toast.push(`Added "${cleanLabel}" across ${combos.length} option combination${combos.length === 1 ? "" : "s"}.`, "success");
   };
 
   const applyQuickFillPrice = (targetPrice: string, onlyBlank: boolean) => {
@@ -1022,6 +1100,44 @@ export function ProductEditor({ slug }: { slug?: string }) {
         .from("site_content")
         .upsert({ key: COMPARE_CURATION_KEY, value: cmpMap as unknown as Json, updated_at: new Date().toISOString() }, { onConflict: "key" });
 
+      const { data: revRow } = await db()
+        .from("site_content")
+        .select("value")
+        .eq("key", PRODUCT_REVIEW_SETTINGS_KEY)
+        .maybeSingle();
+      const nextRevSettings = toggleSlugInReviewSettings(
+        normalizeProductReviewSettings(revRow?.value),
+        payload.slug,
+        showReviews
+      );
+      await db()
+        .from("site_content")
+        .upsert({ key: PRODUCT_REVIEW_SETTINGS_KEY, value: nextRevSettings as unknown as Json, updated_at: new Date().toISOString() }, { onConflict: "key" });
+
+      const { data: seoRow } = await db()
+        .from("site_content")
+        .select("value")
+        .eq("key", PRODUCT_SEO_KEY)
+        .maybeSingle();
+      const seoMap = normalizeProductSeoMap(seoRow?.value);
+      const seoSlugKey = payload.slug.trim().toLowerCase();
+      const cleanSeoKeywords = payload.tags.filter((t) => !isInternalFrameTag(t));
+      if (form.seo_title.trim() || form.seo_description.trim() || form.google_product_category.trim() || form.gtin.trim() || cleanSeoKeywords.length > 0) {
+        seoMap[seoSlugKey] = {
+          ...(form.seo_title.trim() ? { seoTitle: form.seo_title.trim() } : {}),
+          ...(form.seo_description.trim() ? { seoDescription: form.seo_description.trim() } : {}),
+          ...(cleanSeoKeywords.length > 0 ? { keywords: cleanSeoKeywords } : {}),
+          ...(form.google_product_category.trim() ? { googleProductCategory: form.google_product_category.trim() } : {}),
+          ...(form.gtin.trim() ? { gtin: form.gtin.trim() } : {}),
+          updatedAt: new Date().toISOString()
+        };
+      } else {
+        delete seoMap[seoSlugKey];
+      }
+      await db()
+        .from("site_content")
+        .upsert({ key: PRODUCT_SEO_KEY, value: seoMap as unknown as Json, updated_at: new Date().toISOString() }, { onConflict: "key" });
+
       await rpc("admin_set_relations", { p_product_id: productId, p_kind: "compare", p_related: compare });
       await rpc("admin_set_relations", { p_product_id: productId, p_kind: "also_bought", p_related: alsoBought });
       void revalidateStorefront("all", payload.slug);
@@ -1118,6 +1234,8 @@ export function ProductEditor({ slug }: { slug?: string }) {
           setAlsoBought={setAlsoBought}
           compareMeta={compareMeta}
           setCompareMeta={setCompareMeta}
+          showReviews={showReviews}
+          onChangeShowReviews={setShowReviews}
           basePrice={basePrice}
           setBasePrice={setBasePrice}
           baseStock={baseStock}
@@ -1178,9 +1296,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
                 subText={
                   form.subcategory_ids.length > 0
                     ? childCategories
-                        .filter((s) => form.subcategory_ids.includes(s.id))
-                        .map((s) => s.name)
-                        .join(", ")
+                      .filter((s) => form.subcategory_ids.includes(s.id))
+                      .map((s) => s.name)
+                      .join(", ")
                     : "Choose from right-side category panel"
                 }
                 badge={form.category_id ? "Change" : "Required"}
@@ -1238,26 +1356,61 @@ export function ProductEditor({ slug }: { slug?: string }) {
                   rows={3}
                   hint="Comma-separated words customers search (e.g. whiteboard, magnetic board, marker board, office board, 3x4 board)."
                   placeholder="white board, magnetic whiteboard, aluminium frame board, wall writing board…"
-                  value={form.tags}
-                  onChange={(e) => set("tags", e.target.value)}
-                />
-                {form.tags.split(",").some((t) => t.trim()) && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {form.tags
+                  value={form.tags
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter((t) => t && !isInternalFrameTag(t))
+                    .join(", ")}
+                  onChange={(e) => {
+                    const clean = e.target.value
                       .split(",")
                       .map((t) => t.trim())
-                      .filter(Boolean)
-                      .slice(0, 20)
-                      .map((tag, idx) => (
-                        <span
-                          key={`${tag}-${idx}`}
-                          className="rounded-full border border-line bg-subtle/60 px-2.5 py-0.5 text-[0.6875rem] font-medium text-ink-soft"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                  </div>
-                )}
+                      .filter((t) => t && !isInternalFrameTag(t));
+                    const internal = form.tags
+                      .split(",")
+                      .map((t) => t.trim())
+                      .filter((t) => t && isInternalFrameTag(t));
+                    set("tags", [...clean, ...internal].join(", "));
+                  }}
+                />
+                {form.tags
+                  .split(",")
+                  .map((t) => t.trim())
+                  .some((t) => t && !isInternalFrameTag(t)) && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {form.tags
+                        .split(",")
+                        .map((t) => t.trim())
+                        .filter((t) => t && !isInternalFrameTag(t))
+                        .slice(0, 20)
+                        .map((tag, idx) => (
+                          <span
+                            key={`${tag}-${idx}`}
+                            className="rounded-full border border-line bg-subtle/60 px-2.5 py-0.5 text-[0.6875rem] font-medium text-ink-soft"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                    </div>
+                  )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <FrameSwitcherEditor
+                  id={id}
+                  slug={form.slug}
+                  name={form.name}
+                  categoryId={form.category_id}
+                  seriesId={form.series_id}
+                  boardType={form.board_type}
+                  surfaceKind={form.surface_kind}
+                  doubleSided={form.double_sided}
+                  frame={form.frame}
+                  tagsText={form.tags}
+                  onChangeTagsText={(next) => set("tags", next)}
+                  products={products}
+                  seriesList={seriesList}
+                />
               </div>
 
               <details className="rounded-xl border border-line bg-page/60 p-3.5 sm:col-span-2">
@@ -1762,10 +1915,53 @@ export function ProductEditor({ slug }: { slug?: string }) {
             />
           </Section>
 
+          <Section title="SEO & Google Merchant">
+            <ProductSeoMerchantPanel
+              name={form.name}
+              slug={form.slug || slugify(form.name || "product")}
+              categoryId={form.category_id}
+              categoryName={topCategories.find((c) => c.id === form.category_id)?.name ?? ""}
+              seriesName={selectedSeries?.name ?? null}
+              surface={form.surface}
+              frame={form.frame}
+              corners={form.corners}
+              magnetic={form.magnetic}
+              doubleSided={form.double_sided}
+              blurb={form.blurb}
+              description={form.description}
+              tagsText={form.tags}
+              seoTitle={form.seo_title}
+              seoDescription={form.seo_description}
+              googleProductCategory={form.google_product_category}
+              gtin={form.gtin}
+              mediaIds={media.map((m) => m.public_id.trim()).filter(Boolean)}
+              hasAltText={media.some((m) => Boolean(m.alt?.trim()))}
+              hsnCode={form.hsn_code}
+              specsCount={specs.filter((s) => s.label.trim() && s.value.trim()).length}
+              variants={variants.map((v, idx) => ({
+                id: v.id ?? `${v.sku}-${idx}`,
+                sku: v.sku,
+                title: v.title,
+                priceInr: num(String(v.price_inr)),
+                compareAtInr: num(String(v.compare_at_inr)),
+                available: v.available,
+                priceMode: form.price_mode === "on_request" ? "on_request" : "fixed",
+                weightKg: num(String(v.weight_g)) ? Number(v.weight_g) / 1000 : null
+              }))}
+              onChangeSeoTitle={(v) => set("seo_title", v)}
+              onChangeSeoDescription={(v) => set("seo_description", v)}
+              onChangeKeywordsText={(v) => set("tags", v)}
+              onChangeGoogleCategory={(v) => set("google_product_category", v)}
+              onChangeGtin={(v) => set("gtin", v)}
+              onChangeBlurb={(v) => set("blurb", v)}
+            />
+          </Section>
+
           <Section title="Visibility">
             <div className="flex flex-wrap gap-6">
               <Check label="Published" checked={form.published} onChange={(v) => set("published", v)} />
               <Check label="Featured" checked={form.featured} onChange={(v) => set("featured", v)} />
+              <Check label="Show customer reviews on storefront" checked={showReviews} onChange={setShowReviews} />
             </div>
           </Section>
         </div>

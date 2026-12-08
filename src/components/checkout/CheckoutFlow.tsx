@@ -26,7 +26,9 @@ import { getOrderByReference, guestTokenFor, readGuestAddress, rememberGuestAddr
 import { useServerQuote } from "@/components/checkout/useServerQuote";
 import { CouponControl } from "@/components/checkout/CouponControl";
 import { quoteCart, quoteLinesFrom } from "@/lib/backend/storefront";
+import { getLiveCheckoutGstConfig, normalizeCheckoutGstConfig, STOREFRONT_CHECKOUT_GST_KEY } from "@/lib/storefront-flags";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useCart } from "@/state/cart";
 import { useSession } from "@/state/session";
 import { useToast } from "@/state/toast";
@@ -68,6 +70,7 @@ const FIELD_IDS: Record<keyof CheckoutFields, string> = {
 const FOCUS_ORDER: (keyof CheckoutFields)[] = ["phone", "fullName", "email", "pincode", "city", "state", "line1"];
 
 const FORM_STORAGE_KEY = "plusmark.checkout.fields.v1";
+const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 type FieldErrors = Partial<Record<keyof CheckoutFields, string | null>>;
 
@@ -109,6 +112,11 @@ export function CheckoutFlow() {
   const [openingPayment, setOpeningPayment] = useState<{ reference: string; id: string } | null>(null);
   const [recovery, setRecovery] = useState<CheckoutDraft | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [allowCustomerGstin, setAllowCustomerGstin] = useState(() => getLiveCheckoutGstConfig().allowCustomerGstin);
+  const [wantGstInvoice, setWantGstInvoice] = useState(false);
+  const [gstin, setGstin] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [gstError, setGstError] = useState<string | null>(null);
   const initialised = useRef(false);
 
   const couponFeed = useLiveCoupons();
@@ -129,6 +137,27 @@ export function CheckoutFlow() {
     () => (shippingFeed.state === "ready" ? shippingFeed.methods : SHIPPING_METHODS).filter((method) => method.available),
     [shippingFeed.state, shippingFeed.methods]
   );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const { data } = await requireSupabaseBrowserClient()
+          .from("site_content")
+          .select("value")
+          .eq("key", STOREFRONT_CHECKOUT_GST_KEY)
+          .maybeSingle();
+        if (!alive || !data?.value) return;
+        setAllowCustomerGstin(normalizeCheckoutGstConfig(data.value).allowCustomerGstin);
+      } catch {
+        /* ignore offline / unset */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   /* One-time prefill: saved address wins, then a half-finished draft, then the profile. */
   useEffect(() => {
@@ -265,10 +294,10 @@ export function CheckoutFlow() {
   const gstRows = quote?.gstRows ?? estimateRows;
   const summaryShipping: ShippingMethod = quote
     ? {
-        ...cart.shippingMethod,
-        name: quote.codFeeInr > 0 ? `${cart.shippingMethod.name} + cash on delivery fee` : cart.shippingMethod.name,
-        priceInr: quote.totals.shippingInr
-      }
+      ...cart.shippingMethod,
+      name: quote.codFeeInr > 0 ? `${cart.shippingMethod.name} + cash on delivery fee` : cart.shippingMethod.name,
+      priceInr: quote.totals.shippingInr
+    }
     : cart.shippingMethod;
   const summaryCoupon = quote?.coupon?.applied
     ? ({ code: quote.coupon.code, description: "" } as unknown as Coupon)
@@ -404,9 +433,28 @@ export function CheckoutFlow() {
       return;
     }
 
+    const cleanGstin = gstin.trim().toUpperCase();
+    const cleanBusinessName = businessName.trim();
+    if (allowCustomerGstin && wantGstInvoice) {
+      if (!GSTIN_PATTERN.test(cleanGstin)) {
+        setGstError("Enter a valid 15-character GSTIN (e.g. 24AABCU9603R1ZM).");
+        setSubmitError("Check your GSTIN details.");
+        return;
+      }
+      if (!cleanBusinessName) {
+        setGstError("Add your business / legal name for the GST Tax Invoice.");
+        setSubmitError("Check your GSTIN details.");
+        return;
+      }
+    }
+
     setPlacing(true);
     try {
-      const orderAddress = shippingAddress();
+      const shipAddress = shippingAddress();
+      const billAddress: AddressBookEntry =
+        allowCustomerGstin && wantGstInvoice
+          ? { ...shipAddress, businessName: cleanBusinessName, gstin: cleanGstin }
+          : shipAddress;
       const reference = nextOrderReference(session.orders);
 
       const order: Order = {
@@ -436,8 +484,8 @@ export function CheckoutFlow() {
           ];
         }),
         totals,
-        shippingAddress: orderAddress,
-        billingAddress: orderAddress,
+        shippingAddress: shipAddress,
+        billingAddress: billAddress,
         shipment: null,
         couponCode: cart.couponCode,
         shippingMethodId: cart.shippingMethod.id,
@@ -450,7 +498,7 @@ export function CheckoutFlow() {
 
       if (session.account && !useSaved && keepAddress) {
         try {
-          await session.saveAddress({ ...orderAddress, isDefaultShipping: true, isDefaultBilling: true });
+          await session.saveAddress({ ...shipAddress, isDefaultShipping: true, isDefaultBilling: true });
         } catch {
           /* The order is already recorded; the address can still be added later. */
         }
@@ -470,6 +518,7 @@ export function CheckoutFlow() {
       clearDraft();
       clearFieldsDraft();
       cart.clear();
+      cart.rememberPlacedOrder(placed.id);
 
       if (payment === "razorpay") {
         setOpeningPayment({ reference: placed.reference, id: placed.id });
@@ -630,15 +679,15 @@ export function CheckoutFlow() {
         </p>
       </header>
 
-      <details className="group mt-lg rounded-lg border border-line bg-surface lg:hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-md py-3 text-body-sm">
-          <span className="font-medium text-ink">Order summary</span>
+      <details className="group mt-lg rounded-2xl bg-subtle/45 lg:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-body-sm">
+          <span className="font-semibold text-ink">Order summary</span>
           <span className="flex items-center gap-2">
-            <span className="tabular text-body-sm font-medium text-ink">{totalLabel}</span>
+            <span className="tabular text-body-sm font-bold text-ink">{totalLabel}</span>
             <ChevronDown className="size-4 text-muted transition-transform group-open:rotate-180" aria-hidden />
           </span>
         </summary>
-        <div className="border-t border-line p-md">
+        <div className="p-2 pt-0">
           <OrderSummary
             lines={cart.views}
             totals={totals}
@@ -648,14 +697,14 @@ export function CheckoutFlow() {
             taxNote={quote?.taxNote}
             heading="Your order"
           >
-            <ButtonLink href="/cart" variant="secondary" fullWidth>
+            <ButtonLink href="/cart" variant="secondary" fullWidth className="rounded-full">
               Edit the cart
             </ButtonLink>
           </OrderSummary>
         </div>
       </details>
 
-      <div className="mt-lg grid items-start gap-xl lg:mt-2xl lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="mt-lg grid items-start gap-8 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
         <form
           id="checkout-form"
           noValidate
@@ -663,15 +712,15 @@ export function CheckoutFlow() {
             event.preventDefault();
             void place();
           }}
-          className="flex flex-col gap-xl"
+          className="flex flex-col gap-6"
         >
-          <section aria-labelledby="checkout-delivery" className="flex flex-col gap-md">
-            <h2 id="checkout-delivery" className="font-display text-h2">
-              Delivery
+          <section aria-labelledby="checkout-delivery" className="flex flex-col gap-4 rounded-2xl bg-subtle/40 p-5 sm:p-6">
+            <h2 id="checkout-delivery" className="font-display text-h3 font-extrabold text-ink">
+              1. Delivery address
             </h2>
 
             {useSaved && savedAddress ? (
-              <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-md">
+              <div className="flex flex-col gap-3 rounded-2xl bg-surface p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-col gap-0.5">
                     <p className="text-body-sm font-medium text-ink">{savedAddress.recipientName}</p>
@@ -887,12 +936,70 @@ export function CheckoutFlow() {
               </>
             )}
 
-            <div className="flex flex-col gap-1.5">
-              <span className="text-caption font-medium text-ink">Discount code</span>
+            {allowCustomerGstin && (
+              <div className="flex flex-col gap-3 rounded-2xl bg-surface p-4">
+                <CheckboxField
+                  id="checkout-b2b-gst"
+                  label="Need a B2B GST Tax Invoice? Add Business GSTIN (Optional)"
+                  hint="For business buyers claiming GST Input Tax Credit (GSTR-2B). Checkout total remains unchanged."
+                  checked={wantGstInvoice}
+                  onChange={(event) => {
+                    setWantGstInvoice(event.target.checked);
+                    setGstError(null);
+                  }}
+                />
+                {wantGstInvoice && (
+                  <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                    <TextField
+                      id="checkout-gstin"
+                      label="GSTIN (15 characters)"
+                      required
+                      maxLength={15}
+                      placeholder="24AABCU9603R1ZM"
+                      value={gstin}
+                      onChange={(e) => {
+                        setGstin(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 15));
+                        setGstError(null);
+                      }}
+                      inputClassName="h-11 font-mono uppercase tracking-wider"
+                    />
+                    <TextField
+                      id="checkout-business-name"
+                      label="Business / Legal Name"
+                      required
+                      maxLength={120}
+                      placeholder="e.g. Apex EduTech Pvt. Ltd."
+                      value={businessName}
+                      onChange={(e) => {
+                        setBusinessName(e.target.value);
+                        setGstError(null);
+                      }}
+                      inputClassName="h-11"
+                    />
+                    {gstError && (
+                      <p role="alert" className="text-caption font-medium text-danger sm:col-span-2">
+                        {gstError}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="checkout-offers" className="flex flex-col gap-4 rounded-2xl bg-subtle/40 p-5 sm:p-6">
+            <h2 id="checkout-offers" className="font-display text-h3 font-extrabold text-ink">
+              2. Coupons &amp; dispatch
+            </h2>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-caption font-semibold text-ink">Apply coupon code</span>
               <CouponControl
                 appliedCode={cart.couponCode}
                 totals={totals}
                 status={quote?.coupon ?? null}
+                availableCoupons={couponFeed.coupons}
+                subtotalInr={totals.subtotalInr}
                 validate={async (code) => {
                   const result = await quoteCart({
                     lines: quoteLinesFrom(cart.views),
@@ -918,7 +1025,7 @@ export function CheckoutFlow() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="checkout-dispatch" className="text-caption font-medium text-ink">
+              <label htmlFor="checkout-dispatch" className="text-caption font-semibold text-ink">
                 Delivery option
               </label>
               <select
@@ -928,7 +1035,7 @@ export function CheckoutFlow() {
                   const method = dispatchOptions.find((option) => option.id === event.target.value);
                   if (method) cart.setShippingMethod(method);
                 }}
-                className="h-12 w-full rounded-md border border-line-strong bg-surface px-3.5 text-body-sm text-ink transition-colors hover:border-ink/45 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                className="h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-body-sm text-ink transition-colors hover:border-ink/45 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
               >
                 {dispatchOptions.map((method) => (
                   <option key={method.id} value={method.id}>
@@ -946,9 +1053,9 @@ export function CheckoutFlow() {
             </div>
           </section>
 
-          <section aria-labelledby="checkout-payment" className="flex flex-col gap-md">
-            <h2 id="checkout-payment" className="font-display text-h2">
-              Payment
+          <section aria-labelledby="checkout-payment" className="flex flex-col gap-4 rounded-2xl bg-subtle/40 p-5 sm:p-6">
+            <h2 id="checkout-payment" className="font-display text-h3 font-extrabold text-ink">
+              3. Payment
             </h2>
             <PaymentStep
               choice={payment}
@@ -986,24 +1093,24 @@ export function CheckoutFlow() {
             taxNote={quote?.taxNote}
             heading="Your order"
           >
-            <Button type="submit" form="checkout-form" size="lg" fullWidth loading={placing} disabled={placing}>
+            <Button type="submit" form="checkout-form" size="lg" fullWidth loading={placing} disabled={placing} className="rounded-full">
               {placing ? (payment === "razorpay" ? "Opening Razorpay…" : "Placing the order…") : placeLabel}
             </Button>
             <TermsNote />
-            <ButtonLink href="/cart" variant="secondary" fullWidth>
+            <ButtonLink href="/cart" variant="secondary" fullWidth className="rounded-full">
               Edit the cart
             </ButtonLink>
           </OrderSummary>
         </aside>
       </div>
 
-      <div className="sticky bottom-0 z-20 -mx-md mt-xl border-t border-line bg-page px-md pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:-mx-lg sm:px-lg lg:hidden">
+      <div className="sticky bottom-0 z-20 -mx-md mt-xl border-t border-[var(--pm-paper-border)]/40 bg-surface/95 px-md pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-lg sm:px-lg lg:hidden">
         <div className="flex items-center justify-between gap-3">
           <div className="flex flex-col">
             <span className="text-caption text-muted">Total</span>
-            <span className="tabular text-h4 font-medium text-ink">{totalLabel}</span>
+            <span className="tabular text-h4 font-bold text-ink">{totalLabel}</span>
           </div>
-          <Button type="submit" form="checkout-form" size="lg" loading={placing} disabled={placing} className="min-w-40">
+          <Button type="submit" form="checkout-form" size="lg" loading={placing} disabled={placing} className="min-w-40 rounded-full">
             {placing ? "Placing…" : placeLabel}
           </Button>
         </div>

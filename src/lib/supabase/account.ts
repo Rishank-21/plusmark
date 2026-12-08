@@ -71,6 +71,8 @@ function addressFromJson(value: unknown, id: string): AddressBookEntry {
     city: raw.city ?? "",
     state: raw.state ?? "",
     pincode: raw.pincode ?? "",
+    businessName: typeof raw.businessName === "string" && raw.businessName.trim() ? raw.businessName.trim() : null,
+    gstin: typeof raw.gstin === "string" && raw.gstin.trim() ? raw.gstin.trim().toUpperCase() : null,
     isDefaultShipping: Boolean(raw.isDefaultShipping),
     isDefaultBilling: Boolean(raw.isDefaultBilling)
   };
@@ -485,22 +487,36 @@ export function orderFromPayload(payload: Row): Order {
   const gross = !o.prices_include_gst;
   const shipping = Number(o.shipping_inr ?? 0) + Number(o.cod_fee_inr ?? 0);
   const first = shipments[0];
-  const lines: OrderLine[] = items.map((item) => ({
-    id: item.id,
-    name: item.name,
-    slug: item.slug ?? "",
-    variantLabel: item.variant_label ?? "",
-    sku: item.sku ?? "",
-    quantity: item.quantity,
-    unitPriceInr: Number(item.unit_price_inr),
-    lineTotalInr: Number(item.line_amount_inr)
-  }));
+  const cancelEvent = [...events].reverse().find((e) => e.status === "cancelled");
+  const lines: OrderLine[] = items.map((item) => {
+    const itemOpts = item.options && typeof item.options === "object" ? (item.options as Record<string, unknown>) : null;
+    const colour =
+      typeof itemOpts?.Colour === "string"
+        ? itemOpts.Colour
+        : typeof itemOpts?.colour === "string"
+          ? itemOpts.colour
+          : null;
+    return {
+      id: item.id,
+      productId: item.product_id ?? null,
+      name: item.name,
+      slug: item.slug ?? "",
+      variantLabel: item.variant_label ?? "",
+      sku: item.sku ?? "",
+      variantId: item.variant_id ?? undefined,
+      colour,
+      quantity: item.quantity,
+      unitPriceInr: Number(item.unit_price_inr),
+      lineTotalInr: Number(item.line_amount_inr)
+    };
+  });
   return {
     id: o.id,
     reference: o.order_number,
     customerId: o.user_id ?? null,
     email: o.email,
     placedAt: o.placed_at,
+    paidAt: o.paid_at ?? null,
     status: o.status,
     paymentStatus: mapPaymentStatus(o.payment_status),
     paymentMethod: o.payment_method === "razorpay" ? "razorpay" : "cod_placeholder",
@@ -519,8 +535,20 @@ export function orderFromPayload(payload: Row): Order {
       ? {
         awb: first.tracking_number ?? null,
         carrier: first.carrier_name ?? null,
+        serviceName: first.service_name ?? null,
+        provider: first.provider ?? null,
+        status: first.status ?? undefined,
         etaFrom: first.eta_from ?? null,
         etaTo: first.eta_to ?? null,
+        lastTrackedAt: first.last_tracked_at ?? null,
+        checkpoints: Array.isArray(first.tracking_events)
+          ? (first.tracking_events as Row[]).map((cp) => ({
+              at: String(cp.at ?? new Date().toISOString()),
+              status: String(cp.status ?? ""),
+              location: cp.location ? String(cp.location) : null,
+              activity: String(cp.activity ?? cp.status ?? "Scan update")
+            }))
+          : [],
         events: events
           .filter((e) => e.status)
           .map((e) => ({ at: e.at, status: e.status, note: e.note ?? e.title, location: null }))
@@ -530,6 +558,9 @@ export function orderFromPayload(payload: Row): Order {
     invoiceNumber: o.invoice_number ?? null,
     trackingUrl: first?.tracking_url ?? null,
     returnReason: returns[0]?.reason ?? null,
+    cancelledAt: o.cancelled_at ?? null,
+    refundedInr: Number(o.refunded_inr ?? 0),
+    cancellationNote: cancelEvent?.note ?? cancelEvent?.title ?? null,
     shippingMethodId: gross ? undefined : undefined,
     isDemo: false
   };
@@ -568,6 +599,7 @@ export async function saveOrder(order: Order, options?: { captchaToken?: string 
   if (data.guest_token) {
     rememberGuestOrder({ id: data.order_id, token: data.guest_token, number: data.order_number, email: order.email });
   }
+  await saveRemoteCart({ items: [], couponCode: null, shippingMethodId: order.shippingMethodId ?? "standard" });
   const saved = await getOrderByReference(data.order_number, order.email);
   if (!saved) throw new AccountError("The order was placed but could not be read back. Contact Plusmark with your order number.");
   return saved;

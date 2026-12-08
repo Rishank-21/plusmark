@@ -152,7 +152,7 @@ export function Header({ initialNav = null }: { initialNav?: HeaderNavConfig | n
             <Menu className="size-5" aria-hidden />
           </button>
 
-          <Link href="/" prefetch={false} className="flex shrink-0 items-center rounded-xs" aria-label="Plusmark home">
+          <Link href="/" prefetch={false} className="mr-auto flex shrink-0 items-center rounded-xs lg:mr-0" aria-label="Plusmark home">
             <BrandMark
               surface="surface"
               sizes="(min-width: 1024px) 140px, 120px"

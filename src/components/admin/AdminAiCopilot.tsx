@@ -190,17 +190,17 @@ export function AdminAiCopilot({
   const quickPrompts = useMemo(() => {
     if (pageContext.productSlug) {
       return [
+        `Product "${pageContext.productSlug}" ki SEO title, meta description, search keywords aur Google Merchant category optimize karo`,
         `Product "${pageContext.productSlug}" ki missing basic details, description aur specs cleanly fill karo`,
         `Product "${pageContext.productSlug}" ke top 3 Similar Products aur 4 More Like This items auto-pick karke set karo`,
-        `Product "${pageContext.productSlug}" ke comparison attributes (Best for, Usage level, aur custom rows) set karo`,
-        `Is product ki sales performance aur inventory check karo`
+        `Product "${pageContext.productSlug}" ke comparison attributes (Best for, Usage level, aur custom rows) set karo`
       ];
     }
     return [
+      "Audit catalog SEO & Google Merchant readiness scores across products",
       "Pichhle 30 din ki sales, top products aur GST summary dikhao",
       "Jis products ki basic details ya specs adhoori hain unhe find karke list karo",
-      "Sabhi active white boards me similar products aur comparison attributes fill karo",
-      "Attention wale orders aur low stock items ki report nikalo"
+      "Sabhi active white boards me similar products aur comparison attributes fill karo"
     ];
   }, [pageContext.productSlug]);
 

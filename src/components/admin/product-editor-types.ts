@@ -71,6 +71,10 @@ export interface ProductFormState {
   needs_data: boolean;
   published: boolean;
   featured: boolean;
+  seo_title: string;
+  seo_description: string;
+  google_product_category: string;
+  gtin: string;
   amazon_url: string;
   amazon_price_inr: string;
   flipkart_url: string;

@@ -441,6 +441,7 @@ export function CheckoutFlow() {
       clearDraft();
       clearFieldsDraft();
       cart.clear();
+      cart.rememberPlacedOrder(placed.id);
 
       if (payment === "razorpay") {
         setOpeningPayment({ reference: placed.reference, id: placed.id });

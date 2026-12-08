@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check as CheckIcon, Moon, RotateCcw, Save, Sparkles, Sun } from "lucide-react";
+import { ArrowDown, ArrowUp, Check as CheckIcon, Moon, Plus, RotateCcw, Save, Sparkles, Sun, Trash2 } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Check, ErrorLine, Loading, Pick, Pill, Section } from "@/components/admin/kit";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
@@ -13,12 +13,14 @@ import {
   bestContrastInk,
   buildDefaultStorefrontTheme,
   contrastRatio,
+  DEFAULT_OFFER_STRIP_ITEMS,
   derivePaletteTokens,
   isDarkColor,
   normalizeHex,
   normalizeStorefrontTheme,
   OFFER_STRIP_PRESETS,
   THEME_PRESETS,
+  type OfferStripItemConfig,
   type OfferStripPreset,
   type OfferStripThemeConfig,
   type StorefrontThemeConfig,
@@ -195,6 +197,27 @@ export function ThemeManager() {
     });
   };
 
+  const updateOfferItems = (updater: (items: OfferStripItemConfig[]) => OfferStripItemConfig[]) => {
+    updateDraft((cur) => ({
+      ...cur,
+      offerStrip: {
+        ...cur.offerStrip,
+        items: updater(cur.offerStrip.items ?? DEFAULT_OFFER_STRIP_ITEMS)
+      }
+    }));
+  };
+
+  const moveOfferItem = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    updateOfferItems((list) => {
+      if (target < 0 || target >= list.length) return list;
+      const next = [...list];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
   const fixContrastForEditingMode = () => {
     updateDraft((cur) => {
       const p = cur[editingMode];
@@ -344,7 +367,7 @@ export function ThemeManager() {
           </div>
         </Section>
 
-        {/* Scrolling Offer Strip Theme (Paper Bill Cut & Colors) */}
+        {/* Scrolling Offer Strip Theme (Paper Bill Cut, Content & Colors) */}
         <Section
           title="Scrolling offer strip (below header)"
           aside={
@@ -359,10 +382,20 @@ export function ThemeManager() {
                 checked={draft.offerStrip.paperCut}
                 onChange={(paperCut) => patchOfferStrip({ paperCut }, false)}
               />
+              <Check
+                label="Auto delivery threshold"
+                checked={draft.offerStrip.showDeliveryOffer}
+                onChange={(showDeliveryOffer) => patchOfferStrip({ showDeliveryOffer }, false)}
+              />
+              <Check
+                label="Auto active coupons"
+                checked={draft.offerStrip.showActiveCoupons}
+                onChange={(showActiveCoupons) => patchOfferStrip({ showActiveCoupons }, false)}
+              />
             </div>
           }
         >
-          <div className="flex flex-col gap-4">
+          <div id="offer-strip" className="flex flex-col gap-5">
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
               {OFFER_STRIP_PRESETS.map((preset) => {
                 const active = draft.offerStrip.presetId === preset.id;
@@ -410,6 +443,168 @@ export function ThemeManager() {
               <ColorField label="Coupon pill bg" value={draft.offerStrip.accent} onChange={(accent) => patchOfferStrip({ accent })} />
               <ColorField label="Text on pill" value={draft.offerStrip.onAccent} onChange={(onAccent) => patchOfferStrip({ onAccent })} />
               <ColorField label="Bill cut line" value={draft.offerStrip.border} onChange={(border) => patchOfferStrip({ border })} />
+            </div>
+
+            {/* Editable Offer Announcements & Scroll Speed */}
+            <div className="flex flex-col gap-3 rounded-2xl bg-page/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-body-sm font-bold text-ink">Offer Strip Announcements</h3>
+                  <p className="text-caption text-muted">
+                    Add, edit, reorder, or hide the scrolling offer messages shown below the storefront header.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[0.6875rem] font-semibold text-muted">Speed:</span>
+                  {(
+                    [
+                      ["Fast (22s)", 22],
+                      ["Normal (34s)", 34],
+                      ["Calm (48s)", 48]
+                    ] as const
+                  ).map(([lbl, secs]) => (
+                    <button
+                      key={lbl}
+                      type="button"
+                      onClick={() => patchOfferStrip({ speedSeconds: secs }, false)}
+                      className={classNames(
+                        "rounded-full px-2.5 py-1 text-[0.6875rem] font-medium transition-colors",
+                        (draft.offerStrip.speedSeconds ?? 34) === secs
+                          ? "bg-ink font-semibold text-page"
+                          : "bg-surface text-muted hover:text-ink"
+                      )}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {draft.offerStrip.items.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className={classNames(
+                      "grid items-center gap-2 rounded-xl bg-surface p-2.5 sm:grid-cols-[auto_1fr_9rem_10rem_auto]",
+                      item.enabled === false && "opacity-55"
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={item.enabled !== false}
+                      onChange={(e) =>
+                        updateOfferItems((list) =>
+                          list.map((it, j) => (j === idx ? { ...it, enabled: e.target.checked } : it))
+                        )
+                      }
+                      aria-label={`Show offer line ${idx + 1}`}
+                      className="size-4 accent-[var(--color-primary,#0284c7)]"
+                    />
+                    <input
+                      value={item.label}
+                      onChange={(e) =>
+                        updateOfferItems((list) =>
+                          list.map((it, j) => (j === idx ? { ...it, label: e.target.value } : it))
+                        )
+                      }
+                      placeholder="Announcement text (e.g. Flat 10% OFF on Chalk Boards)"
+                      maxLength={140}
+                      className="h-9 rounded-lg border border-line-strong bg-page px-2.5 text-caption font-medium text-ink focus:border-primary focus:bg-surface focus:outline-none"
+                    />
+                    <input
+                      value={item.code ?? ""}
+                      onChange={(e) =>
+                        updateOfferItems((list) =>
+                          list.map((it, j) =>
+                            j === idx ? { ...it, code: e.target.value.toUpperCase() } : it
+                          )
+                        )
+                      }
+                      placeholder="Badge code (opt.)"
+                      maxLength={32}
+                      className="h-9 rounded-lg border border-line-strong bg-page px-2.5 font-mono text-caption uppercase text-ink focus:border-primary focus:bg-surface focus:outline-none"
+                    />
+                    <input
+                      value={item.href ?? ""}
+                      onChange={(e) =>
+                        updateOfferItems((list) =>
+                          list.map((it, j) => (j === idx ? { ...it, href: e.target.value } : it))
+                        )
+                      }
+                      placeholder="/shop (link opt.)"
+                      maxLength={200}
+                      className="h-9 rounded-lg border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:bg-surface focus:outline-none"
+                    />
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveOfferItem(idx, -1)}
+                        aria-label="Move offer up"
+                        className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink disabled:opacity-35"
+                      >
+                        <ArrowUp className="size-3.5" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === draft.offerStrip.items.length - 1}
+                        onClick={() => moveOfferItem(idx, 1)}
+                        aria-label="Move offer down"
+                        className="rounded-lg p-1.5 text-muted hover:bg-subtle hover:text-ink disabled:opacity-35"
+                      >
+                        <ArrowDown className="size-3.5" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateOfferItems((list) => list.filter((_, j) => j !== idx))
+                        }
+                        aria-label="Remove offer line"
+                        className="rounded-lg p-1.5 text-muted hover:bg-danger-wash hover:text-danger"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      updateOfferItems((list) => [
+                        ...list,
+                        {
+                          id: `offer-${Date.now().toString(36)}`,
+                          label: "New Festival / School Offer — Order Online",
+                          href: "/shop",
+                          enabled: true
+                        }
+                      ])
+                    }
+                    className="rounded-full !border-0 !bg-surface text-ink hover:!bg-hair"
+                  >
+                    <Plus className="size-3.5" aria-hidden />
+                    Add offer line
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateOfferItems(() => DEFAULT_OFFER_STRIP_ITEMS.map((item) => ({ ...item })))
+                    }
+                    className="rounded-full px-3 py-1.5 text-caption font-medium text-muted hover:text-ink"
+                  >
+                    Reset default lines
+                  </button>
+                </div>
+                <p className="text-[0.6875rem] text-muted">
+                  Click &ldquo;Save &amp; publish&rdquo; at the top right when finished.
+                </p>
+              </div>
             </div>
           </div>
         </Section>
@@ -530,7 +725,15 @@ export function ThemeManager() {
                         borderBottom: `1px dashed ${draft.offerStrip.border}`
                       }}
                     >
-                      <span className="truncate">Free Delivery above ₹999 | ₹100 OFF</span>
+                      <span className="truncate">
+                        {[
+                          draft.offerStrip.showDeliveryOffer ? "Free Delivery above ₹999" : null,
+                          ...draft.offerStrip.items.filter((it) => it.enabled !== false && it.label.trim()).map((it) => it.label)
+                        ]
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .join(" | ") || "Scrolling Offer Strip"}
+                      </span>
                       <span
                         className="shrink-0 rounded border border-dashed px-1.5 py-0.5 font-mono text-[0.5625rem] font-bold"
                         style={{

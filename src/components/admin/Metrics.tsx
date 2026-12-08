@@ -57,8 +57,8 @@ export function StatStrip({
       {caption && <h2 className="pm-eyebrow pb-2.5">{caption}</h2>}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {items.map((item) => (
-          <div key={item.label} className="flex flex-col gap-1.5 rounded-2xl bg-subtle/50 px-4 py-3.5">
-            <dt className="text-[0.6875rem] font-medium uppercase tracking-[0.08em] text-muted">{item.label}</dt>
+          <div key={item.label} className="flex flex-col gap-1.5 rounded-2xl border border-line/80 bg-surface px-4 py-3.5">
+            <dt className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">{item.label}</dt>
             <dd className="tabular text-price font-semibold leading-none text-ink">
               {item.href ? (
                 <Link

@@ -7,6 +7,13 @@ import { calculateDiscountedPrice } from "@/lib/discount";
 import { buildStripItemFromCategory, makeNavId, normalizeHeaderNav, sanitizeNavHref } from "@/lib/header-nav";
 import { buildDefaultHeroConfig, normalizeHeroConfig } from "@/lib/hero-content";
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
+import {
+  PRODUCT_SEO_KEY,
+  auditProductSeo,
+  buildRuleBasedSeoSuggestion,
+  isFrameMetaTag,
+  normalizeProductSeoMap
+} from "@/lib/seo-meta";
 import { fetchMarketplacePrice } from "@/lib/server/marketplace-price";
 import { findThemePreset, normalizeStorefrontTheme } from "@/lib/storefront-theme";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
@@ -465,6 +472,28 @@ export async function executeAdminTool(
             ...(args.flipkart_url !== undefined ? { flipkartUrl: args.flipkart_url ? String(args.flipkart_url) : null } : {}),
             ...(args.flipkart_price_inr !== undefined ? { flipkartPriceInr: args.flipkart_price_inr ? Number(args.flipkart_price_inr) : null } : {})
           });
+        }
+        const hasSeoArgs =
+          args.seo_title !== undefined ||
+          args.seo_description !== undefined ||
+          args.google_product_category !== undefined ||
+          args.gtin !== undefined;
+        if (hasSeoArgs && currentSlug) {
+          const { data: seoRow } = await client.from("site_content").select("value").eq("key", PRODUCT_SEO_KEY).maybeSingle();
+          const seoMap = normalizeProductSeoMap(seoRow?.value);
+          const slugKey = currentSlug.toLowerCase();
+          seoMap[slugKey] = {
+            ...(seoMap[slugKey] ?? {}),
+            ...(args.seo_title !== undefined ? { seoTitle: String(args.seo_title || "").trim() || null } : {}),
+            ...(args.seo_description !== undefined ? { seoDescription: String(args.seo_description || "").trim() || null } : {}),
+            ...(args.google_product_category !== undefined ? { googleProductCategory: String(args.google_product_category || "").trim() || null } : {}),
+            ...(args.gtin !== undefined ? { gtin: String(args.gtin || "").trim() || null } : {}),
+            ...(Array.isArray(args.tags) ? { keywords: args.tags.map((t) => String(t).trim()).filter((t) => t && !isFrameMetaTag(t)) } : {}),
+            updatedAt: new Date().toISOString()
+          };
+          await client
+            .from("site_content")
+            .upsert({ key: PRODUCT_SEO_KEY, value: seoMap, updated_at: new Date().toISOString() }, { onConflict: "key" });
         }
         revalidateCatalogAndSite(currentSlug || undefined);
 
@@ -1361,6 +1390,158 @@ export async function executeAdminTool(
           tableTitle: spec.title,
           tableRows: rows,
           links: [{ label: "Open Reports", href: "/admin/reports" }]
+        });
+      }
+
+      case "optimize_product_seo": {
+        const target = await resolveProduct(client, String(args.productRef ?? ""));
+        if (!target) return finalize({ ok: false, summary: "Target product not found." });
+
+        const [{ data: pRow }, { data: seoRow }] = await Promise.all([
+          client
+            .from("products")
+            .select("*, product_variants(title,price_mode,price_inr), product_media(public_id,alt)")
+            .eq("id", target.id)
+            .single(),
+          client.from("site_content").select("value").eq("key", PRODUCT_SEO_KEY).maybeSingle()
+        ]);
+        if (!pRow) return finalize({ ok: false, summary: "Could not load full product data." });
+
+        const prices = ((pRow.product_variants ?? []) as { price_mode?: string; price_inr?: number | null }[])
+          .filter((v) => v.price_mode === "fixed" && v.price_inr !== null)
+          .map((v) => Number(v.price_inr));
+        const generated = buildRuleBasedSeoSuggestion({
+          name: pRow.name,
+          categoryId: pRow.category_id,
+          surface: pRow.surface,
+          frame: pRow.frame,
+          magnetic: Boolean(pRow.magnetic),
+          doubleSided: Boolean(pRow.double_sided),
+          sizes: ((pRow.product_variants ?? []) as { title?: string }[]).map((v) => String(v.title ?? "")).filter(Boolean),
+          minPriceInr: prices.length > 0 ? Math.min(...prices) : null
+        });
+
+        const autoFill = args.autoFillIfMissing !== false;
+        const seoMap = normalizeProductSeoMap(seoRow?.value);
+        const slugKey = pRow.slug.toLowerCase();
+        const prevEntry = seoMap[slugKey] ?? {};
+
+        const nextTitle =
+          typeof args.seoTitle === "string" && args.seoTitle.trim()
+            ? args.seoTitle.trim()
+            : prevEntry.seoTitle || (autoFill ? generated.seoTitle : null);
+        const nextDesc =
+          typeof args.seoDescription === "string" && args.seoDescription.trim()
+            ? args.seoDescription.trim()
+            : prevEntry.seoDescription || (autoFill ? generated.seoDescription : null);
+        const nextGpc =
+          typeof args.googleProductCategory === "string" && args.googleProductCategory.trim()
+            ? args.googleProductCategory.trim()
+            : prevEntry.googleProductCategory || (autoFill ? generated.googleProductCategory : null);
+        const incomingKeywords = Array.isArray(args.keywords)
+          ? args.keywords.map((k) => String(k).trim()).filter(Boolean)
+          : autoFill
+            ? generated.keywords
+            : [];
+
+        const existingTags = Array.isArray(pRow.tags) ? (pRow.tags as string[]) : [];
+        const frameTags = existingTags.filter((t) => isFrameMetaTag(t));
+        const mergedCleanKeywords = Array.from(
+          new Set([...incomingKeywords, ...existingTags.filter((t) => !isFrameMetaTag(t))])
+        );
+        const nextTags = Array.from(new Set([...mergedCleanKeywords, ...frameTags]));
+
+        seoMap[slugKey] = {
+          ...(nextTitle ? { seoTitle: nextTitle } : {}),
+          ...(nextDesc ? { seoDescription: nextDesc } : {}),
+          ...(mergedCleanKeywords.length > 0 ? { keywords: mergedCleanKeywords } : {}),
+          ...(nextGpc ? { googleProductCategory: nextGpc } : {}),
+          ...(typeof args.gtin === "string" && args.gtin.trim() ? { gtin: args.gtin.trim() } : prevEntry.gtin ? { gtin: prevEntry.gtin } : {}),
+          updatedAt: new Date().toISOString()
+        };
+
+        await client
+          .from("site_content")
+          .upsert({ key: PRODUCT_SEO_KEY, value: seoMap, updated_at: new Date().toISOString() }, { onConflict: "key" });
+        await client.rpc("admin_upsert_product", {
+          p: {
+            id: pRow.id,
+            tags: nextTags,
+            ...(!pRow.blurb ? { blurb: generated.blurb } : {})
+          }
+        });
+        revalidateCatalogAndSite(pRow.slug);
+
+        return finalize({
+          ok: true,
+          summary: `Updated SEO Title, Meta Description, Google Merchant category & ${mergedCleanKeywords.length} search keywords for "${pRow.name}".`,
+          data: seoMap[slugKey],
+          mutated: true,
+          mutatedSlug: pRow.slug,
+          links: [
+            { label: "Open in Product Studio", href: `/admin/products/${pRow.slug}/edit` },
+            { label: "Open SEO Hub", href: "/admin/seo" }
+          ]
+        });
+      }
+
+      case "audit_catalog_seo": {
+        const [{ data: prodRows }, { data: seoRow }] = await Promise.all([
+          client
+            .from("products")
+            .select("id,slug,name,category_id,blurb,description,specs,tags,hsn_code,price_mode,published,product_variants(price_inr,price_mode),product_media(public_id,alt)")
+            .is("deleted_at", null)
+            .order("name")
+            .limit(300),
+          client.from("site_content").select("value").eq("key", PRODUCT_SEO_KEY).maybeSingle()
+        ]);
+        const seoMap = normalizeProductSeoMap(seoRow?.value);
+        const onlyLow = Boolean(args.onlyLowScore);
+        const limit = Math.min(200, Math.max(1, Number(args.limit) || 50));
+
+        const audited = (prodRows ?? [])
+          .map((p: Record<string, unknown>) => {
+            const slug = String(p.slug ?? "");
+            const override = seoMap[slug.toLowerCase()];
+            const mediaList = (p.product_media as { public_id?: string; alt?: string }[] | undefined) ?? [];
+            const varsList = (p.product_variants as { price_mode?: string; price_inr?: number | null }[] | undefined) ?? [];
+            const specsList = Array.isArray(p.specs) ? p.specs : [];
+            const tagsList = Array.isArray(p.tags) ? (p.tags as string[]) : [];
+            const audit = auditProductSeo({
+              name: String(p.name ?? ""),
+              slug,
+              seoTitle: override?.seoTitle,
+              seoDescription: override?.seoDescription,
+              blurb: p.blurb ? String(p.blurb) : null,
+              description: p.description ? String(p.description) : null,
+              keywords: override?.keywords ?? tagsList,
+              tags: tagsList,
+              mediaCount: mediaList.length,
+              hasAltText: mediaList.some((m) => Boolean(m.alt?.trim())),
+              hasPrice: String(p.price_mode) !== "on_request" && varsList.some((v) => v.price_inr !== null),
+              hsnCode: p.hsn_code ? String(p.hsn_code) : null,
+              specsCount: specsList.length
+            });
+            const missing = audit.checks.filter((c) => !c.passed).map((c) => c.label);
+            return {
+              slug,
+              name: String(p.name ?? ""),
+              published: Boolean(p.published),
+              seo_score: audit.score,
+              grade: audit.grade,
+              missing: missing.join("; ") || "All clear"
+            };
+          })
+          .filter((r) => (!onlyLow || r.seo_score < 80))
+          .sort((a, b) => a.seo_score - b.seo_score)
+          .slice(0, limit);
+
+        return finalize({
+          ok: true,
+          summary: `Audited ${audited.length} product(s) for SEO & Google Merchant readiness.`,
+          tableTitle: "Catalog SEO & Google Merchant Audit",
+          tableRows: audited,
+          links: [{ label: "Open SEO Hub", href: "/admin/seo" }]
         });
       }
 

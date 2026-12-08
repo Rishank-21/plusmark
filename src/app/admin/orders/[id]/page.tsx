@@ -1,12 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AdminPageHeader } from "@/components/admin/Metrics";
+import { Order3plDispatchPanel, type ShipmentRowLite } from "@/components/admin/Order3plDispatchPanel";
+import { OrderFulfilmentModeCard } from "@/components/admin/OrderFulfilmentModeCard";
+import { StorefrontLink } from "@/components/admin/StorefrontLink";
+import { LOGISTICS_SETTINGS_KEY, normalizeLogisticsSettings } from "@/lib/logistics/types";
+import {
+  OrderItemSpecBadges,
+  resolveOrderItemSpecs,
+  type OrderItemLineData,
+  type OrderProductMetaData
+} from "@/components/admin/OrderItemSpecs";
 import { Area, Check, ErrorLine, Input, Loading, Pick, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { Button } from "@/components/ui/Button";
 import { callFunction, db, inr, openInvoiceAsAdmin, rpc, when, type Json } from "@/lib/backend/admin";
+import {
+  PREPAID_CANCEL_POLICY_KEY,
+  computePrepaidCancellationQuote,
+  formatWindowDuration,
+  normalizePrepaidCancellationPolicy
+} from "@/lib/storefront-flags";
 import { useToast } from "@/state/toast";
 
 const NEXT: Record<string, string[]> = {
@@ -28,6 +45,18 @@ export default function AdminOrderPage() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
   const q = useAdminQuery(() => rpc<Json>("admin_get_order", { p_order_id: id }));
+  const policyAndLogQ = useAdminQuery(async () => {
+    const { data } = await db()
+      .from("site_content")
+      .select("key,value")
+      .in("key", [PREPAID_CANCEL_POLICY_KEY, LOGISTICS_SETTINGS_KEY]);
+    const map = new Map<string, unknown>();
+    for (const row of data ?? []) map.set(row.key, row.value);
+    return {
+      cancelPolicy: normalizePrepaidCancellationPolicy(map.get(PREPAID_CANCEL_POLICY_KEY)),
+      logisticsSettings: normalizeLogisticsSettings(map.get(LOGISTICS_SETTINGS_KEY))
+    };
+  });
   const carriers = useAdminQuery(async () => {
     const { data } = await db().from("carriers").select("id,name").eq("active", true).order("name");
     return (data ?? []) as { id: string; name: string }[];
@@ -39,13 +68,70 @@ export default function AdminOrderPage() {
   const [ship, setShip] = useState({ ...blank });
   const [adminNotes, setAdminNotes] = useState("");
   const [refund, setRefund] = useState({ amount: "", reason: "" });
+  const [cancelChargeName, setCancelChargeName] = useState("Cancellation & Handling Charge");
+  const [cancelDeduction, setCancelDeduction] = useState("0");
+  const [cancelDecisionNote, setCancelDecisionNote] = useState("");
   const [manual, setManual] = useState({ amount: "", method: "cod", reference: "" });
+  const [metaByProduct, setMetaByProduct] = useState<Map<string, OrderProductMetaData>>(() => new Map());
 
   const d = q.data;
   const o = d?.order;
+  const cancelPolicy = policyAndLogQ.data?.cancelPolicy ?? normalizePrepaidCancellationPolicy(null);
+  const globalDefaultMode = policyAndLogQ.data?.logisticsSettings.defaultFulfilmentMode ?? "auto_after_cancel_window";
   useEffect(() => {
     if (o) setAdminNotes(o.admin_notes ?? "");
   }, [o?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!o) return;
+    const refundableAmt = Math.max(0, Number(o.total_inr) - Number(o.refunded_inr ?? 0));
+    const pendingRef = ((d?.refunds as Json[]) ?? []).find((r) => r.status === "pending" || r.status === "failed");
+    const quote = computePrepaidCancellationQuote(cancelPolicy, {
+      paidAt: o.paid_at,
+      placedAt: o.placed_at,
+      cancelledAt: o.cancelled_at,
+      paidAmountInr: refundableAmt
+    });
+    setCancelChargeName(cancelPolicy.chargeName);
+    if (pendingRef && Number(pendingRef.amount_inr) >= 0 && Number(pendingRef.amount_inr) <= refundableAmt) {
+      const currentDed = Math.max(0, Math.round((refundableAmt - Number(pendingRef.amount_inr)) * 100) / 100);
+      setCancelDeduction(String(currentDed));
+      const matchName = String(pendingRef.reason ?? "").match(/Order cancelled - ([^:]+):/i);
+      if (matchName?.[1]) setCancelChargeName(matchName[1].trim());
+    } else {
+      setCancelDeduction(String(quote.deductionInr));
+    }
+  }, [o?.id, o?.status, o?.cancelled_at, policyAndLogQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const items = (d?.items ?? []) as OrderItemLineData[];
+    const prodIds = Array.from(new Set(items.map((i) => i.product_id).filter((x): x is string => Boolean(x))));
+    if (prodIds.length === 0) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const client = db();
+        const [{ data: prods }, { data: sers }] = await Promise.all([
+          client.from("products").select("id,slug,frame,surface,corners,board_type,magnetic,double_sided,series_id,tags").in("id", prodIds),
+          client.from("series").select("id,name")
+        ]);
+        if (!alive) return;
+        const serMap = new Map(((sers ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
+        const map = new Map<string, OrderProductMetaData>();
+        for (const p of (prods ?? []) as unknown as OrderProductMetaData[]) {
+          const enriched = { ...p, series_name: p.series_id ? serMap.get(p.series_id) ?? null : null };
+          map.set(p.id, enriched);
+          if (p.slug) map.set(p.slug, enriched);
+        }
+        setMetaByProduct(map);
+      } catch {
+        /* fallback cleanly to local catalog metadata */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [d?.items]);
 
   const run = async (label: string, work: () => Promise<unknown>) => {
     setBusy(true);
@@ -66,6 +152,45 @@ export default function AdminOrderPage() {
   const nextStatuses = NEXT[o.status] ?? [];
   const paid = ["paid", "partially_refunded"].includes(o.payment_status);
   const refundable = Number(o.total_inr) - Number(o.refunded_inr);
+  const isRazorpayOrder = ((d.payments as Json[]) ?? []).some((p) => p.provider === "razorpay" && p.provider_payment_id);
+  const pendingOrFailedRefund = ((d.refunds as Json[]) ?? []).find((r) => r.status === "pending" || r.status === "failed") ?? null;
+  const policyQuote = computePrepaidCancellationQuote(cancelPolicy, {
+    paidAt: o.paid_at,
+    placedAt: o.placed_at,
+    cancelledAt: o.cancelled_at,
+    paidAmountInr: refundable
+  });
+  const parsedDeduction = Math.min(refundable, Math.max(0, Math.round((Number(cancelDeduction) || 0) * 100) / 100));
+  const netRefundInr = Math.max(0, Math.round((refundable - parsedDeduction) * 100) / 100);
+  const decisionReason =
+    parsedDeduction > 0
+      ? `Order cancelled - ${(cancelChargeName.trim() || "Cancellation & Handling Charge")}: Rs ${parsedDeduction.toFixed(2)}`
+      : "Order cancelled (Full refund - no charge)";
+
+  const saveRefundDecision = async (overrideDeduction?: number, overrideName?: string) => {
+    const ded = overrideDeduction !== undefined ? overrideDeduction : parsedDeduction;
+    const chName = (overrideName ?? cancelChargeName).trim() || "Cancellation & Handling Charge";
+    const { data: sess } = await db().auth.getSession();
+    const token = sess.session?.access_token;
+    const res = await fetch("/api/admin/refunds/decide", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({
+        orderId: o.id,
+        deductionInr: ded,
+        chargeName: chName,
+        note: cancelDecisionNote || null
+      })
+    });
+    const out = (await res.json().catch(() => ({}))) as { ok?: boolean; refund_id?: string | null; amount_inr?: number; reason?: string; error?: string };
+    if (!res.ok || !out.ok) {
+      throw new Error(out.error || "Could not save refund decision.");
+    }
+    return out;
+  };
 
   return (
     <>
@@ -76,9 +201,18 @@ export default function AdminOrderPage() {
           <>
             <Pill tone={statusTone(o.status)}>{o.status.replace(/_/g, " ")}</Pill>
             <Pill tone={statusTone(o.payment_status)}>{o.payment_status.replace(/_/g, " ")}</Pill>
-            {o.invoice_number && (
-              <Button variant="secondary" size="sm" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => void openInvoiceAsAdmin(o.id).catch((e: Error) => toast.push(e.message, "error"))}>
-                GST invoice PDF
+            {(o.invoice_number || o.status === "cancelled") && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className={
+                  o.status === "cancelled"
+                    ? "rounded-full !border-0 !bg-danger-wash !text-danger hover:opacity-90"
+                    : "rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+                }
+                onClick={() => void openInvoiceAsAdmin(o.id).catch((e: Error) => toast.push(e.message, "error"))}
+              >
+                {o.status === "cancelled" ? "Cancelled Bill PDF" : "GST invoice PDF"}
               </Button>
             )}
           </>
@@ -97,16 +231,58 @@ export default function AdminOrderPage() {
         <div className="flex flex-col gap-4">
           <Section title="Items">
             <SimpleTable
-              head={["Item", "SKU", "Qty", "Unit", "Discount", "GST", "Total"]}
-              rows={(d.items as Json[]).map((i) => [
-                <div key="n"><div className="font-medium">{i.name}</div><div className="text-caption text-muted">{i.variant_label}{i.returned_qty ? ` · ${i.returned_qty} returned` : ""}</div></div>,
-                i.sku,
-                i.quantity,
-                inr(i.unit_price_inr),
-                Number(i.discount_inr) ? `− ${inr(i.discount_inr)}` : "",
-                `${inr(i.gst_inr)} (${Number(i.gst_rate)}%)`,
-                <span key="t" className="font-medium">{inr(i.line_total_inr)}</span>
-              ])}
+              head={["Product", "Frame · Size · Colour · SKU", "Qty", "Unit", "Discount", "GST", "Total"]}
+              rows={(d.items as Json[]).map((i) => {
+                const line = i as unknown as OrderItemLineData;
+                const prodMeta =
+                  (line.product_id ? metaByProduct.get(line.product_id) : undefined) ??
+                  (line.slug ? metaByProduct.get(line.slug) : undefined);
+                const specs = resolveOrderItemSpecs(line, prodMeta);
+                return [
+                  <div key="n" className="flex items-start gap-2.5">
+                    {specs.thumbSrc && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={specs.thumbSrc}
+                        alt={line.name}
+                        referrerPolicy="no-referrer"
+                        className="size-11 shrink-0 rounded-xl bg-white object-contain p-1 ring-1 ring-line/60"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-semibold text-ink">{i.name}</div>
+                      <div className="mt-0.5 flex flex-wrap gap-2 text-[0.6875rem]">
+                        {specs.editHref && (
+                          <Link href={specs.editHref} className="font-medium text-primary hover:underline">
+                            Edit product
+                          </Link>
+                        )}
+                        {specs.viewHref && (
+                          <StorefrontLink href={specs.viewHref} className="text-muted hover:text-ink hover:underline">
+                            View on store
+                          </StorefrontLink>
+                        )}
+                      </div>
+                      {i.returned_qty ? (
+                        <div className="mt-0.5 text-caption text-amber-800">{i.returned_qty} returned</div>
+                      ) : null}
+                    </div>
+                  </div>,
+                  <div key="spec" className="flex min-w-[14rem] flex-col gap-1">
+                    <OrderItemSpecBadges specs={specs} compact />
+                    <div className="text-[0.6875rem] text-muted">
+                      SKU: <span className="font-mono text-ink">{i.sku}</span>
+                      {i.hsn_code ? ` · HSN ${i.hsn_code}` : ""}
+                      {specs.frameDetail ? ` · ${specs.frameDetail}` : ""}
+                    </div>
+                  </div>,
+                  i.quantity,
+                  inr(i.unit_price_inr),
+                  Number(i.discount_inr) ? `− ${inr(i.discount_inr)}` : "",
+                  `${inr(i.gst_inr)} (${Number(i.gst_rate)}%)`,
+                  <span key="t" className="font-medium">{inr(i.line_total_inr)}</span>
+                ];
+              })}
             />
             <dl className="mt-3 ml-auto grid max-w-xs grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-body-sm">
               <dt className="text-muted">Subtotal</dt><dd className="text-right">{inr(o.subtotal_inr)}</dd>
@@ -115,63 +291,125 @@ export default function AdminOrderPage() {
               {Number(o.cod_fee_inr) > 0 && (<><dt className="text-muted">COD fee</dt><dd className="text-right">{inr(o.cod_fee_inr)}</dd></>)}
               <dt className="text-muted">Taxable value</dt><dd className="text-right">{inr(o.taxable_inr)}</dd>
               {Number(o.igst_inr) > 0 ? (<><dt className="text-muted">IGST</dt><dd className="text-right">{inr(o.igst_inr)}</dd></>) : (<><dt className="text-muted">CGST</dt><dd className="text-right">{inr(o.cgst_inr)}</dd><dt className="text-muted">SGST</dt><dd className="text-right">{inr(o.sgst_inr)}</dd></>)}
-              <dt className="font-semibold">Total</dt><dd className="text-right font-semibold">{inr(o.total_inr)}</dd>
+              <dt className="font-semibold">{o.status === "cancelled" ? "Original Total (Cancelled)" : "Total"}</dt>
+              <dd className={o.status === "cancelled" ? "text-right font-semibold text-muted line-through" : "text-right font-semibold"}>
+                {inr(o.total_inr)}
+              </dd>
+              {o.status === "cancelled" && (
+                <>
+                  <dt className="font-semibold text-danger">Net Payable (Void)</dt>
+                  <dd className="text-right font-semibold text-danger">{inr(0)}</dd>
+                </>
+              )}
               {Number(o.refunded_inr) > 0 && (<><dt className="text-muted">Refunded</dt><dd className="text-right">{inr(o.refunded_inr)}</dd></>)}
             </dl>
           </Section>
 
           <Section title="Shipping and tracking">
-            <SimpleTable
-              head={["Courier", "Tracking", "Status", "Dates", ""]}
-              empty="No shipment added yet."
-              rows={(d.shipments as Json[]).map((s) => [
-                s.carrier_name,
-                s.tracking_url ? <a key="u" href={s.tracking_url} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-4 hover:underline">{s.tracking_number || "Track"}</a> : s.tracking_number,
-                <Pill key="s" tone={statusTone(s.status)}>{s.status.replace(/_/g, " ")}</Pill>,
-                <span key="d" className="text-caption">{s.shipped_at ? `Shipped ${when(s.shipped_at)}` : ""}{s.eta_from ? ` · ETA ${s.eta_from}${s.eta_to ? ` to ${s.eta_to}` : ""}` : ""}</span>,
-                <div key="a" className="flex gap-2">
-                  <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => setShip({ id: s.id, carrier_id: s.carrier_id ?? "other", carrier_name: s.carrier_name ?? "", tracking_number: s.tracking_number ?? "", tracking_url: s.tracking_url ?? "", status: s.status, eta_from: s.eta_from ?? "", eta_to: s.eta_to ?? "", note: s.note ?? "" })}>Edit</Button>
-                  <Button size="sm" variant="quiet" disabled={busy} onClick={() => void run("Shipment removed", () => rpc("admin_delete_shipment", { p_shipment_id: s.id }))}>Delete</Button>
-                </div>
-              ])}
-            />
-            {["confirmed", "processing", "dispatched"].includes(o.status) && (
-              <form
-                className="mt-4 grid gap-3 rounded-2xl bg-surface p-4 sm:grid-cols-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void run(ship.id ? "Shipment updated" : "Shipment added and customer emailed", async () => {
-                    await rpc("admin_set_shipment", {
-                      p_order_id: o.id,
-                      p_carrier_id: ship.carrier_id || null,
-                      p_carrier_name: ship.carrier_name || null,
-                      p_tracking_number: ship.tracking_number || null,
-                      p_tracking_url: ship.tracking_url || null,
-                      p_status: ship.status,
-                      p_eta_from: ship.eta_from || null,
-                      p_eta_to: ship.eta_to || null,
-                      p_note: ship.note || null,
-                      p_shipment_id: ship.id || null
-                    });
-                    setShip({ ...blank });
-                  });
-                }}
-              >
-                <h3 className="font-semibold text-ink sm:col-span-2">{ship.id ? "Edit shipment" : "Add shipment"}</h3>
-                <Pick label="Courier" value={ship.carrier_id} onChange={(v) => setShip({ ...ship, carrier_id: v })} options={(carriers.data ?? []).map((c) => [c.id, c.name] as [string, string])} />
-                <Input label="Custom courier" value={ship.carrier_name} onChange={(e) => setShip({ ...ship, carrier_name: e.target.value })} />
-                <Input label="Tracking number" value={ship.tracking_number} onChange={(e) => setShip({ ...ship, tracking_number: e.target.value })} />
-                <Input label="Tracking link" value={ship.tracking_url} onChange={(e) => setShip({ ...ship, tracking_url: e.target.value })} placeholder="https://" />
-                <Pick label="Status" value={ship.status} onChange={(v) => setShip({ ...ship, status: v })} options={SHIP_STATUS.map((s) => [s, s.replace(/_/g, " ")] as [string, string])} />
-                <Input label="Customer note" value={ship.note} onChange={(e) => setShip({ ...ship, note: e.target.value })} />
-                <Input label="Expected from" type="date" value={ship.eta_from} onChange={(e) => setShip({ ...ship, eta_from: e.target.value })} />
-                <Input label="Expected by" type="date" value={ship.eta_to} onChange={(e) => setShip({ ...ship, eta_to: e.target.value })} />
-                <div className="flex gap-2 sm:col-span-2">
-                  <Button type="submit" disabled={busy} className="rounded-full px-5">{ship.id ? "Save shipment" : "Save & dispatch"}</Button>
-                  {ship.id && <Button type="button" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => setShip({ ...blank })}>Cancel</Button>}
-                </div>
-              </form>
-            )}
+            {(() => {
+              const shipmentsList = (d.shipments as Json[]) ?? [];
+              const hasActiveShipment = shipmentsList.some((sh) => sh.status !== "failed");
+              const effectiveMode: "manual" | "auto_api" =
+                o.fulfilment_mode === "manual" ||
+                o.auto_dispatch_state === "skipped_manual" ||
+                (o.fulfilment_mode === "inherit" && globalDefaultMode === "manual")
+                  ? "manual"
+                  : "auto_api";
+              const canEditManualForm = Boolean(ship.id) || (effectiveMode === "manual" && !["cancelled", "delivered", "return_requested", "returned"].includes(o.status));
+              return (
+                <>
+                  <OrderFulfilmentModeCard
+                    orderId={o.id}
+                    orderStatus={o.status}
+                    paymentMethod={o.payment_method}
+                    fulfilmentMode={o.fulfilment_mode}
+                    autoDispatchState={o.auto_dispatch_state}
+                    autoDispatchEligibleAt={o.auto_dispatch_eligible_at}
+                    autoDispatchError={o.auto_dispatch_error}
+                    effectiveMode={effectiveMode}
+                    hasActiveShipment={hasActiveShipment}
+                    onReload={q.reload}
+                  />
+                  <Order3plDispatchPanel
+                    orderId={o.id}
+                    orderStatus={o.status}
+                    deliveryPincode={o.shipping_address?.pincode}
+                    shipments={shipmentsList as ShipmentRowLite[]}
+                    showRatePicker={effectiveMode === "auto_api" && !hasActiveShipment && !ship.id}
+                    onEditShipment={(s) =>
+                      setShip({
+                        id: s.id,
+                        carrier_id: s.carrier_id ?? "delhivery",
+                        carrier_name: s.carrier_name ?? "",
+                        tracking_number: s.tracking_number ?? "",
+                        tracking_url: s.tracking_url ?? "",
+                        status: s.status,
+                        eta_from: s.eta_from ?? "",
+                        eta_to: s.eta_to ?? "",
+                        note: s.note ?? ""
+                      })
+                    }
+                    onDeleteShipment={(shipmentId) =>
+                      void run("Shipment removed", () => rpc("admin_delete_shipment", { p_shipment_id: shipmentId }))
+                    }
+                    onReload={q.reload}
+                  />
+                  {canEditManualForm && (
+                    <form
+                      className="mt-4 grid gap-3 rounded-2xl border border-line/80 bg-page/60 p-4 sm:grid-cols-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void run(ship.id ? "Shipment updated" : "Shipment added and customer emailed", async () => {
+                          if (o.status === "placed") {
+                            await rpc("admin_set_order_status", {
+                              p_order_id: o.id,
+                              p_status: "confirmed",
+                              p_note: "Confirmed for manual dispatch",
+                              p_notify: false
+                            });
+                          }
+                          await rpc("admin_set_shipment", {
+                            p_order_id: o.id,
+                            p_carrier_id: ship.carrier_id || null,
+                            p_carrier_name: ship.carrier_name || null,
+                            p_tracking_number: ship.tracking_number || null,
+                            p_tracking_url: ship.tracking_url || null,
+                            p_status: ship.status,
+                            p_eta_from: ship.eta_from || null,
+                            p_eta_to: ship.eta_to || null,
+                            p_note: ship.note || null,
+                            p_shipment_id: ship.id || null
+                          });
+                          setShip({ ...blank });
+                        });
+                      }}
+                    >
+                      <h3 className="text-body-sm font-semibold text-ink sm:col-span-2">
+                        {ship.id ? "Edit shipment" : "Enter courier & tracking"}
+                      </h3>
+                      <Pick label="Courier" value={ship.carrier_id} onChange={(v) => setShip({ ...ship, carrier_id: v })} options={(carriers.data ?? []).map((c) => [c.id, c.name] as [string, string])} />
+                      <Input label="Custom courier name" value={ship.carrier_name} onChange={(e) => setShip({ ...ship, carrier_name: e.target.value })} placeholder="Optional" />
+                      <Input label="Tracking / AWB number" value={ship.tracking_number} onChange={(e) => setShip({ ...ship, tracking_number: e.target.value })} />
+                      <Input label="Tracking link" value={ship.tracking_url} onChange={(e) => setShip({ ...ship, tracking_url: e.target.value })} placeholder="https://" />
+                      <Pick label="Status" value={ship.status} onChange={(v) => setShip({ ...ship, status: v })} options={SHIP_STATUS.map((st) => [st, st.replace(/_/g, " ")] as [string, string])} />
+                      <Input label="Note for customer" value={ship.note} onChange={(e) => setShip({ ...ship, note: e.target.value })} placeholder="Optional" />
+                      <Input label="Expected from" type="date" value={ship.eta_from} onChange={(e) => setShip({ ...ship, eta_from: e.target.value })} />
+                      <Input label="Expected by" type="date" value={ship.eta_to} onChange={(e) => setShip({ ...ship, eta_to: e.target.value })} />
+                      <div className="flex gap-2 sm:col-span-2">
+                        <Button type="submit" disabled={busy} className="rounded-full px-5">
+                          {ship.id ? "Save changes" : "Save & Notify Customer"}
+                        </Button>
+                        {ship.id && (
+                          <Button type="button" variant="secondary" className="rounded-full" onClick={() => setShip({ ...blank })}>
+                            Cancel
+                          </Button>
+                        )}
+                      </div>
+                    </form>
+                  )}
+                </>
+              );
+            })()}
           </Section>
 
           {(d.returns as Json[]).length > 0 && (
@@ -217,7 +455,149 @@ export default function AdminOrderPage() {
                 />
               </div>
             )}
-            {paid && refundable > 0 && (
+            {o.status === "cancelled" && paid && refundable > 0 && (
+              <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-[var(--pm-paper-soft)]/75 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-body-sm font-bold text-ink">Prepaid Cancellation Refund Decision</h3>
+                    <p className="text-caption text-muted">
+                      Paid {inr(o.total_inr)} · Cancelled after {formatWindowDuration(policyQuote.elapsedMinutes)}
+                      {cancelPolicy.freeWindowMinutes > 0
+                        ? ` (free window: ${formatWindowDuration(cancelPolicy.freeWindowMinutes)})`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Pill tone={policyQuote.withinFreeWindow ? "ok" : "warn"}>
+                      {policyQuote.withinFreeWindow ? "Inside free window (Full refund)" : "After free window"}
+                    </Pill>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="rounded-full !border-0 !bg-surface !text-ink"
+                      disabled={busy}
+                      onClick={() => {
+                        setCancelDeduction("0");
+                        setCancelChargeName(cancelPolicy.chargeName || "Cancellation & Handling Charge");
+                      }}
+                    >
+                      Full refund (₹0 charge)
+                    </Button>
+                    {cancelPolicy.enabled && cancelPolicy.chargeInr > 0 && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="rounded-full !border-0 !bg-surface !text-ink"
+                        disabled={busy}
+                        onClick={() => {
+                          setCancelChargeName(cancelPolicy.chargeName);
+                          setCancelDeduction(String(Math.min(refundable, cancelPolicy.chargeInr)));
+                        }}
+                      >
+                        Apply policy fee ({inr(Math.min(refundable, cancelPolicy.chargeInr))})
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Input
+                    label="Charge name"
+                    value={cancelChargeName}
+                    onChange={(e) => setCancelChargeName(e.target.value)}
+                    placeholder="Cancellation & Handling Charge"
+                  />
+                  <Input
+                    label={`Charge deducted (₹, max ${inr(refundable)})`}
+                    type="number"
+                    min="0"
+                    max={refundable}
+                    step="0.01"
+                    value={cancelDeduction}
+                    onChange={(e) => setCancelDeduction(e.target.value)}
+                  />
+                  <Input
+                    label="Note (optional)"
+                    value={cancelDecisionNote}
+                    onChange={(e) => setCancelDecisionNote(e.target.value)}
+                    placeholder="Waived / fee reason"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-body-sm">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="text-muted">Paid: <strong className="text-ink">{inr(refundable)}</strong></span>
+                    <span className="text-muted">
+                      {parsedDeduction > 0 ? `${cancelChargeName || "Charge"}:` : "Charge:"}{" "}
+                      <strong className={parsedDeduction > 0 ? "text-amber-700" : "text-success"}>− {inr(parsedDeduction)}</strong>
+                    </span>
+                    <span>
+                      Net refund to customer: <strong className="text-ink">{inr(netRefundInr)}</strong>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+                      disabled={busy}
+                      onClick={() => void run(netRefundInr > 0 ? `Refund set to ${inr(netRefundInr)}` : "Zero-refund cancellation finalized", () => saveRefundDecision())}
+                    >
+                      {netRefundInr > 0 ? "Save refund amount" : "Finalize ₹0 refund"}
+                    </Button>
+                    {netRefundInr > 0 && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+                        disabled={busy}
+                        onClick={() => {
+                          const ref = window.prompt("Reference of the refund you paid manually (UPI / bank)", "manual");
+                          if (ref === null) return;
+                          void run(`Manual refund of ${inr(netRefundInr)} recorded`, async () => {
+                            const saved = await saveRefundDecision();
+                            const targetRefundId = saved.refund_id ?? pendingOrFailedRefund?.id;
+                            if (!targetRefundId) throw new Error("Refund record could not be created.");
+                            await rpc("admin_mark_refund_done", { p_refund_id: targetRefundId, p_reference: ref });
+                          });
+                        }}
+                      >
+                        Save &amp; Mark Paid Manually
+                      </Button>
+                    )}
+                    {isRazorpayOrder && netRefundInr > 0 && (
+                      <Button
+                        size="sm"
+                        className="rounded-full"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(`Refund of ${inr(netRefundInr)} sent via Razorpay`, async () => {
+                            let targetRefundId = pendingOrFailedRefund?.id ?? null;
+                            let targetReason = decisionReason;
+                            try {
+                              const saved = await saveRefundDecision();
+                              targetRefundId = saved.refund_id ?? targetRefundId;
+                              targetReason = saved.reason ?? targetReason;
+                            } catch (err) {
+                              if (!targetRefundId) throw err;
+                            }
+                            if (!targetRefundId) throw new Error("Refund record could not be created.");
+                            await callFunction("admin-refund", {
+                              refund_id: targetRefundId,
+                              amount_inr: netRefundInr,
+                              reason: targetReason
+                            });
+                          })
+                        }
+                      >
+                        Save &amp; Refund {inr(netRefundInr)} via Razorpay
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+            {paid && refundable > 0 && o.status !== "cancelled" && (
               <form
                 className="mt-4 grid gap-3 rounded-2xl bg-surface p-4 sm:grid-cols-[10rem_1fr_auto]"
                 onSubmit={(e) => {
@@ -288,7 +668,15 @@ export default function AdminOrderPage() {
                 <Pick label="Move to" value={status} onChange={setStatus} options={[["", "Choose…"], ...nextStatuses.map((s) => [s, s.replace(/_/g, " ")] as [string, string])]} />
                 <Input label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
                 <Check label="Email the customer" checked={notify} onChange={setNotify} />
-                {status === "cancelled" && paid && <p className="text-caption text-amber-800">A full refund will be queued automatically.</p>}
+                {status === "cancelled" && paid && (
+                  <p className="text-caption text-amber-800">
+                    {policyQuote.withinFreeWindow
+                      ? `Within ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free window — full refund (${inr(refundable)}) will be queued. You can adjust the charge anytime before processing.`
+                      : cancelPolicy.enabled && cancelPolicy.chargeInr > 0
+                        ? `After free window — default ${cancelPolicy.chargeName} (${inr(Math.min(refundable, cancelPolicy.chargeInr))}) will be deducted (${inr(policyQuote.refundInr)} net refund). You can override or waive it.`
+                        : "A full refund will be queued automatically (you can also set a deduction charge in Payments & Refunds before issuing)."}
+                  </p>
+                )}
                 <Button type="submit" disabled={busy || !status} className="rounded-full">Update</Button>
               </form>
             )}
@@ -320,7 +708,16 @@ export default function AdminOrderPage() {
 
 function addressLines(a: Json): string {
   if (!a) return "";
-  return [a.recipientName, a.line1, a.line2, a.landmark, `${a.city ?? ""}, ${a.state ?? ""} ${a.pincode ?? ""}`, a.phone && `Phone ${a.phone}`].filter(Boolean).join("\n");
+  return [
+    a.businessName ? `${a.businessName}` : null,
+    a.gstin ? `GSTIN: ${String(a.gstin).toUpperCase()}` : null,
+    a.recipientName,
+    a.line1,
+    a.line2,
+    a.landmark,
+    `${a.city ?? ""}, ${a.state ?? ""} ${a.pincode ?? ""}`,
+    a.phone && `Phone ${a.phone}`
+  ].filter(Boolean).join("\n");
 }
 
 function ReturnCard({ data, busy, run }: { data: Json; busy: boolean; run: (label: string, work: () => Promise<unknown>) => Promise<void> }) {

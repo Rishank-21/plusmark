@@ -19,6 +19,14 @@ export interface ThemePalette {
   rating: string;
 }
 
+export interface OfferStripItemConfig {
+  id: string;
+  label: string;
+  href?: string;
+  code?: string;
+  enabled?: boolean;
+}
+
 export interface OfferStripThemeConfig {
   enabled: boolean;
   presetId: string;
@@ -28,7 +36,38 @@ export interface OfferStripThemeConfig {
   onAccent: string;
   border: string;
   paperCut: boolean;
+  showDeliveryOffer: boolean;
+  showActiveCoupons: boolean;
+  speedSeconds: number;
+  items: OfferStripItemConfig[];
 }
+
+export const DEFAULT_OFFER_STRIP_ITEMS: OfferStripItemConfig[] = [
+  {
+    id: "whiteboard-sale",
+    label: "Whiteboard Collection — Factory Direct Pricing",
+    href: "/shop/white-boards",
+    enabled: true
+  },
+  {
+    id: "ahmedabad-pickup",
+    label: "Free Self-Pickup at Ahmedabad Works",
+    href: "/contact",
+    enabled: true
+  },
+  {
+    id: "gst-invoice",
+    label: "100% GST Tax Invoice with HSN on Every Order",
+    href: "/shop",
+    enabled: true
+  },
+  {
+    id: "bulk-quotes",
+    label: "Schools, Coaching & Office Bulk Quotes",
+    href: "/contact",
+    enabled: true
+  }
+];
 
 export interface OfferStripPreset {
   id: string;
@@ -125,8 +164,37 @@ export function buildDefaultOfferStripTheme(): OfferStripThemeConfig {
     accent: first.accent,
     onAccent: first.onAccent,
     border: first.border,
-    paperCut: true
+    paperCut: true,
+    showDeliveryOffer: true,
+    showActiveCoupons: true,
+    speedSeconds: 34,
+    items: DEFAULT_OFFER_STRIP_ITEMS.map((item) => ({ ...item }))
   };
+}
+
+function normalizeOfferStripItems(rawItems: unknown): OfferStripItemConfig[] {
+  if (!Array.isArray(rawItems)) {
+    return DEFAULT_OFFER_STRIP_ITEMS.map((item) => ({ ...item }));
+  }
+  const out: OfferStripItemConfig[] = [];
+  for (let i = 0; i < rawItems.length; i++) {
+    const entry = rawItems[i];
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Record<string, unknown>;
+    const label = typeof item.label === "string" ? item.label.trim().slice(0, 140) : "";
+    if (!label && typeof item.label !== "string") continue;
+    const hrefRaw = typeof item.href === "string" ? item.href.trim().slice(0, 200) : "";
+    const codeRaw = typeof item.code === "string" ? item.code.trim().toUpperCase().slice(0, 32) : "";
+    const idRaw = typeof item.id === "string" && item.id.trim() ? item.id.trim().slice(0, 48) : `offer-${i + 1}`;
+    out.push({
+      id: idRaw,
+      label,
+      ...(hrefRaw ? { href: hrefRaw } : {}),
+      ...(codeRaw ? { code: codeRaw } : {}),
+      enabled: item.enabled !== false
+    });
+  }
+  return out;
 }
 
 export function normalizeOfferStripTheme(raw: unknown): OfferStripThemeConfig {
@@ -136,6 +204,8 @@ export function normalizeOfferStripTheme(raw: unknown): OfferStripThemeConfig {
   const presetId = typeof r.presetId === "string" ? r.presetId.trim() : "";
   const matched =
     (presetId ? OFFER_STRIP_PRESETS.find((p) => p.id === presetId) : null) ?? OFFER_STRIP_PRESETS[0];
+  const rawSpeed = Number(r.speedSeconds ?? 34);
+  const speedSeconds = Number.isFinite(rawSpeed) ? Math.min(90, Math.max(12, Math.round(rawSpeed))) : 34;
   return {
     enabled: r.enabled !== false,
     presetId: presetId || matched.id,
@@ -144,7 +214,11 @@ export function normalizeOfferStripTheme(raw: unknown): OfferStripThemeConfig {
     accent: normalizeHex(r.accent, matched.accent),
     onAccent: normalizeHex(r.onAccent, matched.onAccent),
     border: normalizeHex(r.border, matched.border),
-    paperCut: r.paperCut !== false
+    paperCut: r.paperCut !== false,
+    showDeliveryOffer: r.showDeliveryOffer !== false,
+    showActiveCoupons: r.showActiveCoupons !== false,
+    speedSeconds,
+    items: normalizeOfferStripItems(r.items)
   };
 }
 

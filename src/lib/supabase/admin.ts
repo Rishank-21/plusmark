@@ -467,6 +467,8 @@ function addressFromJson(value: unknown, id: string): AddressBookEntry {
     city: raw.city ?? "",
     state: raw.state ?? "",
     pincode: raw.pincode ?? "",
+    businessName: typeof raw.businessName === "string" && raw.businessName.trim() ? raw.businessName.trim() : null,
+    gstin: typeof raw.gstin === "string" && raw.gstin.trim() ? raw.gstin.trim().toUpperCase() : null,
     isDefaultShipping: Boolean(raw.isDefaultShipping),
     isDefaultBilling: Boolean(raw.isDefaultBilling)
   };

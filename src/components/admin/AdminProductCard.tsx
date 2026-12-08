@@ -34,6 +34,7 @@ export interface AdminCardVariant {
   product_id: string;
   sku: string;
   title: string;
+  options?: Record<string, unknown> | null;
   price_mode: string;
   price_inr: number | null;
   compare_at_inr: number | null;

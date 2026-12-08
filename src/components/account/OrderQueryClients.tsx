@@ -32,19 +32,21 @@ export function OrderViewClient() {
 export function OrderInvoiceClient() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id")?.trim() ?? "";
+  const reference = searchParams.get("ref")?.trim() ?? "";
+  const token = searchParams.get("token")?.trim() ?? "";
 
-  if (!id) {
+  if (!id && !reference) {
     return (
       <div className="pm-shell py-2xl">
         <Notice tone="info" title="No order selected">
-          Select an order from your account history to view its tax invoice.
+          Select an order from your account history to view its bill.
         </Notice>
         <div className="mt-4">
-          <ButtonLink href="/account/orders">Order history</ButtonLink>
+          <ButtonLink href="/account/orders" className="rounded-full">Order history</ButtonLink>
         </div>
       </div>
     );
   }
 
-  return <InvoiceView orderId={id} />;
+  return <InvoiceView orderId={id} orderReference={reference} guestToken={token} />;
 }

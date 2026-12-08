@@ -22,6 +22,7 @@ import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
 import { productColours, swatchHexForColour } from "@/lib/product-colours";
 import { buildProductDetailContent } from "@/lib/product-details";
+import { isProductReviewsVisible } from "@/lib/storefront-flags";
 import { readJson, writeJson } from "@/lib/storage";
 import { couponBenefitShort, useCouponCopy, useOfferSummary } from "@/lib/use-offer-summary";
 import { useCart } from "@/state/cart";
@@ -40,7 +41,8 @@ const FRAME_SWATCH_STYLES: Record<string, { border: string; fill: string; corner
   "metallic-premium": { border: "#475569", fill: "#e2e8f0", corner: "#b91c1c" },
   "eco-premium": { border: "#64748b", fill: "#f1f5f9", corner: "#334155" },
   "deluxe-standard": { border: "#94a3b8", fill: "#f8fafc", corner: "#94a3b8" },
-  "eco-regular": { border: "#94a3b8", fill: "#ffffff", corner: "#1e293b" }
+  "eco-regular": { border: "#94a3b8", fill: "#ffffff", corner: "#1e293b" },
+  default: { border: "#64748b", fill: "#f8fafc", corner: "#334155" }
 };
 
 interface FrameChoiceItem {
@@ -79,7 +81,7 @@ function FrameSwitcher({
           qs.set("size", choice.target.size.label);
           if (colour) qs.set("colour", colour);
           const href = `/product/${choice.sibling.slug}?${qs.toString()}`;
-          const swatch = FRAME_SWATCH_STYLES[choice.seriesKey] ?? FRAME_SWATCH_STYLES["eco-premium"];
+          const swatch = FRAME_SWATCH_STYLES[choice.seriesKey] ?? FRAME_SWATCH_STYLES.default;
 
           const chipContent = (
             <>
@@ -190,9 +192,11 @@ export function ProductApp({
   const [pincodeError, setPincodeError] = useState("");
   const [activeSection, setActiveSection] = useState<DetailSectionId | null>(null);
   const [reviewSummary, setReviewSummary] = useState<{ count: number; average: number } | null>(null);
+  const [leadOverflows, setLeadOverflows] = useState(false);
   const { copiedCode, copyCoupon } = useCouponCopy();
   const { leadCoupon, freeShippingThreshold } = useOfferSummary();
   const sizeRef = useRef<HTMLDivElement>(null);
+  const leadRef = useRef<HTMLParagraphElement>(null);
   const menuPanelId = useId();
   const cart = useCart();
   const toast = useToast();
@@ -209,7 +213,7 @@ export function ProductApp({
     ? selectable.find((item) => item.size.label === variant.size.label) ?? variant
     : null;
   const category = categories.find((item) => item.id === product.categoryId);
-  const series = getSeries(product.seriesId);
+  const showReviews = isProductReviewsVisible(product.slug);
   const activeFrameSeries = getSeries(product.frameSeries ?? product.seriesId);
   const badge = PRODUCT_BADGES[product.slug];
   const socialProof = PRODUCT_SOCIAL_PROOF[product.slug];
@@ -227,7 +231,7 @@ export function ProductApp({
   const cleanBlurb = product.blurb
     ?.trim()
     .replace(new RegExp(`^${product.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*[:\\-–—]\\s*`, "i"), "");
-  const subtitle = constructSummary || (cleanBlurb && cleanBlurb !== leadCopy ? cleanBlurb : category?.name ?? "");
+  const subtitle = cleanBlurb || constructSummary || category?.name || "";
 
   const prices = selectable
     .filter((item) => item.priceMode !== "on_request")
@@ -256,7 +260,12 @@ export function ProductApp({
         return {
           sibling,
           seriesKey: sibling.frameSeries ?? sibling.seriesId ?? "",
-          frameTitle: sibSeries?.name ?? sibling.frameSeries ?? sibling.frame ?? sibling.name,
+          frameTitle:
+            sibling.frameLabel?.trim() ||
+            sibSeries?.name ||
+            sibling.frame?.trim() ||
+            sibling.frameSeries ||
+            sibling.name,
           target: match.variant,
           exactSize: match.exactSize,
           isCurrent: sibling.slug === product.slug
@@ -379,6 +388,21 @@ export function ProductApp({
     [product, variant]
   );
 
+  useEffect(() => {
+    const el = leadRef.current;
+    if (!el) {
+      setLeadOverflows(false);
+      return;
+    }
+    const measure = () => {
+      setLeadOverflows(el.scrollHeight > el.clientHeight + 2);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [leadCopy]);
+
   const hasShowcase = useMemo(
     () => resolveStoryPanels(product.slug, product.name, storyMedia).length > 0,
     [product.slug, product.name, storyMedia]
@@ -500,16 +524,13 @@ export function ProductApp({
 
             <div className="flex min-w-0 flex-col gap-5">
               <div className="flex flex-col gap-1.5">
-                {series && (
-                  <p className="text-caption font-semibold text-primary-strong">{series.name}</p>
-                )}
                 <h1 className="font-display text-[1.5rem] font-bold leading-[1.2] tracking-[-0.015em] text-ink sm:text-[1.75rem]">
                   {product.name}
                 </h1>
                 {subtitle && (
                   <p className="line-clamp-2 text-body-sm leading-snug text-muted">{subtitle}</p>
                 )}
-                {reviewSummary && reviewSummary.count > 0 && (
+                {showReviews && reviewSummary && reviewSummary.count > 0 && (
                   <a
                     href="#customer-reviews"
                     className="mt-0.5 inline-flex w-fit items-center gap-1.5 text-caption font-medium text-ink transition-colors hover:text-muted"
@@ -532,7 +553,7 @@ export function ProductApp({
 
               {socialProof && <p className="text-body-sm text-ink">{socialProof}</p>}
 
-              <div className="flex flex-col gap-1.5">
+              <div id="pdp-price-anchor" className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                   {!variant && price !== null && <span className="text-body-sm text-muted">From</span>}
                   {price !== null ? (
@@ -725,7 +746,9 @@ export function ProductApp({
 
               {leadCopy && (
                 <div className="flex flex-col gap-2.5 pt-1">
-                  <p className="text-body-sm leading-relaxed text-ink/90">{leadCopy}</p>
+                  <p ref={leadRef} className="line-clamp-[10] text-body-sm leading-relaxed text-ink/90">
+                    {leadCopy}
+                  </p>
                   {product.highlights && product.highlights.length > 0 && (
                     <ul className="space-y-1.5 text-caption leading-relaxed text-muted">
                       {product.highlights.slice(0, 4).map((bullet, idx) => (
@@ -740,15 +763,20 @@ export function ProductApp({
                     <span>
                       {activeSku ? `SKU: ${activeSku}` : product.frame ? `Frame: ${product.frame}` : ""}
                       {product.hsnCode ? `${activeSku || product.frame ? " · " : ""}HSN ${product.hsnCode}` : ""}
-                      {variant?.packageCm ? ` · Box ${variant.packageCm} cm` : ""}
+                      {variant?.packageCm ? ` · Box ${/cm$/i.test(variant.packageCm.trim()) ? variant.packageCm.trim() : `${variant.packageCm.trim()} cm`}` : ""}
                       {variant?.weightKg ? ` · ${variant.weightKg} kg` : ""}
                     </span>
                     <button
                       type="button"
                       onClick={() => openSectionAndScroll("details")}
-                      className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink"
+                      className={classNames(
+                        "font-semibold text-ink transition-colors",
+                        leadOverflows
+                          ? "rounded-full bg-[var(--pm-paper-tint)] px-3 py-1 text-caption text-[var(--pm-paper-ink)] hover:opacity-90"
+                          : "underline decoration-line-strong underline-offset-4 hover:decoration-ink"
+                      )}
                     >
-                      View product details
+                      {leadOverflows ? "Show more" : "View product details"}
                     </button>
                   </div>
                 </div>
@@ -814,11 +842,13 @@ export function ProductApp({
           </section>
         )}
 
-        <ProductReviews
-          productName={product.name}
-          productSlug={product.slug}
-          onSummaryChange={setReviewSummary}
-        />
+        {showReviews && (
+          <ProductReviews
+            productName={product.name}
+            productSlug={product.slug}
+            onSummaryChange={setReviewSummary}
+          />
+        )}
 
         <RelatedProducts products={related} title="You May Also Like" />
       </div>
@@ -921,17 +951,36 @@ function StickyBuyBar({
 
   useEffect(() => {
     const updateVisibility = () => {
-      const buyBox = document.getElementById("buy-box");
-      if (buyBox) {
-        setVisible(buyBox.getBoundingClientRect().bottom < 72);
+      const priceEl = document.getElementById("pdp-price-anchor");
+      if (priceEl) {
+        const rect = priceEl.getBoundingClientRect();
+        const navBottomOffset = 68;
+        const priceInViewport = rect.bottom > 56 && rect.top < window.innerHeight - navBottomOffset;
+        setVisible(!priceInViewport);
         return;
       }
-      setVisible(window.scrollY > 720);
+      const buyBox = document.getElementById("buy-box");
+      if (buyBox) {
+        const rect = buyBox.getBoundingClientRect();
+        const inView = rect.bottom > 72 && rect.top < window.innerHeight - 68;
+        setVisible(!inView);
+        return;
+      }
+      setVisible(window.scrollY > 360);
     };
+
     updateVisibility();
+    const target = document.getElementById("pdp-price-anchor") ?? document.getElementById("buy-box");
+    const observer =
+      target && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(() => updateVisibility(), { threshold: 0 })
+        : null;
+    if (target && observer) observer.observe(target);
+
     window.addEventListener("scroll", updateVisibility, { passive: true });
     window.addEventListener("resize", updateVisibility, { passive: true });
     return () => {
+      observer?.disconnect();
       window.removeEventListener("scroll", updateVisibility);
       window.removeEventListener("resize", updateVisibility);
     };
@@ -940,20 +989,28 @@ function StickyBuyBar({
   return (
     <div
       className={classNames(
-        "fixed inset-x-0 bottom-[calc(var(--pm-nav-h)+env(safe-area-inset-bottom))] z-[210] bg-surface/95 px-4 pt-2.5 shadow-[0_-12px_32px_-12px_rgb(var(--c-shadow)/0.14)] backdrop-blur transition-transform duration-200 lg:hidden",
+        "fixed inset-x-0 bottom-[calc(var(--pm-nav-h)+env(safe-area-inset-bottom))] z-[210] border-t border-[var(--pm-paper-border)]/40 bg-surface/95 px-4 pt-2.5 shadow-[0_-10px_28px_-10px_rgb(var(--c-shadow)/0.16)] backdrop-blur transition-transform duration-200 lg:hidden",
         visible ? "translate-y-0" : "translate-y-full invisible pointer-events-none"
       )}
       aria-hidden={!visible}
       inert={!visible}
     >
-      <div className="mx-auto flex max-w-page items-center gap-2 pb-2">
+      <div className="mx-auto flex max-w-page items-center gap-2.5 pb-2.5">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[0.75rem] leading-4 text-muted">
-            {variant ? variantLabel(variant) : "Select a size"}
-            {colour ? ` · ${colour}` : ""} · Qty {quantity}
-          </p>
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[1rem] font-semibold leading-5 text-ink">
-            <span>{price !== null ? formatInr(price) : "Price on request"}</span>
+          <div className="flex items-center gap-1.5">
+            {variant && (
+              <span className="truncate rounded-full bg-[var(--pm-paper-soft)] px-2 py-0.5 text-[0.6875rem] font-semibold text-[var(--pm-paper-ink)]">
+                {variantLabel(variant)}
+              </span>
+            )}
+            <span className="truncate text-[0.6875rem] text-muted">
+              {colour ? `${colour} · ` : ""}Qty {quantity}
+            </span>
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
+            <span className="tabular font-display text-[1.125rem] font-bold leading-5 text-ink">
+              {price !== null ? formatInr(price) : "Price on request"}
+            </span>
             {price !== null && (
               <span className="text-[0.6875rem] font-normal text-muted">
                 {PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"}
@@ -964,7 +1021,7 @@ function StickyBuyBar({
                 {stickyDiscount}% OFF
               </span>
             )}
-          </p>
+          </div>
         </div>
         {isVariantOnRequest ? (
           <>
@@ -986,22 +1043,22 @@ function StickyBuyBar({
             </Link>
           </>
         ) : (
-          <>
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={onAdd}
-              className="h-10 shrink-0 rounded-full border-0 bg-subtle px-3.5 text-[0.8125rem] font-semibold text-ink hover:bg-hair"
+              className="h-10 shrink-0 rounded-full border-0 bg-[var(--pm-paper-soft)] px-3.5 text-[0.8125rem] font-semibold text-[var(--pm-paper-ink)] transition-opacity hover:opacity-90"
             >
               Add to cart
             </button>
             <button
               type="button"
               onClick={onBuyNow}
-              className="h-10 shrink-0 rounded-full bg-primary px-4 text-[0.8125rem] font-semibold text-onprimary hover:bg-primary-strong"
+              className="h-10 shrink-0 rounded-full bg-primary px-4 text-[0.8125rem] font-semibold text-onprimary transition-colors hover:bg-primary-strong"
             >
               Buy Now
             </button>
-          </>
+          </div>
         )}
       </div>
     </div>

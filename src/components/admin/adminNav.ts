@@ -16,8 +16,10 @@ import {
   Store,
   Ticket,
   TrendingUp,
+  Truck,
   Undo2,
   Users,
+  Globe,
   type LucideIcon
 } from "lucide-react";
 
@@ -59,6 +61,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     defaultOpen: true,
     items: [
       { href: "/admin/orders", label: "Orders", icon: ShoppingBag, keywords: "dispatch shipping invoices", badgeKey: "to_ship" },
+      { href: "/admin/logistics", label: "Logistics & 3PL", icon: Truck, keywords: "shiprocket delhivery amazon shipping awb tracking labels" },
       { href: "/admin/returns", label: "Returns & Refunds", icon: Undo2, keywords: "rmas exchanges", badgeKey: "open_returns" },
       { href: "/admin/payments", label: "Payments", icon: CreditCard, keywords: "razorpay cod settlement", badgeKey: "awaiting_payment" }
     ]
@@ -94,7 +97,8 @@ export const ADMIN_NAV: AdminNavSection[] = [
     items: [
       { href: "/admin/hero", label: "Hero & Posters", icon: ImageIcon, keywords: "banners slides offer campaigns" },
       { href: "/admin/navigation", label: "Header Strip", icon: LayoutList, keywords: "menu announcement mega menu" },
-      { href: "/admin/theme", label: "Theme & Colours", icon: Palette, keywords: "dark mode palette styling" }
+      { href: "/admin/theme", label: "Theme & Offer Strip", icon: Palette, keywords: "offer strip scrolling ticker announcement bar dark mode palette styling" },
+      { href: "/admin/seo", label: "SEO & Google Merchant", icon: Globe, keywords: "seo meta title description keywords google merchant feed sitemap search console" }
     ]
   },
   {
@@ -118,6 +122,7 @@ export const ADMIN_AREA_LABELS: Record<string, string> = {
   navigation: "Header Navigation",
   inventory: "Inventory",
   orders: "Orders",
+  logistics: "Logistics & 3PL",
   returns: "Returns & Refunds",
   customers: "Customers",
   coupons: "Coupons & Offers",
@@ -125,7 +130,8 @@ export const ADMIN_AREA_LABELS: Record<string, string> = {
   payments: "Payments",
   reports: "Reports & Exports",
   hero: "Hero & Posters",
-  theme: "Theme & Colours",
+  theme: "Theme & Offer Strip",
+  seo: "SEO & Google Merchant",
   settings: "Settings & Team"
 };
 

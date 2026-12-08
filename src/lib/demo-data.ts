@@ -167,6 +167,9 @@ export const demoOrders: Order[] = Array.from({ length: 34 }, (_, i) => {
           }
         : null,
     couponCode: null,
+    cancelledAt: status === "cancelled" ? daysAgo(Math.max(0, i * 2)) : null,
+    refundedInr: status === "refunded" ? subtotalInr + gstInr + shippingInr : 0,
+    cancellationNote: status === "cancelled" ? "Cancelled before dispatch" : null,
     isDemo: true
   };
 });

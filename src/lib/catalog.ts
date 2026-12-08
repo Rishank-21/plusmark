@@ -8,6 +8,20 @@ import { buildSize } from "@/lib/demo-pricing";
 import { extractGoogleDriveId, imageUrl } from "@/lib/media";
 import { isDeadSeedMediaId, localCategoryImage, localProductImages } from "@/lib/local-assets";
 import { setLiveCompareCuration, type CompareCurationMap } from "@/lib/compare-meta";
+import {
+  setLiveCheckoutGstConfig,
+  setLivePrepaidCancelPolicy,
+  setLiveProductReviewSettings,
+  type PrepaidCancellationPolicy,
+  type ProductReviewSettings,
+  type StorefrontCheckoutGstConfig
+} from "@/lib/storefront-flags";
+import {
+  setLiveProductSeoMap,
+  setLiveSiteSeoConfig,
+  type ProductSeoMap,
+  type SiteSeoConfig
+} from "@/lib/seo-meta";
 import type {
   BoardType,
   Category,
@@ -288,14 +302,14 @@ function buildVariants(product: RawProduct): Variant[] {
         ...(item.coreType ? { coreType: item.coreType } : {}),
         ...(packImageId
           ? {
-              imageOverride: {
-                publicId: packImageId,
-                alt: `${product.name} ${item.sizeLabel} Pack of ${packQty}`,
-                width: 1400,
-                height: 1400,
-                source: "product" as const
-              }
+            imageOverride: {
+              publicId: packImageId,
+              alt: `${product.name} ${item.sizeLabel} Pack of ${packQty}`,
+              width: 1400,
+              height: 1400,
+              source: "product" as const
             }
+          }
           : {})
       };
     });
@@ -454,6 +468,26 @@ export const assurances: string[] = raw.assurances as unknown as string[];
 
 export function getProduct(slug: string): Product | undefined {
   return products.find((p) => p.slug === slug);
+}
+
+/** Resolves a live or static Product from an order line using slug, ID, or variant SKU. */
+export function findProductForOrderLine(line: {
+  slug?: string | null;
+  productId?: string | null;
+  sku?: string | null;
+}): Product | undefined {
+  if (line.slug) {
+    const bySlug = products.find((p) => p.slug === line.slug);
+    if (bySlug) return bySlug;
+  }
+  if (line.productId) {
+    const byId = products.find((p) => p.id === line.productId || p.slug === line.productId);
+    if (byId) return byId;
+  }
+  if (line.sku) {
+    return products.find((p) => p.variants.some((v) => v.sku === line.sku));
+  }
+  return undefined;
 }
 
 export function getCategory(idOrSlug: string): Category | undefined {
@@ -619,14 +653,65 @@ export function resolveProductAPlus(
  * ordered canonically by `SERIES_ORDER`.
  */
 export const FRAME_TAG_PREFIX = "frame:";
+export const FRAME_LINKS_PREFIX = "frame-links:";
+export const FRAME_LABEL_PREFIX = "frame-label:";
+
+const CORE_FRAME_SERIES = new Set<string>(SERIES_ORDER);
+const LEGACY_FRAME_GROUP_SLUGS = /^(?:key-hanger-board|deluxe-key-hanger-board|(?:deluxe-45mm|eco)-adc-notice-board-(?:single|double)-door)$/;
+
+export function isInternalFrameTag(tag: string): boolean {
+  const clean = String(tag).trim().toLowerCase();
+  return (
+    clean.startsWith(FRAME_TAG_PREFIX) ||
+    clean.startsWith(FRAME_LINKS_PREFIX) ||
+    clean.startsWith(FRAME_LABEL_PREFIX)
+  );
+}
+
+export const FRAME_GROUP_OPTIONS: { value: string; label: string }[] = [
+  { value: "white-board--non-magnetic", label: "White Board (Non-Magnetic)" },
+  { value: "white-board--magnetic", label: "White Board (Magnetic)" },
+  { value: "white-board--ceramic", label: "White Board (Ceramic)" },
+  { value: "chalk-board--non-magnetic", label: "Chalk Board (Non-Magnetic)" },
+  { value: "chalk-board--magnetic", label: "Chalk Board (Magnetic)" },
+  { value: "chalk-board--ceramic", label: "Chalk Board (Ceramic)" },
+  { value: "double-sided-board", label: "Double-Sided Board" },
+  { value: "notice-board--pin-up", label: "Notice Board (Pin-Up)" },
+  { value: "adc-notice-board--single-door", label: "ADC Notice Board (Single Door)" },
+  { value: "adc-notice-board--double-door", label: "ADC Notice Board (Double Door)" },
+  { value: "key-hanger-board", label: "Key Hanger Board" }
+];
 
 export function parseFrameTag(tags?: string[] | null): string | null | undefined {
   if (!Array.isArray(tags)) return undefined;
   const hit = tags.find((t) => String(t).trim().toLowerCase().startsWith(FRAME_TAG_PREFIX));
   if (!hit) return undefined;
-  const rawVal = hit.slice(FRAME_TAG_PREFIX.length).trim().toLowerCase();
+  const rawVal = hit.trim().slice(FRAME_TAG_PREFIX.length).trim().toLowerCase();
   if (!rawVal || rawVal === "none" || rawVal === "off") return null;
   return rawVal;
+}
+
+export function parseFrameLinksTag(tags?: string[] | null): string[] {
+  if (!Array.isArray(tags)) return [];
+  const hit = tags.find((t) => String(t).trim().toLowerCase().startsWith(FRAME_LINKS_PREFIX));
+  if (!hit) return [];
+  const raw = hit.trim().slice(FRAME_LINKS_PREFIX.length);
+  return Array.from(
+    new Set(
+      raw
+        .split(/[|;]+/)
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+}
+
+export function parseFrameLabelTag(tags?: string[] | null): string | null {
+  if (!Array.isArray(tags)) return null;
+  const hit = tags.find((t) => String(t).trim().toLowerCase().startsWith(FRAME_LABEL_PREFIX));
+  if (!hit) return null;
+  const raw = hit.trim().slice(FRAME_LABEL_PREFIX.length).trim();
+  return raw || null;
 }
 
 export function canonicalFrameSeries(
@@ -649,13 +734,17 @@ export function canonicalFrameSeries(
 }
 
 /**
- * Computes the canonical 4-frame switcher group for a product from Admin fields
- * (`categoryId`, `boardType`, `surfaceKind`, `doubleSided`) or an explicit `frame:<group>` tag.
+ * Computes the canonical frame switcher group for a product:
+ * - Explicit `frame:off` disables grouping, `frame:<group>` sets exact group
+ * - Custom `frame-links:` disables auto family grouping so Admin picks exact siblings
+ * - Auto-detection only applies to the 4 core frame series & legacy ADC/key-hanger pairs,
+ *   so newly added custom products never accidentally inherit Eco Premium / other frames.
  */
 export function deriveFrameGroupKey(input: {
   slug?: string | null;
   name?: string | null;
   categoryId?: string | null;
+  seriesId?: string | null;
   boardType?: BoardType | string | null;
   surfaceKind?: SurfaceKind | string | null;
   doubleSided?: boolean | null;
@@ -663,6 +752,15 @@ export function deriveFrameGroupKey(input: {
 }): string | null {
   const explicit = parseFrameTag(input.tags);
   if (explicit !== undefined) return explicit;
+  if (parseFrameLinksTag(input.tags).length > 0) return null;
+
+  const cleanSlug = (input.slug ?? "").trim().toLowerCase();
+  const cleanSeries = (input.seriesId ?? "").trim().toLowerCase();
+  const isCoreSeries = Boolean(cleanSeries && CORE_FRAME_SERIES.has(cleanSeries));
+  const isLegacyPair = Boolean(cleanSlug && LEGACY_FRAME_GROUP_SLUGS.test(cleanSlug));
+  if (!isCoreSeries && !isLegacyPair) {
+    return null;
+  }
 
   const slugName = `${input.slug ?? ""} ${input.name ?? ""}`.toLowerCase();
   const cat = (input.categoryId ?? "").trim();
@@ -712,6 +810,21 @@ function extractColoursFromLiveRow(row: Pick<LiveRow, "specs" | "product_options
 }
 
 export function frameSiblingsFor(product: Product): Product[] {
+  const linkedSlugs = product.frameLinks ?? parseFrameLinksTag(product.tags);
+  if (linkedSlugs.length > 0) {
+    const bySlug = new Map(products.map((p) => [p.slug.toLowerCase(), p]));
+    const out: Product[] = [product];
+    const seen = new Set<string>([product.slug.toLowerCase()]);
+    for (const s of linkedSlugs) {
+      if (seen.has(s)) continue;
+      const match = bySlug.get(s);
+      if (match && match.published) {
+        out.push(match);
+        seen.add(s);
+      }
+    }
+    return out.length > 1 ? out : [];
+  }
   if (!product.frameGroupKey) return [];
   const rankMap = new Map<string, number>(SERIES_ORDER.map((id, i) => [id, i]));
   return products
@@ -924,6 +1037,16 @@ export interface LiveCatalog {
   series?: LiveSeriesRow[];
   /** Live comparison attributes curated by Admin or AI Copilot. */
   compareCuration?: CompareCurationMap;
+  /** Per-product review visibility flags curated by Admin. */
+  reviewSettings?: ProductReviewSettings;
+  /** Checkout B2B GSTIN settings curated by Admin. */
+  checkoutGstConfig?: StorefrontCheckoutGstConfig;
+  /** Prepaid cancellation fee & free time window configured by Admin. */
+  prepaidCancelPolicy?: PrepaidCancellationPolicy;
+  /** Per-product SEO title/description/keywords & Google Merchant category overrides. */
+  seoOverrides?: ProductSeoMap;
+  /** Storewide SEO settings (GSC verification, default keywords). */
+  siteSeoConfig?: SiteSeoConfig;
 }
 
 const BASE_SLUGS = new Set(allProducts.map((p) => p.slug));
@@ -975,10 +1098,13 @@ function productFromRow(row: LiveRow): Product {
   const subject = categoryById.get(row.category_id)?.subject ?? "product";
   const { media, aPlusMedia } = splitRowMedia(row, subject);
   const colours = extractColoursFromLiveRow(row);
+  const frameLinks = parseFrameLinksTag(row.tags);
+  const frameLabel = parseFrameLabelTag(row.tags);
   const frameGroupKey = deriveFrameGroupKey({
     slug: row.slug,
     name: row.name,
     categoryId: row.category_id,
+    seriesId: row.series_id,
     boardType: row.board_type,
     surfaceKind: row.surface_kind,
     doubleSided: row.double_sided,
@@ -992,6 +1118,8 @@ function productFromRow(row: LiveRow): Product {
     seriesId: row.series_id,
     frameGroupKey,
     frameSeries: canonicalFrameSeries(row.series_id, row.slug, row.frame),
+    ...(frameLinks.length > 0 ? { frameLinks } : {}),
+    ...(frameLabel ? { frameLabel } : {}),
     subcategoryIds: row.subcategory_ids ?? [],
     surface: row.surface,
     frame: row.frame,
@@ -1004,7 +1132,7 @@ function productFromRow(row: LiveRow): Product {
     description: row.description ?? row.blurb ?? row.name,
     specs: row.specs ?? [],
     ...(colours ? { colours } : {}),
-    ...(row.tags ? { tags: row.tags, keywords: row.tags.filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX)) } : {}),
+    ...(row.tags ? { tags: row.tags, keywords: row.tags.filter((t) => !isInternalFrameTag(t)) } : {}),
     media,
     aPlusMedia,
     videoId: row.video_id,
@@ -1264,7 +1392,11 @@ export function compactLiveCatalog(live: LiveCatalog | null): LiveCatalog | null
     extra,
     ...(live.categories ? { categories: live.categories } : {}),
     ...(live.series ? { series: live.series } : {}),
-    ...(live.compareCuration ? { compareCuration: live.compareCuration } : {})
+    ...(live.compareCuration ? { compareCuration: live.compareCuration } : {}),
+    ...(live.reviewSettings ? { reviewSettings: live.reviewSettings } : {}),
+    ...(live.checkoutGstConfig ? { checkoutGstConfig: live.checkoutGstConfig } : {}),
+    ...(live.seoOverrides ? { seoOverrides: live.seoOverrides } : {}),
+    ...(live.siteSeoConfig ? { siteSeoConfig: live.siteSeoConfig } : {})
   };
   compactCatalogCache.set(live, compact);
   return compact;
@@ -1276,6 +1408,21 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
   appliedLiveSnapshot = live;
   if (live.compareCuration) {
     setLiveCompareCuration(live.compareCuration);
+  }
+  if (live.reviewSettings) {
+    setLiveProductReviewSettings(live.reviewSettings);
+  }
+  if (live.checkoutGstConfig) {
+    setLiveCheckoutGstConfig(live.checkoutGstConfig);
+  }
+  if (live.prepaidCancelPolicy) {
+    setLivePrepaidCancelPolicy(live.prepaidCancelPolicy);
+  }
+  if (live.seoOverrides) {
+    setLiveProductSeoMap(live.seoOverrides);
+  }
+  if (live.siteSeoConfig) {
+    setLiveSiteSeoConfig(live.siteSeoConfig);
   }
   applyLiveSeries(live.series);
   applyLiveCategories(live.categories);
@@ -1316,13 +1463,17 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
     if (entry.specs !== undefined && entry.specs !== null) product.specs = entry.specs;
     if (entry.tags !== undefined && entry.tags !== null) {
       product.tags = entry.tags;
-      product.keywords = entry.tags.filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX));
+      product.keywords = entry.tags.filter((t) => !isInternalFrameTag(t));
+      const links = parseFrameLinksTag(entry.tags);
+      product.frameLinks = links.length > 0 ? links : undefined;
+      product.frameLabel = parseFrameLabelTag(entry.tags);
     }
     if (entry.colours && entry.colours.length > 0) product.colours = entry.colours;
     product.frameGroupKey = deriveFrameGroupKey({
       slug: product.slug,
       name: product.name,
       categoryId: product.categoryId,
+      seriesId: product.seriesId,
       boardType: product.boardType,
       surfaceKind: product.surfaceKind,
       doubleSided: product.doubleSided,
@@ -1367,6 +1518,19 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
   for (const product of live.extra) {
     allProducts.push(product);
     liveExtraSlugs.add(product.slug);
+  }
+  if (live.seoOverrides) {
+    for (const product of allProducts) {
+      const seo = live.seoOverrides[product.slug.toLowerCase()];
+      if (!seo) continue;
+      if (seo.seoTitle) product.seoTitle = seo.seoTitle;
+      if (seo.seoDescription) product.seoDescription = seo.seoDescription;
+      if (seo.keywords && seo.keywords.length > 0) {
+        product.keywords = Array.from(new Set([...seo.keywords, ...(product.keywords ?? [])]));
+      }
+      if (seo.googleProductCategory) product.googleProductCategory = seo.googleProductCategory;
+      if (seo.gtin) product.gtin = seo.gtin;
+    }
   }
   products.splice(0, products.length, ...allProducts.filter((p) => p.published));
   catalogRevision += 1;

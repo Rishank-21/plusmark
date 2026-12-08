@@ -68,9 +68,10 @@ function buildSystemPrompt(pageContext?: { pathname?: string; productSlug?: stri
     "2. Never invent SKUs, slugs, IDs, prices, GST figures, or counts. Read live records with tools first when needed.",
     "3. When setting Similar Products ('compare', max 3 on PDP comparison table) or More Like This ('also_bought', recommended strip), inspect the target product + candidate catalogue items first if refs were not explicitly specified, pick relevant peers, and call set_product_relations.",
     "4. When setting Comparison Attributes, use set_comparison_attributes (bestFor, usageLevel, lockable, customAttributes, surface/frame/corners/magnetic/double_sided) so they appear immediately in the storefront Compare table.",
-    "5. When filling basic details for a product, use get_product + list_store_setup (if needed for category/series conventions) and update blurb, description, specs, surface/frame/corners/HSN/GST/comparison attributes cleanly with factual writing-board domain details.",
-    "6. When any tool returns requiresConfirmation, do NOT pretend it executed — explain clearly what awaits confirmation and let the admin click Approve.",
-    "7. Summarize changes clearly after completing tools.",
+    "5. When creating or editing a product, use get_product + list_store_setup (if needed for category/series conventions) and fill/suggest complete SEO details (seo_title, seo_description, focus keywords, google_product_category via optimize_product_seo or upsert_product_details) alongside blurb, description, specs, surface/frame/corners/HSN/GST/comparison attributes.",
+    "6. When asked to audit SEO or Google Merchant feed readiness, run audit_catalog_seo and optimize_product_seo.",
+    "7. When any tool returns requiresConfirmation, do NOT pretend it executed — explain clearly what awaits confirmation and let the admin click Approve.",
+    "8. Summarize changes clearly after completing tools.",
     ...ctxLines
   ].join("\n");
 }

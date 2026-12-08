@@ -43,7 +43,7 @@ export function OrderSummary({
   const linesUnpriced = lines.some((line) => line.lineTotalInr === null || line.problem !== null);
 
   return (
-    <section aria-label={heading} className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4 lg:gap-4 lg:p-5">
+    <section aria-label={heading} className="flex flex-col gap-3 rounded-2xl bg-subtle/45 p-5 lg:gap-4 lg:p-6">
       <header className="flex items-baseline justify-between gap-3">
         <h2 className="font-display text-h4 font-bold text-ink">{heading}</h2>
         <p className="tabular text-caption text-muted">

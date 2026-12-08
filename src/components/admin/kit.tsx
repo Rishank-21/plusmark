@@ -75,8 +75,8 @@ export function Pick({
 
 export function Check({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (value: boolean) => void; hint?: string }) {
   return (
-    <label className="flex items-start gap-2 text-body-sm text-ink">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-4 accent-[var(--color-primary,#0f766e)]" />
+    <label className="flex items-start gap-2.5 text-body-sm text-ink">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-4 accent-[rgb(var(--c-primary))]" />
       <span>
         {label}
         {hint && <span className="block text-caption text-muted">{hint}</span>}
@@ -88,9 +88,9 @@ export function Check({ label, checked, onChange, hint }: { label: string; check
 const TONES: Record<string, string> = {
   green: "bg-emerald-50 text-emerald-800",
   amber: "bg-amber-50 text-amber-900",
-  red: "bg-red-50 text-red-800",
-  blue: "bg-sky-50 text-sky-800",
-  grey: "bg-surface text-ink-soft"
+  red: "bg-rose-50 text-rose-800",
+  blue: "bg-subtle text-ink",
+  grey: "bg-subtle/70 text-muted"
 };
 
 export function Pill({ tone = "grey", children }: { tone?: keyof typeof TONES | string; children: React.ReactNode }) {
@@ -111,8 +111,8 @@ export function statusTone(status: string): string {
 
 export function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-2xs sm:p-6">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
+    <section className="min-w-0 rounded-2xl border border-line/80 bg-surface p-5 sm:p-6">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-2 pb-1">
         <h2 className="font-display text-h4 font-bold text-ink">{title}</h2>
         {aside && <div className="min-w-0 max-w-full">{aside}</div>}
       </header>
@@ -132,10 +132,10 @@ export function SimpleTable({
 }) {
   if (!rows.length) return <p className="py-6 text-center text-body-sm text-muted">{empty}</p>;
   return (
-    <div className="overflow-x-auto rounded-xl border border-line/80 bg-surface p-1.5">
+    <div className="overflow-x-auto">
       <table className="w-full min-w-[40rem] border-collapse text-left text-body-sm">
         <thead>
-          <tr className="text-[0.6875rem] uppercase tracking-[0.08em] text-muted">
+          <tr className="border-b border-line/80 text-[0.6875rem] uppercase tracking-[0.08em] text-muted">
             {head.map((h) => (
               <th key={h} className="px-3 py-2.5 font-medium">
                 {h}
@@ -143,11 +143,11 @@ export function SimpleTable({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-line/50">
           {rows.map((cells, i) => (
-            <tr key={i} className="rounded-lg align-top transition-colors hover:bg-subtle/45">
+            <tr key={i} className="align-top transition-colors hover:bg-subtle/40">
               {cells.map((cell, j) => (
-                <td key={j} className="px-3 py-2.5">
+                <td key={j} className="px-3 py-3">
                   {cell}
                 </td>
               ))}

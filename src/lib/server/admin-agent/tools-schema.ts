@@ -111,6 +111,10 @@ export const ADMIN_AGENT_TOOLS: AgentToolDeclaration[] = [
         amazon_price_inr: { type: "number", description: "Amazon price in INR." },
         flipkart_url: { type: "string", description: "Flipkart HTTPS link." },
         flipkart_price_inr: { type: "number", description: "Flipkart price in INR." },
+        seo_title: { type: "string", description: "Custom Google Search SEO Title (45-62 chars ending with '| Plusmark')." },
+        seo_description: { type: "string", description: "Custom Google Search Meta Description (130-160 chars)." },
+        google_product_category: { type: "string", description: "Google Merchant Center product taxonomy string." },
+        gtin: { type: "string", description: "Optional EAN/UPC/GTIN barcode." },
         discount_percent_all: {
           type: "number",
           description: "Optional 0-80% discount to apply across all existing variants (derives from MRP/current price)."
@@ -586,6 +590,36 @@ export const ADMIN_AGENT_TOOLS: AgentToolDeclaration[] = [
         months: { type: "integer", description: "Used for cohorts report (default 12)." }
       },
       required: ["report"]
+    }
+  },
+  {
+    name: "optimize_product_seo",
+    description:
+      "Save or suggest custom Google SEO Title, Meta Description, Search Keywords/Tags, Google Merchant Category, and GTIN for a specific product (uses AI-provided fields or generates smart defaults when omitted).",
+    parameters: {
+      type: "object",
+      properties: {
+        productRef: { type: "string", description: "Product UUID, slug, or exact name." },
+        seoTitle: { type: "string", description: "45-62 char Google search title ending with '| Plusmark'." },
+        seoDescription: { type: "string", description: "125-160 char meta description with benefit + delivery/GST note." },
+        keywords: { type: "array", items: { type: "string" }, description: "8-12 targeted Indian search keywords." },
+        googleProductCategory: { type: "string", description: "Google Merchant taxonomy path." },
+        gtin: { type: "string", description: "Optional barcode." },
+        autoFillIfMissing: { type: "boolean", description: "Auto-generate strong Plusmark domain SEO fields if inputs omitted (default true)." }
+      },
+      required: ["productRef"]
+    }
+  },
+  {
+    name: "audit_catalog_seo",
+    description:
+      "Audit SEO & Google Merchant readiness scores across active Plusmark products and return products needing SEO optimization.",
+    parameters: {
+      type: "object",
+      properties: {
+        onlyLowScore: { type: "boolean", description: "When true, only show products scoring below 80/100." },
+        limit: { type: "integer", description: "Max rows to return (default 50)." }
+      }
     }
   }
 ];

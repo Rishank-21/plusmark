@@ -2,14 +2,21 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Check, CheckCircle2, Clock, Search, TriangleAlert } from "lucide-react";
-import { OrderActions } from "@/components/account/OrderActions";
-import { AddressBlock, DispatchBlock, OrderLinesTable, PaymentStateNote, TotalsTable } from "@/components/checkout/OrderRecordParts";
-import { buildTimeline } from "@/components/checkout/order-display";
+import { ArrowRight, Ban, Check, Clock, PartyPopper, Search, TriangleAlert } from "lucide-react";
+import { OrderActions, OrderBillButton } from "@/components/account/OrderActions";
+import {
+  AddressBlock,
+  DispatchBlock,
+  OrderLinesTable,
+  PaperTicketHeader,
+  PaymentStateNote,
+  TotalsTable
+} from "@/components/checkout/OrderRecordParts";
+import { buildTimeline, paymentMethodLabel } from "@/components/checkout/order-display";
 import { StatusBadge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
-import { ErrorState, Skeleton } from "@/components/ui/States";
 import { Breadcrumbs } from "@/components/ui/Nav";
+import { ErrorState, Skeleton } from "@/components/ui/States";
 import { demoOrders } from "@/lib/demo-data";
 import { classNames, formatDate, formatInr } from "@/lib/format";
 import { orderDetailHref } from "@/lib/order-links";
@@ -28,37 +35,45 @@ function sameAddress(a: AddressBookEntry, b: AddressBookEntry): boolean {
 }
 
 function headingCopy(order: Order, storedOnline: boolean) {
+  const firstName = order.shippingAddress.recipientName.trim().split(/\s+/)[0] || "";
+  if (order.status === "cancelled") {
+    return {
+      title: `Order ${order.reference} cancelled`,
+      subtitle: order.cancelledAt ? `Cancelled on ${formatDate(order.cancelledAt)}.` : "This order is cancelled and void.",
+      icon: Ban
+    };
+  }
   if (!storedOnline) {
     return {
       title: `Order ${order.reference} recorded`,
-      subtitle: `Local preview copy saved for ${order.email}.`,
-      icon: CheckCircle2
+      subtitle: `Preview saved for ${order.email}.`,
+      icon: PartyPopper
     };
   }
   if (order.status === "payment_failed") {
     return {
-      title: `Order ${order.reference} needs payment`,
-      subtitle: `Your payment did not complete. Retry payment from this page or place a new order.`,
+      title: `Payment pending for ${order.reference}`,
+      subtitle: "Retry payment below to confirm your order.",
       icon: TriangleAlert
     };
   }
   if (order.status === "payment_pending") {
     return {
-      title: `Order ${order.reference} saved`,
-      subtitle: `Waiting for payment confirmation. We will update ${order.email} once confirmed.`,
+      title: `Order ${order.reference} received`,
+      subtitle: `Awaiting payment confirmation · ${order.email}`,
       icon: Clock
     };
   }
   return {
-    title: `Order ${order.reference} confirmed`,
-    subtitle: `Order details sent to ${order.email}.`,
-    icon: CheckCircle2
+    title: firstName ? `Confirmed! Thanks, ${firstName}` : `Order ${order.reference} confirmed`,
+    subtitle: `Bill & tracking updates sent to ${order.email}.`,
+    icon: PartyPopper
   };
 }
 
 /**
- * Focused post-purchase confirmation screen showing verified status, items,
- * delivery & payment summary, and clear next actions without cluttered filler.
+ * Post-purchase confirmation screen in Plusmark's light-blue paper-cut receipt style,
+ * surfacing only the essential status, items, totals, bill download, and tracking actions.
  */
 export function OrderConfirmationPanel({ reference = null }: { reference?: string | null }) {
   return (
@@ -81,8 +96,8 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
     return (
       <div className="pm-shell py-2xl lg:py-3xl" role="status" aria-live="polite">
         <span className="sr-only">Loading your order</span>
-        <Skeleton className="h-10 w-72" />
-        <Skeleton className="mt-xl h-56 w-full" />
+        <Skeleton className="h-36 w-full rounded-2xl" />
+        <Skeleton className="mt-xl h-56 w-full rounded-2xl" />
       </div>
     );
   }
@@ -91,18 +106,22 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
     return (
       <div className="pm-shell py-2xl lg:py-3xl">
         <Breadcrumbs trail={[{ label: "Home", href: "/" }, { label: "Order confirmation" }]} />
-        <h1 className="mt-md font-display text-display-sm">Which order?</h1>
-        <p className="mt-sm max-w-reading text-body-sm text-muted">
-          Enter your order reference to look up its status, or open your account history.
-        </p>
-        <div className="mt-lg flex flex-wrap gap-2">
-          <ButtonLink href="/track-order">
-            <Search className="size-4" aria-hidden />
-            Track an order
-          </ButtonLink>
-          <ButtonLink href="/account/orders" variant="secondary">
-            Order history
-          </ButtonLink>
+        <div className="mt-md max-w-2xl">
+          <PaperTicketHeader
+            title="Find your order"
+            subtitle="Enter your order reference on Track Order or open Account Orders."
+            actions={
+              <div className="flex flex-wrap gap-2">
+                <ButtonLink href="/track-order" size="sm" className="rounded-full px-5">
+                  <Search className="size-4" aria-hidden />
+                  Track order
+                </ButtonLink>
+                <ButtonLink href="/account/orders" variant="secondary" size="sm" className="rounded-full !border-0 !bg-surface px-4 text-ink">
+                  My orders
+                </ButtonLink>
+              </div>
+            }
+          />
         </div>
       </div>
     );
@@ -118,18 +137,18 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
     return (
       <div className="pm-shell py-2xl lg:py-3xl">
         <Breadcrumbs trail={[{ label: "Home", href: "/" }, { label: "Order confirmation" }]} />
-        <h1 className="mt-md font-display text-display-sm">No record of {needle}</h1>
+        <h1 className="mt-md font-display text-display-sm">No local copy of {needle}</h1>
         <div className="mt-xl">
           <ErrorState
-            title="Order not found in this browser"
-            body="Look up this order using your order reference and checkout email."
+            title="Order not cached in this browser"
+            body="Use your order reference and email to look up live status."
             detail={`Reference: ${needle}`}
           />
           <div className="mt-lg flex flex-wrap gap-2">
-            <ButtonLink href={`/track-order?ref=${encodeURIComponent(needle)}`} variant="secondary">
+            <ButtonLink href={`/track-order?ref=${encodeURIComponent(needle)}`} className="rounded-full px-5">
               Track with email
             </ButtonLink>
-            <ButtonLink href="/shop" variant="quiet">
+            <ButtonLink href="/shop" variant="secondary" className="rounded-full !border-0 !bg-subtle px-5 text-ink">
               Continue shopping
             </ButtonLink>
           </div>
@@ -151,77 +170,77 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
         trail={[{ label: "Home", href: "/" }, { label: `Order ${order.reference}` }]}
       />
 
-      <header className="mt-md flex flex-col gap-3 border-b border-line pb-xl">
-        <div className="flex flex-wrap items-center gap-3">
-          <HeadingIcon className="size-6 text-primary" aria-hidden />
-          <h1 className="font-display text-display-sm">{copy.title}</h1>
-          <StatusBadge status={order.status} />
-        </div>
-        <p className="max-w-reading text-body-sm text-muted">{copy.subtitle}</p>
-        <dl className="mt-1 flex flex-wrap gap-x-xl gap-y-2 text-caption">
-          <div>
-            <dt className="text-muted">Placed</dt>
-            <dd className="tabular mt-0.5 font-medium text-ink">{formatDate(order.placedAt)}</dd>
-          </div>
-          <div>
-            <dt className="text-muted">Email</dt>
-            <dd className="mt-0.5 font-medium text-ink">{order.email}</dd>
-          </div>
-          <div>
-            <dt className="text-muted">Total</dt>
-            <dd className="tabular mt-0.5 font-medium text-ink">
-              {totals.totalInr === null ? "Confirmed with freight" : formatInr(totals.totalInr)}
-            </dd>
-          </div>
-        </dl>
-
-        <ol className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4" aria-label="Order progress">
-          {steps.map((step) => {
-            const done = step.state === "complete";
-            const current = step.state === "current";
-            const halted = step.state === "halted";
-            return (
-              <li key={step.key} className="flex items-center gap-2 text-caption">
-                <span
-                  aria-hidden
-                  className={classNames(
-                    "flex size-5 shrink-0 items-center justify-center rounded-full border",
-                    done || current
-                      ? "border-primary bg-primary text-onprimary"
-                      : halted
-                        ? "border-danger bg-danger text-onprimary"
-                        : "border-line-strong bg-page text-muted"
-                  )}
-                >
-                  {(done || current) && <Check className="size-3" strokeWidth={2.5} />}
-                </span>
-                <span className={classNames(done || current ? "font-medium text-ink" : halted ? "font-medium text-danger" : "text-muted")}>
-                  {step.label}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </header>
+      <div className="mt-md">
+        <PaperTicketHeader
+          icon={<HeadingIcon className="size-5" />}
+          title={copy.title}
+          subtitle={copy.subtitle}
+          tone={order.status === "cancelled" ? "cancelled" : "paper"}
+          badge={<StatusBadge status={order.status} />}
+          copyCode={order.reference}
+          copyLabel="Order"
+          metrics={[
+            { label: "Placed", value: formatDate(order.placedAt) },
+            {
+              label: order.status === "cancelled" ? "Cancelled total" : "Total",
+              value:
+                order.status === "cancelled"
+                  ? `${formatInr(0)} (Void)`
+                  : totals.totalInr === null
+                    ? "With freight"
+                    : formatInr(totals.totalInr)
+            },
+            { label: "Payment", value: paymentMethodLabel(order.paymentMethod) }
+          ]}
+        >
+          <ol className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Order progress">
+            {steps.map((step) => {
+              const done = step.state === "complete";
+              const current = step.state === "current";
+              const halted = step.state === "halted";
+              return (
+                <li key={step.key} className="flex items-center gap-2 text-caption">
+                  <span
+                    aria-hidden
+                    className={classNames(
+                      "flex size-5 shrink-0 items-center justify-center rounded-full",
+                      done || current
+                        ? "bg-[var(--pm-offer-accent)] text-[var(--pm-offer-on-accent)]"
+                        : halted
+                          ? "bg-danger text-onprimary"
+                          : "bg-surface/80 text-muted"
+                    )}
+                  >
+                    {(done || current) && <Check className="size-3" strokeWidth={2.5} />}
+                  </span>
+                  <span className={classNames(done || current ? "font-semibold" : halted ? "font-semibold text-danger" : "opacity-65")}>
+                    {step.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </PaperTicketHeader>
+      </div>
 
       <div className="mt-xl grid grid-cols-1 items-start gap-xl lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-xl">
           <section aria-labelledby="confirm-items">
-            <h2 id="confirm-items" className="mb-sm font-display text-h3">
-              Items ordered
+            <h2 id="confirm-items" className="mb-sm font-display text-h3 font-bold text-ink">
+              Items ({order.lines.reduce((acc, l) => acc + l.quantity, 0)})
             </h2>
             <OrderLinesTable order={order} />
           </section>
 
           <section aria-labelledby="confirm-details">
-            <h2 id="confirm-details" className="mb-sm font-display text-h3">
+            <h2 id="confirm-details" className="mb-sm font-display text-h3 font-bold text-ink">
               Delivery &amp; payment
             </h2>
             <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
               <AddressBlock
                 title="Delivery address"
                 address={order.shippingAddress}
-                note={!billingDiffers ? "Billing address same as delivery" : undefined}
+                note={!billingDiffers ? "Same as billing" : undefined}
               />
               {billingDiffers && <AddressBlock title="Billing address" address={order.billingAddress} />}
               {billingDiffers ? (
@@ -240,12 +259,25 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-md lg:sticky lg:top-[calc(var(--header-h)+1.5rem)]">
-          <div className="rounded-sm border border-line bg-surface p-md">
-            <h2 className="mb-sm font-display text-h4">Order summary</h2>
+          <div className="rounded-2xl bg-subtle/45 p-5">
+            <h2 className="mb-sm font-display text-h4 font-bold text-ink">Bill summary</h2>
             <TotalsTable order={order} />
           </div>
 
-          <nav aria-label="Order actions" className="flex flex-col gap-2">
+          <nav aria-label="Order actions" className="flex flex-col gap-2.5">
+            <ButtonLink href={`/track-order?ref=${encodeURIComponent(order.reference)}`} fullWidth className="h-11 rounded-full">
+              Track order
+              <ArrowRight className="size-4" aria-hidden />
+            </ButtonLink>
+            <OrderBillButton
+              order={order}
+              size="md"
+              className={
+                order.status === "cancelled"
+                  ? "h-11 w-full rounded-full !border-0 !bg-danger-wash font-semibold !text-danger hover:opacity-90"
+                  : "h-11 w-full rounded-full !border-0 !bg-[var(--pm-paper-tint)] font-semibold !text-[var(--pm-paper-ink)] hover:opacity-90"
+              }
+            />
             {storedOnline && (
               <OrderActions
                 order={order}
@@ -258,11 +290,7 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
                 }}
               />
             )}
-            <ButtonLink href={`/track-order?ref=${encodeURIComponent(order.reference)}`} fullWidth>
-              Track order
-              <ArrowRight className="size-4" aria-hidden />
-            </ButtonLink>
-            <ButtonLink href="/shop" variant="secondary" fullWidth>
+            <ButtonLink href="/shop" variant="secondary" fullWidth className="h-10 rounded-full !border-0 !bg-subtle text-ink hover:!bg-hair">
               Continue shopping
             </ButtonLink>
             {session.user ? (
@@ -270,19 +298,14 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
                 View in my account
               </ButtonLink>
             ) : (
-              <div className="flex flex-col gap-2 pt-1 text-center">
-                <ButtonLink
-                  href={`/register?next=${encodeURIComponent(orderDetailHref(order.id))}&email=${encodeURIComponent(order.email)}`}
-                  variant="quiet"
-                  size="sm"
-                  className="justify-center underline decoration-line-strong underline-offset-4"
-                >
-                  Create account to save order &amp; address
-                </ButtonLink>
-                <p className="text-caption text-muted">
-                  Track anytime using reference {order.reference} &amp; {order.email}.
-                </p>
-              </div>
+              <ButtonLink
+                href={`/register?next=${encodeURIComponent(orderDetailHref(order.id))}&email=${encodeURIComponent(order.email)}`}
+                variant="quiet"
+                size="sm"
+                className="justify-center underline decoration-line-strong underline-offset-4"
+              >
+                Create account to save orders
+              </ButtonLink>
             )}
           </nav>
         </aside>

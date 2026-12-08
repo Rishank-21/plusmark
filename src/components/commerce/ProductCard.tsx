@@ -25,25 +25,21 @@ function compactSizeChip(label: string): string {
     .trim();
 }
 
-function cardSeriesEyebrow(product: Product): string {
-  const seriesName = getSeries(product.seriesId)?.name ?? null;
-  const trait =
-    product.boardType === "ceramic"
-      ? "Ceramic Steel"
-      : product.magnetic
-        ? "Magnetic"
-        : product.doubleSided
-          ? "Double-Sided"
-          : null;
+const FRAME_TAG_LABELS: Record<string, string> = {
+  "metallic-premium": "Metallic Premium",
+  "eco-premium": "Eco Premium",
+  "deluxe-standard": "Deluxe Standard",
+  "eco-regular": "Eco Regular"
+};
 
-  if (seriesName && trait) return `${seriesName} · ${trait}`;
+function cardFrameBadge(product: Product): string | null {
+  const seriesKey = product.frameSeries ?? product.seriesId;
+  if (seriesKey && FRAME_TAG_LABELS[seriesKey]) return FRAME_TAG_LABELS[seriesKey];
+  const seriesName = getSeries(product.seriesId)?.name ?? null;
   if (seriesName) return seriesName;
-  if (trait) return trait;
-  if (product.surface) {
-    const clean = product.surface.split("(")[0].trim();
-    if (clean.length <= 28) return clean;
-  }
-  return product.enquiryOnly ? "Made to order" : "Standard spec";
+  if (product.boardType === "ceramic") return "Ceramic";
+  if (product.magnetic) return "Magnetic";
+  return null;
 }
 
 export function ProductCard({
@@ -95,7 +91,7 @@ export function ProductCard({
   const primary = gallery[0] ?? product.media[0] ?? null;
   const secondary = gallery[1] ?? product.media[1] ?? null;
 
-  const eyebrow = cardSeriesEyebrow(product);
+  const frameBadge = cardFrameBadge(product);
   const productHref = chosenColour
     ? `/product/${product.slug}?colour=${encodeURIComponent(chosenColour)}`
     : `/product/${product.slug}`;
@@ -130,7 +126,7 @@ export function ProductCard({
     <article className="group relative flex h-full min-w-0 flex-col bg-transparent">
       <div
         className={classNames(
-          "relative aspect-square overflow-hidden rounded-xl p-2 sm:p-3 [&_img]:transition-transform [&_img]:duration-300 [&_img]:ease-out group-hover:[&_img]:scale-[1.03]",
+          "relative aspect-square overflow-hidden rounded-xl px-2 pb-2 pt-8 sm:px-3 sm:pb-3 sm:pt-9 [&_img]:transition-transform [&_img]:duration-300 [&_img]:ease-out group-hover:[&_img]:scale-[1.03]",
           mode === "dark" ? "bg-white" : "bg-transparent"
         )}
       >
@@ -155,7 +151,7 @@ export function ProductCard({
         />
         {secondary && (
           <div
-            className="pointer-events-none absolute inset-2 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:inset-3"
+            className="pointer-events-none absolute inset-x-2 bottom-2 top-8 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:inset-x-3 sm:bottom-3 sm:top-9"
           >
             <ProductImage
               asset={secondary}
@@ -167,6 +163,17 @@ export function ProductCard({
           </div>
         )}
 
+        {frameBadge && (
+          <span
+            className="pointer-events-none absolute left-2 top-2 z-20 max-w-[calc(100%-3rem)] truncate rounded-full px-2.5 py-0.5 text-[0.625rem] font-semibold tracking-tight shadow-2xs sm:left-2.5 sm:top-2.5"
+            style={{
+              backgroundColor: "var(--pm-paper-soft)",
+              color: "var(--pm-paper-ink)"
+            }}
+          >
+            {frameBadge}
+          </span>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -190,10 +197,7 @@ export function ProductCard({
 
       <div className="flex flex-1 flex-col pt-2 sm:pt-2.5">
         <div className="min-w-0">
-          <p className="truncate text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-ink">
-            {eyebrow}
-          </p>
-          <h3 className="mt-0.5 text-[0.75rem] font-normal leading-[1.3] text-ink/90 sm:text-[0.8125rem] sm:leading-snug">
+          <h3 className="text-[0.75rem] font-medium leading-[1.3] text-ink sm:text-[0.8125rem] sm:leading-snug">
             <Link
               href={productHref}
               prefetch={false}
@@ -230,9 +234,9 @@ export function ProductCard({
                   style={
                     selected
                       ? {
-                          backgroundColor: "var(--pm-paper-tint)",
-                          color: "var(--pm-paper-ink)"
-                        }
+                        backgroundColor: "var(--pm-paper-tint)",
+                        color: "var(--pm-paper-ink)"
+                      }
                       : undefined
                   }
                 >
@@ -305,6 +309,17 @@ export function ProductCard({
                 >
                   {product.enquiryOnly || activeVariant?.priceInr === null ? "Request quote" : "Select size"}
                 </Link>
+                {frameBadge && (
+                  <span
+                    className="pointer-events-none absolute left-2 top-2 z-20 max-w-[calc(100%-3rem)] truncate rounded-full px-2.5 py-0.5 text-[0.625rem] font-semibold tracking-tight shadow-2xs sm:left-2.5 sm:top-2.5"
+                    style={{
+                      backgroundColor: "var(--pm-paper-soft)",
+                      color: "var(--pm-paper-ink)"
+                    }}
+                  >
+                    {frameBadge}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleQuickView}
@@ -317,6 +332,17 @@ export function ProductCard({
               </>
             ) : (
               <>
+                {frameBadge && (
+                  <span
+                    className="pointer-events-none absolute left-2 top-2 z-20 max-w-[calc(100%-3rem)] truncate rounded-full px-2.5 py-0.5 text-[0.625rem] font-semibold tracking-tight shadow-2xs sm:left-2.5 sm:top-2.5"
+                    style={{
+                      backgroundColor: "var(--pm-paper-soft)",
+                      color: "var(--pm-paper-ink)"
+                    }}
+                  >
+                    {frameBadge}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => handleAction("checkout")}
@@ -325,6 +351,17 @@ export function ProductCard({
                 >
                   <span className="truncate">Buy Now</span>
                 </button>
+                {frameBadge && (
+                  <span
+                    className="pointer-events-none absolute left-2 top-2 z-20 max-w-[calc(100%-3rem)] truncate rounded-full px-2.5 py-0.5 text-[0.625rem] font-semibold tracking-tight shadow-2xs sm:left-2.5 sm:top-2.5"
+                    style={{
+                      backgroundColor: "var(--pm-paper-soft)",
+                      color: "var(--pm-paper-ink)"
+                    }}
+                  >
+                    {frameBadge}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => handleAction("drawer")}
@@ -334,6 +371,17 @@ export function ProductCard({
                 >
                   <ShoppingCart className="size-3.5" aria-hidden />
                 </button>
+                {frameBadge && (
+                  <span
+                    className="pointer-events-none absolute left-2 top-2 z-20 max-w-[calc(100%-3rem)] truncate rounded-full px-2.5 py-0.5 text-[0.625rem] font-semibold tracking-tight shadow-2xs sm:left-2.5 sm:top-2.5"
+                    style={{
+                      backgroundColor: "var(--pm-paper-soft)",
+                      color: "var(--pm-paper-ink)"
+                    }}
+                  >
+                    {frameBadge}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleQuickView}

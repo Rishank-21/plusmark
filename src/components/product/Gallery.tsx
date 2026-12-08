@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Expand, Play, Share2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Share2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { BrokenImageFallback, MediaImg, ProductImage } from "@/components/ui/ProductImage";
 import { cloudinaryLoader, imageUrl, videoPoster, videoUrl, galleryLoader, zoomLoader } from "@/lib/media";
@@ -274,14 +274,6 @@ export function Gallery({
               className="flex size-9 items-center justify-center rounded-full bg-surface/90 text-ink/75 shadow-sm backdrop-blur-sm transition-colors hover:bg-subtle hover:text-ink"
             >
               <Share2 className="size-4" aria-hidden />
-            </button>
-            <button
-              type="button"
-              onClick={() => setLightboxIndex(playing ? 0 : safeActive)}
-              aria-label={`View full size images for ${product.name}`}
-              className="flex size-9 items-center justify-center rounded-full bg-surface/90 text-ink/75 shadow-sm backdrop-blur-sm transition-colors hover:bg-subtle hover:text-ink"
-            >
-              <Expand className="size-4" aria-hidden />
             </button>
           </div>
 

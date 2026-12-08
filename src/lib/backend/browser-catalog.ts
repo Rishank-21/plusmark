@@ -6,8 +6,22 @@ import {
   type LiveRow,
   type LiveSeriesRow
 } from "@/lib/catalog";
+import {
+  PRODUCT_SEO_KEY,
+  SITE_SEO_CONFIG_KEY,
+  normalizeProductSeoMap,
+  normalizeSiteSeoConfig
+} from "@/lib/seo-meta";
 import { COLLECTION_META_KEY, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
 import { COMPARE_CURATION_KEY, normalizeCompareCurationMap } from "@/lib/compare-meta";
+import {
+  PREPAID_CANCEL_POLICY_KEY,
+  PRODUCT_REVIEW_SETTINGS_KEY,
+  STOREFRONT_CHECKOUT_GST_KEY,
+  normalizeCheckoutGstConfig,
+  normalizePrepaidCancellationPolicy,
+  normalizeProductReviewSettings
+} from "@/lib/storefront-flags";
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/config";
 
@@ -92,7 +106,7 @@ export async function fetchLiveCatalogBrowser(force = false): Promise<LiveCatalo
         fetchJson<LiveCategoryRow[]>(`${base}/rest/v1/categories?select=id,parent_id,name,description,subject,image,sort_order,active&active=eq.true&limit=200`),
         fetchJson<LiveSeriesRow[]>(`${base}/rest/v1/series?select=id,name,rank,kind,blurb,image,active,surface,frame,corners,sizes&limit=200`),
         fetchJson<{ key: string; value: unknown }[]>(
-          `${base}/rest/v1/site_content?select=key,value&key=in.(${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY})`
+          `${base}/rest/v1/site_content?select=key,value&key=in.(${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY},${PRODUCT_REVIEW_SETTINGS_KEY},${STOREFRONT_CHECKOUT_GST_KEY},${PREPAID_CANCEL_POLICY_KEY},${PRODUCT_SEO_KEY},${SITE_SEO_CONFIG_KEY})`
         )
       ]);
       const seriesRaw =
@@ -113,6 +127,11 @@ export async function fetchLiveCatalogBrowser(force = false): Promise<LiveCatalo
       const collectionMeta = normalizeCollectionSeriesMeta(contentMap.get(COLLECTION_META_KEY));
       const marketplaceMap = normalizeMarketplacePricesMap(contentMap.get(MARKETPLACE_PRICES_KEY));
       const compareCurationMap = normalizeCompareCurationMap(contentMap.get(COMPARE_CURATION_KEY));
+      const reviewSettings = normalizeProductReviewSettings(contentMap.get(PRODUCT_REVIEW_SETTINGS_KEY));
+      const checkoutGstConfig = normalizeCheckoutGstConfig(contentMap.get(STOREFRONT_CHECKOUT_GST_KEY));
+      const prepaidCancelPolicy = normalizePrepaidCancellationPolicy(contentMap.get(PREPAID_CANCEL_POLICY_KEY));
+      const seoOverrides = normalizeProductSeoMap(contentMap.get(PRODUCT_SEO_KEY));
+      const siteSeoConfig = normalizeSiteSeoConfig(contentMap.get(SITE_SEO_CONFIG_KEY));
 
       const mergedSeries: LiveSeriesRow[] = (seriesRaw ?? []).map((s) => {
         const meta = collectionMeta[s.id];
@@ -127,13 +146,20 @@ export async function fetchLiveCatalogBrowser(force = false): Promise<LiveCatalo
           : s;
       });
 
-      const live = buildLiveCatalog(
-        rows,
-        categoriesRaw ?? undefined,
-        mergedSeries.length > 0 ? mergedSeries : undefined,
-        marketplaceMap,
-        compareCurationMap
-      );
+      const live = {
+        ...buildLiveCatalog(
+          rows,
+          categoriesRaw ?? undefined,
+          mergedSeries.length > 0 ? mergedSeries : undefined,
+          marketplaceMap,
+          compareCurationMap
+        ),
+        reviewSettings,
+        checkoutGstConfig,
+        prepaidCancelPolicy,
+        seoOverrides,
+        siteSeoConfig
+      };
       memoryFetchedAt = Date.now();
       applyLiveCatalog(live);
       writeCachedCatalog(live);

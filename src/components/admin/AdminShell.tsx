@@ -10,12 +10,12 @@ import {
   Menu,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   X
 } from "lucide-react";
 import { useSession } from "@/state/session";
 import { rpc } from "@/lib/backend/admin";
+import { AdminNotificationBell } from "@/components/admin/AdminNotificationBell";
 import { classNames } from "@/lib/format";
 import { useFocusTrap } from "@/lib/useFocusTrap";
 import { AdminAiCopilot } from "@/components/admin/AdminAiCopilot";
@@ -44,7 +44,7 @@ function itemHrefClean(href: string): string {
 }
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
-  const { adminSignedIn, adminLoading, adminSignOut, account, hydrated } = useSession();
+  const { adminSignedIn, adminLoading, adminSignOut, hydrated } = useSession();
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -107,13 +107,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [adminSignedIn]);
 
-  const shellStyle = { [HEAD_VAR]: "5.75rem" } as React.CSSProperties;
+  const shellStyle = { [HEAD_VAR]: "4rem" } as React.CSSProperties;
 
   if (!hydrated || (adminLoading && !onLoginPage)) {
     return (
-      <div style={shellStyle} className="min-h-dvh bg-page">
-        <AdminBand />
-        <div className="bg-surface px-4 py-4">
+      <div data-surface="admin" style={shellStyle} className="min-h-dvh bg-page">
+        <div className="border-b border-line/70 bg-surface px-4 py-4">
           <Skeleton className="h-5 w-40" />
         </div>
         <div className="mx-auto flex max-w-page flex-col gap-4 px-4 py-8 sm:px-6" role="status" aria-live="polite">
@@ -128,8 +127,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (!adminSignedIn && !onLoginPage) {
     return (
-      <div style={shellStyle} className="min-h-dvh bg-page">
-        <AdminBand />
+      <div data-surface="admin" style={shellStyle} className="min-h-dvh bg-page">
         <div className="px-4 py-16 text-center text-body-sm text-muted">
           <ShieldAlert className="mx-auto mb-3 size-6 text-ink-soft" aria-hidden />
           Administrative access is required for this screen.
@@ -145,9 +143,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (onLoginPage && !adminSignedIn) {
     return (
-      <div style={shellStyle} className="flex min-h-dvh flex-col bg-page">
-        <AdminBand />
-        <div className="flex h-14 items-center gap-3 border-b border-line/70 bg-surface px-4 sm:px-6">
+      <div data-surface="admin" style={shellStyle} className="flex min-h-dvh flex-col bg-page">
+        <div className="flex h-16 items-center gap-3 border-b border-line/70 bg-surface px-4 sm:px-6">
           <Link href="/admin" className="flex items-baseline gap-2.5">
             <span className="font-display text-h4 font-extrabold tracking-tight text-ink">Plusmark</span>
             <span className="rounded-full bg-subtle px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-muted">
@@ -172,47 +169,44 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const area = pathname.split("/")[2] ?? "";
   const areaLabel = isAdminArea(area) ? ADMIN_AREA_LABELS[area] : ADMIN_AREA_LABELS[""];
-  const activeGroup = ADMIN_NAV.find((section) => section.items.some((item) => isItemActive(pathname, item.href)));
 
   return (
-    <div style={shellStyle} className="min-h-dvh bg-page">
-      <header className="sticky top-0 z-50 border-b border-line/70 bg-surface/95 backdrop-blur">
-        <AdminBand />
-        <div className="flex h-14 items-center gap-3 px-3 sm:px-6">
+    <div data-surface="admin" style={shellStyle} className="min-h-dvh bg-subtle/35">
+      <header className="sticky top-0 z-50 border-b border-line/80 bg-surface/95 backdrop-blur">
+        <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open admin navigation"
             aria-expanded={drawerOpen}
             aria-controls="pm-admin-drawer"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-subtle text-ink transition-colors hover:bg-hair lg:hidden"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-subtle text-ink transition-colors hover:bg-hair lg:hidden"
           >
-            <Menu className="size-5" aria-hidden />
+            <Menu className="size-4" aria-hidden />
           </button>
 
           <Link href="/admin" className="flex min-w-0 items-center gap-2">
             <span className="font-display text-h4 font-extrabold tracking-tight text-ink">Plusmark</span>
-            <span className="hidden rounded-full bg-primary/10 px-2.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-primary sm:inline-flex">
+            <span className="hidden rounded-full bg-subtle px-2.5 py-0.5 text-[0.6875rem] font-medium text-muted sm:inline-flex">
               Admin
             </span>
           </Link>
 
-          <div className="hidden min-w-0 items-center gap-1.5 text-caption md:flex">
+          <div className="hidden min-w-0 items-center gap-1.5 text-body-sm md:flex">
             <span className="text-muted">/</span>
-            {activeGroup && <span className="text-muted">{activeGroup.title}</span>}
-            {activeGroup && <span className="text-muted">/</span>}
-            <span className="truncate font-semibold text-ink">{areaLabel}</span>
+            <span className="truncate font-medium text-ink">{areaLabel}</span>
           </div>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <AdminNotificationBell />
             {pathname !== "/admin/agent" && (
               <button
                 type="button"
                 onClick={() => setCopilotOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-caption font-medium text-surface transition-opacity hover:opacity-90"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-subtle px-3.5 text-caption font-medium text-ink transition-colors hover:bg-hair"
               >
                 <Sparkles className="size-3.5" aria-hidden />
-                <span>Ask AI</span>
+                <span className="hidden sm:inline">Ask AI</span>
               </button>
             )}
             <StorefrontLink
@@ -224,9 +218,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <span className="sm:hidden">Shop</span>
               <ExternalLink className="size-3.5 text-muted" aria-hidden />
             </StorefrontLink>
-            <span className="hidden rounded-full bg-subtle/70 px-3 py-1 text-caption font-medium text-muted xl:inline">
-              {account?.fullName || "Administrator"}
-            </span>
             <Button
               variant="secondary"
               size="sm"
@@ -236,7 +227,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 router.replace("/admin/login");
               }}
             >
-              <LogOut className="size-4" aria-hidden />
+              <LogOut className="size-3.5" aria-hidden />
               <span className="hidden sm:inline">Sign out</span>
             </Button>
           </div>
@@ -244,7 +235,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <aside
-        className="fixed bottom-0 left-0 top-0 hidden w-[15.5rem] border-r border-line bg-surface pt-[var(--pm-admin-head)] lg:block"
+        className="fixed bottom-0 left-0 top-0 hidden w-[15rem] border-r border-line/80 bg-surface pt-[var(--pm-admin-head)] lg:block"
         aria-label="Admin sections"
       >
         <div className="h-full overflow-y-auto pb-10">
@@ -252,8 +243,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="lg:pl-[15.5rem]">
-        <main id="main" className="mx-auto w-full max-w-[92rem] px-3 py-5 sm:px-6 sm:py-7">
+      <div className="lg:pl-[15rem]">
+        <main id="main" className="mx-auto w-full max-w-[88rem] px-4 py-6 sm:px-8 sm:py-8">
           {children}
         </main>
       </div>
@@ -370,61 +361,45 @@ function SidebarNav({ badges }: { badges: NavBadges }) {
     items.reduce((sum, item) => sum + (item.badgeKey ? badges[item.badgeKey] ?? 0 : 0), 0);
 
   return (
-    <div className="flex flex-col gap-3 px-3 py-4">
-      <div className="relative border-b border-line/70 pb-3">
-        <Search className="pointer-events-none absolute left-3 top-[1.125rem] size-3.5 -translate-y-1/2 text-muted" aria-hidden />
+    <div className="flex flex-col gap-4 px-3 py-4">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted" aria-hidden />
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Quick find menu…"
+          placeholder="Search menu…"
           aria-label="Filter admin menu"
-          className="h-9 w-full rounded-xl border border-line-strong bg-page pl-8 pr-3 text-caption text-ink placeholder:text-muted/75 focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/15"
+          className="h-9 w-full rounded-full bg-subtle/70 pl-8 pr-3 text-caption text-ink placeholder:text-muted/80 focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
         />
       </div>
 
-      <nav aria-label="Admin" className="flex flex-col gap-2.5">
+      <nav aria-label="Admin" className="flex flex-col gap-4">
         {filteredSections.length === 0 ? (
-          <p className="px-3 py-4 text-center text-caption text-muted">No matching admin page.</p>
+          <p className="px-3 py-4 text-center text-caption text-muted">No matching page.</p>
         ) : (
           filteredSections.map((section) => {
-            const SectionIcon = section.icon;
             const isOpen = q ? true : openMap[section.id] ?? true;
-            const hasActive = section.items.some((item) => isItemActive(pathname, item.href));
             const groupAlerts = sectionAlertCount(section.items);
 
             return (
-              <div
-                key={section.id}
-                className={classNames(
-                  "rounded-2xl border transition-colors",
-                  hasActive ? "border-primary/30 bg-subtle/60 p-1.5" : "border-line/75 bg-page/45 p-1"
-                )}
-              >
+              <div key={section.id} className="flex flex-col gap-1">
                 <button
                   type="button"
                   onClick={() => toggleGroup(section.id)}
                   aria-expanded={isOpen}
-                  className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-subtle/80"
+                  className="flex w-full items-center justify-between gap-2 px-2.5 py-1 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted transition-colors hover:text-ink"
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <SectionIcon
-                      className={classNames("size-3.5 shrink-0", hasActive ? "text-primary" : "text-muted")}
-                      aria-hidden
-                    />
-                    <span className="truncate text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-ink-soft">
-                      {section.title}
-                    </span>
-                  </span>
+                  <span className="truncate">{section.title}</span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     {!isOpen && groupAlerts > 0 && (
-                      <span className="tabular rounded-full bg-amber-100 px-1.5 py-0.2 text-[0.625rem] font-semibold text-amber-900">
+                      <span className="tabular rounded-full bg-subtle px-1.5 py-0.5 text-[0.625rem] font-semibold text-ink">
                         {groupAlerts}
                       </span>
                     )}
                     <ChevronDown
                       className={classNames(
-                        "size-3.5 text-muted transition-transform duration-200",
+                        "size-3 text-muted transition-transform duration-200",
                         isOpen && "rotate-180"
                       )}
                       aria-hidden
@@ -433,7 +408,7 @@ function SidebarNav({ badges }: { badges: NavBadges }) {
                 </button>
 
                 {isOpen && (
-                  <ul className="mt-1 flex flex-col gap-0.5 pl-1">
+                  <ul className="flex flex-col gap-0.5">
                     {section.items.map((item) => {
                       const active = isItemActive(pathname, item.href);
                       const Icon = item.icon;
@@ -444,23 +419,25 @@ function SidebarNav({ badges }: { badges: NavBadges }) {
                             href={item.href}
                             aria-current={active ? "page" : undefined}
                             className={classNames(
-                              "flex h-9 items-center justify-between gap-2 rounded-xl px-3 text-body-sm transition-colors",
+                              "flex h-9 items-center justify-between gap-2 rounded-full px-3 text-body-sm transition-colors",
                               active
-                                ? "bg-surface font-semibold text-primary shadow-sm ring-1 ring-line/60"
-                                : "text-ink-soft hover:bg-surface/75 hover:text-ink"
+                                ? "bg-ink font-medium text-surface"
+                                : "text-ink-soft hover:bg-subtle/75 hover:text-ink"
                             )}
                           >
                             <span className="flex min-w-0 items-center gap-2.5">
-                              <Icon className={classNames("size-4 shrink-0", active && "text-primary")} aria-hidden />
+                              <Icon className="size-4 shrink-0" aria-hidden />
                               <span className="truncate">{item.label}</span>
                             </span>
                             {badge > 0 && (
                               <span
                                 className={classNames(
                                   "tabular shrink-0 rounded-full px-1.5 py-0.5 text-[0.625rem] font-semibold leading-none",
-                                  item.badgeKey === "low_stock" || item.badgeKey === "open_returns"
-                                    ? "bg-amber-100 text-amber-900"
-                                    : "bg-primary/10 text-primary"
+                                  active
+                                    ? "bg-surface/20 text-surface"
+                                    : item.badgeKey === "low_stock" || item.badgeKey === "open_returns"
+                                      ? "bg-amber-100 text-amber-900"
+                                      : "bg-subtle text-ink"
                                 )}
                               >
                                 {badge}
@@ -477,18 +454,6 @@ function SidebarNav({ badges }: { badges: NavBadges }) {
           })
         )}
       </nav>
-    </div>
-  );
-}
-
-/** Thin band above every admin screen. */
-export function AdminBand() {
-  return (
-    <div className="flex h-[1.75rem] items-center gap-2 bg-shell px-3 text-shell-on sm:h-8 sm:px-5">
-      <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-      <p className="truncate text-[0.625rem] font-medium uppercase tracking-[0.12em] sm:text-[0.6875rem]">
-        Plusmark Operations Desk
-      </p>
     </div>
   );
 }

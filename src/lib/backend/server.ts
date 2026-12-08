@@ -8,6 +8,14 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/sup
 import { applyLiveCatalog, buildLiveCatalog, type LiveCatalog, type LiveCategoryRow, type LiveRow, type LiveSeriesRow } from "@/lib/catalog";
 import { COLLECTION_META_KEY, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
 import { COMPARE_CURATION_KEY, normalizeCompareCurationMap } from "@/lib/compare-meta";
+import {
+  PREPAID_CANCEL_POLICY_KEY,
+  PRODUCT_REVIEW_SETTINGS_KEY,
+  STOREFRONT_CHECKOUT_GST_KEY,
+  normalizeCheckoutGstConfig,
+  normalizePrepaidCancellationPolicy,
+  normalizeProductReviewSettings
+} from "@/lib/storefront-flags";
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { normalizeHeaderNav, type HeaderNavConfig } from "@/lib/header-nav";
 import {
@@ -16,6 +24,13 @@ import {
   type HeroSectionConfig,
   type MidBannerConfig
 } from "@/lib/hero-content";
+import {
+  PRODUCT_SEO_KEY,
+  SITE_SEO_CONFIG_KEY,
+  normalizeProductSeoMap,
+  normalizeSiteSeoConfig,
+  type SiteSeoConfig
+} from "@/lib/seo-meta";
 import { normalizeStorefrontTheme, type StorefrontThemeConfig } from "@/lib/storefront-theme";
 
 const REVALIDATE_SECONDS = 60;
@@ -164,7 +179,19 @@ export async function ensureLiveCatalog(): Promise<LiveCatalog | null> {
       );
       const effectiveRows = hasSyncedExcelCatalog ? productRows : [];
       const effectiveSeriesRows = hasSyncedExcelCatalog ? seriesRows : undefined;
-      const live = buildLiveCatalog(effectiveRows, categoryRows, effectiveSeriesRows, marketplaceMap, compareCurationMap);
+      const reviewSettings = normalizeProductReviewSettings(siteMap?.get(PRODUCT_REVIEW_SETTINGS_KEY));
+      const checkoutGstConfig = normalizeCheckoutGstConfig(siteMap?.get(STOREFRONT_CHECKOUT_GST_KEY));
+      const prepaidCancelPolicy = normalizePrepaidCancellationPolicy(siteMap?.get(PREPAID_CANCEL_POLICY_KEY));
+      const seoOverrides = normalizeProductSeoMap(siteMap?.get(PRODUCT_SEO_KEY));
+      const siteSeoConfig = normalizeSiteSeoConfig(siteMap?.get(SITE_SEO_CONFIG_KEY));
+      const live = {
+        ...buildLiveCatalog(effectiveRows, categoryRows, effectiveSeriesRows, marketplaceMap, compareCurationMap),
+        reviewSettings,
+        checkoutGstConfig,
+        prepaidCancelPolicy,
+        seoOverrides,
+        siteSeoConfig
+      };
       applyLiveCatalog(live);
       liveCache = { at: Date.now(), live };
       return live;
@@ -190,7 +217,7 @@ async function fetchSiteContentMap(): Promise<SiteContentMap | null> {
   siteContentInflight = (async () => {
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=in.(header_nav,storefront_theme,hero_config,mid_banner_config,${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY})`,
+        `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=in.(header_nav,storefront_theme,hero_config,mid_banner_config,${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY},${PRODUCT_REVIEW_SETTINGS_KEY},${STOREFRONT_CHECKOUT_GST_KEY},${PREPAID_CANCEL_POLICY_KEY},${PRODUCT_SEO_KEY},${SITE_SEO_CONFIG_KEY})`,
         {
           headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
           next: { revalidate: REVALIDATE_SECONDS, tags: ["site-content"] },
@@ -238,4 +265,9 @@ export async function ensureHeroConfig(): Promise<HeroSectionConfig | null> {
 /** Reads `site_content.mid_banner_config` saved by Admin, returning null cleanly when unset or offline. */
 export async function ensureMidBannerConfig(): Promise<MidBannerConfig | null> {
   return readSiteContentValue("mid_banner_config", normalizeMidBannerConfig);
+}
+
+/** Reads `site_content.site_seo_config` saved by Admin, returning null cleanly when unset or offline. */
+export async function ensureSiteSeoConfig(): Promise<SiteSeoConfig | null> {
+  return readSiteContentValue(SITE_SEO_CONFIG_KEY, normalizeSiteSeoConfig);
 }

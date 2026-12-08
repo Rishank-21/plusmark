@@ -1,12 +1,11 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   ChevronDown,
-  Expand,
   FolderTree,
   Heart,
   ImagePlus,
@@ -28,6 +27,8 @@ import {
 } from "lucide-react";
 import { PickerFieldButton } from "@/components/admin/CatalogPickerDrawers";
 import { CompareSimilarEditor } from "@/components/admin/CompareSimilarEditor";
+import { FrameSwitcherEditor } from "@/components/admin/FrameSwitcherEditor";
+import { ProductSeoMerchantPanel } from "@/components/admin/ProductSeoMerchantPanel";
 import { SpecBuilder } from "@/components/admin/SpecBuilder";
 import { AmazonBlackLogo, FlipkartBlackLogo, MarketplaceChips } from "@/components/product/MarketplaceChips";
 import type {
@@ -42,16 +43,12 @@ import type {
 } from "@/components/admin/product-editor-types";
 import { Button } from "@/components/ui/Button";
 import { STANDARD_BOARD_SIZES, type AdminProductPresetsConfig, type ReusableSpecTemplate } from "@/lib/admin-presets";
-import {
-  FRAME_TAG_PREFIX,
-  canonicalFrameSeries,
-  deriveFrameGroupKey,
-  parseFrameTag
-} from "@/lib/catalog";
+import { isInternalFrameTag } from "@/lib/catalog";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr } from "@/lib/format";
 import type { ProductCompareMeta } from "@/lib/compare-meta";
+import { auditProductSeo } from "@/lib/seo-meta";
 import { localProductImages } from "@/lib/local-assets";
 import { extractGoogleDriveId, imageUrl, normalizeMediaInput } from "@/lib/media";
 import { swatchHexForColour } from "@/lib/product-colours";
@@ -97,6 +94,8 @@ export function AdminProductStudio({
   setCompare,
   alsoBought,
   setAlsoBought,
+  showReviews = true,
+  onChangeShowReviews,
   compareMeta,
   setCompareMeta,
   basePrice,
@@ -156,6 +155,8 @@ export function AdminProductStudio({
   setAlsoBought: (ids: string[]) => void;
   compareMeta: ProductCompareMeta;
   setCompareMeta: (next: ProductCompareMeta) => void;
+  showReviews?: boolean;
+  onChangeShowReviews?: (next: boolean) => void;
   basePrice: string;
   setBasePrice: (v: string) => void;
   baseStock: string;
@@ -177,7 +178,7 @@ export function AdminProductStudio({
   onPatchValue: (i: number, k: number, patch: Partial<Option["values"][number]>) => void;
   onBuildCombinations: () => void;
   onAddSingleVariant: () => void;
-  onAddCustomSizeVariant?: (label: string, price: string, stock: string) => void;
+  onAddCustomSizeVariant?: (label: string, price: string, stock: string, mrp?: string) => void;
   onApplyQuickFillPrice?: (price: string, onlyBlank: boolean) => void;
   onOpenCategoryPicker?: () => void;
   onOpenCollectionPicker?: () => void;
@@ -199,11 +200,18 @@ export function AdminProductStudio({
   const [showMarketplaceBox, setShowMarketplaceBox] = useState(
     Boolean(form.amazon_url || form.flipkart_url || form.amazon_price_inr || form.flipkart_price_inr)
   );
-  const [activeMenuTab, setActiveMenuTab] = useState<"details" | "delivery" | "care" | "reviews" | "showcase" | "compare" | null>("details");
+  const [activeMenuTab, setActiveMenuTab] = useState<"details" | "delivery" | "care" | "reviews" | "showcase" | "compare" | "seo" | null>("details");
   const [topDrawer, setTopDrawer] = useState<"basics" | "tax" | "sizes" | null>(id ? null : "basics");
   const [customSizeLabel, setCustomSizeLabel] = useState("");
   const [customSizePrice, setCustomSizePrice] = useState("");
   const [customSizeStock, setCustomSizeStock] = useState("");
+  const [showInlineSizeAdd, setShowInlineSizeAdd] = useState(false);
+  const [inlineSizeLabel, setInlineSizeLabel] = useState("");
+  const [inlineSizePrice, setInlineSizePrice] = useState("");
+  const [inlineSizeMrp, setInlineSizeMrp] = useState("");
+  const inlinePriceInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineSizeInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineAddPriceInputRef = useRef<HTMLInputElement | null>(null);
 
   const topCategories = categories.filter((c) => !c.parent_id);
   const childCategories = categories.filter((c) => c.parent_id === form.category_id);
@@ -214,58 +222,15 @@ export function AdminProductStudio({
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const explicitFrameOverride = parseFrameTag(rawTagsList);
-  const resolvedFrameGroup = deriveFrameGroupKey({
-    slug: form.slug,
-    name: form.name,
-    categoryId: form.category_id,
-    boardType: form.board_type,
-    surfaceKind: form.surface_kind,
-    doubleSided: form.double_sided,
-    tags: rawTagsList
-  });
-  const linkedFrameSiblings = resolvedFrameGroup
-    ? products
-        .filter((p) => {
-          if (p.id === id || p.slug === form.slug) return true;
-          const group = deriveFrameGroupKey({
-            slug: p.slug,
-            name: p.name,
-            categoryId: p.category_id,
-            boardType: p.board_type,
-            surfaceKind: p.surface_kind,
-            doubleSided: p.double_sided,
-            tags: p.tags
-          });
-          return group === resolvedFrameGroup;
-        })
-        .map((p) => {
-          const isCurrent = p.id === id || p.slug === form.slug;
-          const sid = isCurrent
-            ? canonicalFrameSeries(form.series_id, form.slug, form.frame)
-            : canonicalFrameSeries(p.series_id, p.slug, null);
-          const serObj = seriesList.find((s) => s.id === sid);
-          return {
-            slug: p.slug,
-            name: isCurrent ? form.name || p.name : p.name,
-            seriesId: sid,
-            seriesLabel: serObj?.name ?? sid ?? p.name,
-            isCurrent
-          };
-        })
-        .sort((a, b) => {
-          const order = ["metallic-premium", "eco-premium", "deluxe-standard", "eco-regular"];
-          const ra = a.seriesId ? order.indexOf(a.seriesId) : 99;
-          const rb = b.seriesId ? order.indexOf(b.seriesId) : 99;
-          return (ra === -1 ? 99 : ra) - (rb === -1 ? 99 : rb) || a.name.localeCompare(b.name);
-        })
-    : [];
+  const internalFrameTags = rawTagsList.filter((t) => isInternalFrameTag(t));
+  const cleanKeywordsList = rawTagsList.filter((t) => !isInternalFrameTag(t));
 
-  const updateFrameOverrideTag = (nextGroup: string) => {
-    const clean = nextGroup.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "");
-    const withoutFrame = rawTagsList.filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX));
-    if (clean) withoutFrame.push(`${FRAME_TAG_PREFIX}${clean}`);
-    setField("tags", withoutFrame.join(", "));
+  const updateCleanKeywordsText = (nextKeywordsText: string) => {
+    const clean = nextKeywordsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s && !isInternalFrameTag(s));
+    setField("tags", [...clean, ...internalFrameTags].join(", "));
   };
 
   const applyNoticeBoardColours = () => {
@@ -323,19 +288,36 @@ export function AdminProductStudio({
     return nums.length > 0 ? Math.min(...nums) : null;
   })();
 
-  const jumpToMenu = (tab: "details" | "delivery" | "care" | "reviews" | "showcase" | "compare") => {
+  const jumpToMenu = (tab: "details" | "delivery" | "care" | "reviews" | "showcase" | "compare" | "seo") => {
     setActiveMenuTab(tab);
     window.setTimeout(() => {
       document.getElementById("studio-details-menu")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 40);
   };
 
+  const seoAudit = auditProductSeo({
+    name: form.name || "Untitled product",
+    slug: form.slug || slugify(form.name || "product"),
+    seoTitle: form.seo_title,
+    seoDescription: form.seo_description,
+    blurb: form.blurb,
+    description: form.description,
+    keywords: rawTagsList,
+    tags: rawTagsList,
+    mediaCount: media.filter((m) => m.public_id.trim()).length,
+    hasAltText: media.some((m) => Boolean(m.alt?.trim())),
+    hasPrice: form.price_mode !== "on_request" && variants.some((v) => num(String(v.price_inr)) !== null),
+    hsnCode: form.hsn_code,
+    specsCount: specs.filter((s) => s.label.trim() && s.value.trim()).length
+  });
+
   const readiness = [
     { label: "Title & Category", ok: Boolean(form.name.trim() && form.slug.trim() && form.category_id), onClick: () => setTopDrawer("basics") },
     { label: `Photos (${media.length})`, ok: media.some((m) => m.public_id.trim()), onClick: () => document.getElementById("studio-gallery")?.scrollIntoView({ behavior: "smooth", block: "start" }) },
     { label: `Sizes & Price (${variants.length})`, ok: variants.length > 0, onClick: () => setTopDrawer("sizes") },
     { label: `A+ Banners (${aPlusMedia.length})`, ok: aPlusMedia.length > 0, onClick: () => jumpToMenu("showcase") },
-    { label: `Overview & Specs`, ok: Boolean(form.description.trim() && (form.surface.trim() || specs.length > 0)), onClick: () => jumpToMenu("details") }
+    { label: `Overview & Specs`, ok: Boolean(form.description.trim() && (form.surface.trim() || specs.length > 0)), onClick: () => jumpToMenu("details") },
+    { label: `SEO (${seoAudit.score}/100)`, ok: seoAudit.score >= 80, onClick: () => jumpToMenu("seo") }
   ];
 
   const toggleSubcategory = (subId: string) => {
@@ -537,16 +519,15 @@ export function AdminProductStudio({
                   </span>
                   <textarea
                     rows={3}
-                    value={form.tags}
-                    onChange={(e) => setField("tags", e.target.value)}
+                    value={cleanKeywordsList.join(", ")}
+                    onChange={(e) => updateCleanKeywordsText(e.target.value)}
                     placeholder="Comma-separated keywords e.g. magnetic whiteboard, office board, wall mounted, coaching"
                     className="min-h-[5.75rem] w-full rounded-xl border border-line-strong bg-page p-3 text-caption leading-relaxed text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                   />
                 </label>
-                {rawTagsList.filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX)).length > 0 && (
+                {cleanKeywordsList.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
-                    {rawTagsList
-                      .filter((t) => !t.toLowerCase().startsWith(FRAME_TAG_PREFIX))
+                    {cleanKeywordsList
                       .slice(0, 10)
                       .map((tag) => (
                         <span
@@ -603,39 +584,23 @@ export function AdminProductStudio({
                   />
                 </label>
 
-                <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 sm:col-span-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
-                        4-Frame Switcher Linking
-                      </p>
-                      <p className="text-caption text-ink-soft">
-                        Auto-links boards sharing Category, Board Type &amp; Surface across Series ({linkedFrameSiblings.length} {linkedFrameSiblings.length === 1 ? "frame" : "frames"} found).
-                      </p>
-                    </div>
-                    <input
-                      value={explicitFrameOverride === null ? "off" : explicitFrameOverride ?? ""}
-                      onChange={(e) => updateFrameOverrideTag(e.target.value)}
-                      placeholder={resolvedFrameGroup || "Auto group or custom key (or 'off')"}
-                      aria-label="Frame switcher group override"
-                      className="h-8 w-56 rounded-lg border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-                    />
-                  </div>
-                  {linkedFrameSiblings.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {linkedFrameSiblings.map((sib) => (
-                        <span
-                          key={sib.slug}
-                          className={classNames(
-                            "rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium",
-                            sib.isCurrent ? "bg-ink text-page" : "bg-subtle text-ink-soft"
-                          )}
-                        >
-                          {sib.seriesLabel}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                <div className="sm:col-span-2">
+                  <FrameSwitcherEditor
+                    id={id}
+                    slug={form.slug}
+                    name={form.name}
+                    categoryId={form.category_id}
+                    seriesId={form.series_id}
+                    boardType={form.board_type}
+                    surfaceKind={form.surface_kind}
+                    doubleSided={form.double_sided}
+                    frame={form.frame}
+                    tagsText={form.tags}
+                    onChangeTagsText={(next) => setField("tags", next)}
+                    products={products}
+                    seriesList={seriesList}
+                    compact
+                  />
                 </div>
               </div>
             </details>
@@ -964,9 +929,6 @@ export function AdminProductStudio({
                       <span className="flex size-8 items-center justify-center rounded-full bg-surface/90 text-ink shadow-sm">
                         <Share2 className="size-3.5" aria-hidden />
                       </span>
-                      <span className="flex size-8 items-center justify-center rounded-full bg-surface/90 text-ink shadow-sm">
-                        <Expand className="size-3.5" aria-hidden />
-                      </span>
                     </div>
                     {activePhoto && (
                       <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-surface/95 p-1 shadow-sm backdrop-blur">
@@ -1084,11 +1046,8 @@ export function AdminProductStudio({
 
           {/* COL 2: Unified Right Column matching live Storefront PDP */}
           <div className="flex min-w-0 flex-col gap-5">
-            {/* Eyebrow Series + Title + Live Construct Subtitle + Quick Classification */}
+            {/* Title + Editable Short Subtitle below Title + Quick Classification */}
             <div className="flex flex-col gap-2">
-              {selectedSeries && (
-                <p className="text-caption font-semibold text-primary-strong">{selectedSeries.name}</p>
-              )}
               <input
                 value={form.name}
                 onChange={(e) => {
@@ -1104,11 +1063,13 @@ export function AdminProductStudio({
                   form.name.trim() ? "border-line-strong bg-surface" : "border-amber-300 bg-amber-50/50"
                 )}
               />
-              <p className="text-body-sm leading-snug text-muted">
-                {[form.surface, form.frame].map((item) => item?.trim()).filter(Boolean).join(" · ") ||
-                  selectedCategory?.name ||
-                  "Surface & frame subtitle"}
-              </p>
+              <input
+                value={form.blurb}
+                onChange={(e) => setField("blurb", e.target.value)}
+                placeholder={[form.surface, form.frame].map((item) => item?.trim()).filter(Boolean).join(" · ") || selectedCategory?.name || "Edit short subtitle shown below product title…"}
+                aria-label="Short subtitle below title"
+                className="w-full rounded-xl border border-line bg-page/70 px-3 py-1.5 text-body-sm leading-snug text-ink placeholder:text-muted/75 focus:border-primary focus:bg-surface focus:outline-none"
+              />
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -1312,17 +1273,24 @@ export function AdminProductStudio({
               {variants.length === 0 ? (
                 <button
                   type="button"
-                  onClick={() => setTopDrawer("sizes")}
-                  className="rounded-2xl bg-subtle/50 p-4 text-center transition-colors hover:bg-subtle"
+                  onClick={() => {
+                    setShowInlineSizeAdd(true);
+                    requestAnimationFrame(() => inlineSizeInputRef.current?.focus());
+                  }}
+                  className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-primary/50 bg-subtle/40 p-4 text-center transition-colors hover:border-primary hover:bg-subtle"
                 >
-                  <p className="text-caption font-semibold text-ink">No sizes yet</p>
-                  <p className="mt-0.5 text-[0.6875rem] text-muted">Add board sizes &amp; pricing</p>
+                  <span className="inline-flex items-center gap-1.5 text-caption font-semibold text-primary">
+                    <Plus className="size-4" strokeWidth={2.5} aria-hidden />
+                    Add Size &amp; Price
+                  </span>
+                  <span className="text-[0.6875rem] text-muted">Click here to add your first size and selling price</span>
                 </button>
               ) : (
-                <div className={variants.length <= 1 ? "flex flex-wrap gap-2" : variants.length === 2 ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 gap-2 sm:grid-cols-3"}>
+                <div className={variants.length <= 1 ? "flex flex-wrap gap-2" : "grid grid-cols-2 gap-2 sm:grid-cols-3"}>
                   {variants.map((v, idx) => {
                     const selected = safeVariantIdx === idx;
                     const price = num(String(v.price_inr));
+                    const missingPrice = form.price_mode !== "on_request" && price === null;
                     const removeSizeChip = () => {
                       const remaining = variants.filter((_, j) => j !== idx);
                       setVariants(remaining);
@@ -1336,9 +1304,9 @@ export function AdminProductStudio({
                             options.map((opt) =>
                               opt.kind === "size"
                                 ? {
-                                    ...opt,
-                                    values: opt.values.filter((ov) => ov.value.trim().toLowerCase() !== removedSizeLabel)
-                                  }
+                                  ...opt,
+                                  values: opt.values.filter((ov) => ov.value.trim().toLowerCase() !== removedSizeLabel)
+                                }
                                 : opt
                             )
                           );
@@ -1357,7 +1325,12 @@ export function AdminProductStudio({
                       >
                         <button
                           type="button"
-                          onClick={() => setActiveVariantIdx(idx)}
+                          onClick={() => {
+                            setActiveVariantIdx(idx);
+                            if (missingPrice) {
+                              requestAnimationFrame(() => inlinePriceInputRef.current?.focus());
+                            }
+                          }}
                           className={classNames(
                             "flex min-h-[3rem] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-5 py-2 text-center transition-colors",
                             selected
@@ -1370,8 +1343,23 @@ export function AdminProductStudio({
                             <span className="truncate">{formatSizeBadge(v.title)}</span>
                             {selected && <Check className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden />}
                           </span>
-                          <span className={classNames("tabular text-[0.6875rem] leading-tight", selected ? "text-page/80" : "text-muted")}>
-                            {form.price_mode === "on_request" || price === null ? "On request" : formatInr(price)}
+                          <span
+                            className={classNames(
+                              "tabular text-[0.6875rem] leading-tight",
+                              missingPrice
+                                ? selected
+                                  ? "font-semibold text-page/90"
+                                  : "font-semibold text-primary"
+                                : selected
+                                  ? "text-page/80"
+                                  : "text-muted"
+                            )}
+                          >
+                            {form.price_mode === "on_request"
+                              ? "On request"
+                              : missingPrice
+                                ? "+ Add price"
+                                : formatInr(price!)}
                           </span>
                         </button>
                         <button
@@ -1386,6 +1374,147 @@ export function AdminProductStudio({
                       </div>
                     );
                   })}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !showInlineSizeAdd;
+                      setShowInlineSizeAdd(next);
+                      if (next) {
+                        requestAnimationFrame(() => inlineSizeInputRef.current?.focus());
+                      }
+                    }}
+                    aria-label="Add size and price"
+                    title="Add size and price"
+                    className={classNames(
+                      "flex min-h-[3rem] flex-col items-center justify-center gap-0.5 rounded-full border border-dashed px-4 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                      variants.length <= 1 && "min-w-[8.5rem]",
+                      showInlineSizeAdd
+                        ? "border-primary bg-primary-soft text-primary"
+                        : "border-line-strong bg-surface/70 text-ink-soft hover:border-primary hover:bg-primary-soft/50 hover:text-primary"
+                    )}
+                  >
+                    <span className="flex items-center justify-center gap-1 text-[0.8125rem] font-semibold leading-tight">
+                      <Plus className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden />
+                      Add Price
+                    </span>
+                    <span className="text-[0.6875rem] leading-tight text-muted">
+                      Size + ₹
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {showInlineSizeAdd && (
+                <div className="flex flex-col gap-2.5 rounded-2xl border border-primary/25 bg-surface p-3.5 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-caption font-semibold text-ink">Quick Add Size &amp; Selling Price</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowInlineSizeAdd(false)}
+                      aria-label="Close inline add size and price"
+                      className="rounded-full p-1 text-muted transition-colors hover:bg-subtle hover:text-ink"
+                    >
+                      <X className="size-3.5" aria-hidden />
+                    </button>
+                  </div>
+
+                  {STANDARD_BOARD_SIZES.some((sz) => !addedSizeLabels.has(sz.label.toLowerCase())) && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {STANDARD_BOARD_SIZES.filter((sz) => !addedSizeLabels.has(sz.label.toLowerCase())).map((sz) => (
+                        <button
+                          key={sz.label}
+                          type="button"
+                          onClick={() => {
+                            setInlineSizeLabel(sz.label);
+                            requestAnimationFrame(() => inlineAddPriceInputRef.current?.focus());
+                          }}
+                          className={classNames(
+                            "rounded-full border px-2.5 py-1 text-[0.6875rem] font-medium transition-colors",
+                            inlineSizeLabel.trim().toLowerCase() === sz.label.toLowerCase()
+                              ? "border-primary bg-primary-soft text-primary"
+                              : "border-line bg-page text-ink-soft hover:border-primary/50 hover:text-ink"
+                          )}
+                        >
+                          + {sz.shortLabel}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div
+                    className="grid gap-2 sm:grid-cols-[1.2fr_1fr_0.9fr_auto]"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const cleanLabel = inlineSizeLabel.trim();
+                        if (!cleanLabel) {
+                          inlineSizeInputRef.current?.focus();
+                          return;
+                        }
+                        const sizeAxisKey = sizeOption?.name ?? "Size";
+                        const existingIdx = variants.findIndex(
+                          (item) => (item.options?.[sizeAxisKey] ?? item.title ?? "").trim().toLowerCase() === cleanLabel.toLowerCase()
+                        );
+                        onAddCustomSizeVariant?.(cleanLabel, inlineSizePrice, baseStock || "10", inlineSizeMrp);
+                        setActiveVariantIdx(existingIdx >= 0 ? existingIdx : variants.length);
+                        setInlineSizeLabel("");
+                        setInlineSizePrice("");
+                        setInlineSizeMrp("");
+                        setShowInlineSizeAdd(false);
+                      }
+                    }}
+                  >
+                    <input
+                      ref={inlineSizeInputRef}
+                      value={inlineSizeLabel}
+                      onChange={(e) => setInlineSizeLabel(e.target.value)}
+                      placeholder="Size (e.g. 3 x 4 ft)"
+                      className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                    />
+                    <input
+                      ref={inlineAddPriceInputRef}
+                      type="number"
+                      step="0.01"
+                      value={inlineSizePrice}
+                      onChange={(e) => setInlineSizePrice(e.target.value)}
+                      placeholder="Selling Price ₹"
+                      className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={inlineSizeMrp}
+                      onChange={(e) => setInlineSizeMrp(e.target.value)}
+                      placeholder="M.R.P. ₹ (opt)"
+                      className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        const cleanLabel = inlineSizeLabel.trim();
+                        if (!cleanLabel) {
+                          inlineSizeInputRef.current?.focus();
+                          return;
+                        }
+                        const sizeAxisKey = sizeOption?.name ?? "Size";
+                        const existingIdx = variants.findIndex(
+                          (item) => (item.options?.[sizeAxisKey] ?? item.title ?? "").trim().toLowerCase() === cleanLabel.toLowerCase()
+                        );
+                        onAddCustomSizeVariant?.(cleanLabel, inlineSizePrice, baseStock || "10", inlineSizeMrp);
+                        setActiveVariantIdx(existingIdx >= 0 ? existingIdx : variants.length);
+                        setInlineSizeLabel("");
+                        setInlineSizePrice("");
+                        setInlineSizeMrp("");
+                        setShowInlineSizeAdd(false);
+                      }}
+                      className="h-9 rounded-full px-4 text-caption"
+                    >
+                      <Plus className="size-3.5" aria-hidden />
+                      Add
+                    </Button>
+                  </div>
                 </div>
               )}
 
@@ -1420,6 +1549,7 @@ export function AdminProductStudio({
                   <label className="flex flex-col gap-0.5 sm:col-span-2">
                     <span className="text-[0.625rem] font-medium text-muted">Selling Price ₹ ({PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})</span>
                     <input
+                      ref={inlinePriceInputRef}
                       type="number"
                       step="0.01"
                       value={previewVariant.price_inr}
@@ -1468,36 +1598,23 @@ export function AdminProductStudio({
                 </div>
               )}
 
-              {linkedFrameSiblings.length > 1 && (
-                <div className="pt-0.5" aria-label="Linked 4-frame switcher preview">
-                  <div className="flex items-center justify-between gap-2 pb-1.5">
-                    <p className="text-body-sm">
-                      <span className="font-medium text-ink">Frame</span>
-                      {selectedSeries && <span className="text-muted"> · {selectedSeries.name}</span>}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setTopDrawer("basics")}
-                      className="text-[0.6875rem] font-medium text-primary hover:underline"
-                    >
-                      Configure group
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {linkedFrameSiblings.map((sib) => (
-                      <span
-                        key={sib.slug}
-                        className={classNames(
-                          "inline-flex items-center rounded-full px-3 py-1 text-[0.75rem] font-medium",
-                          sib.isCurrent ? "bg-ink text-page" : "bg-subtle/60 text-ink-soft"
-                        )}
-                      >
-                        {sib.seriesLabel}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <div className="pt-0.5">
+                <FrameSwitcherEditor
+                  id={id}
+                  slug={form.slug}
+                  name={form.name}
+                  categoryId={form.category_id}
+                  seriesId={form.series_id}
+                  boardType={form.board_type}
+                  surfaceKind={form.surface_kind}
+                  doubleSided={form.double_sided}
+                  frame={form.frame}
+                  tagsText={form.tags}
+                  onChangeTagsText={(next) => setField("tags", next)}
+                  products={products}
+                  seriesList={seriesList}
+                />
+              </div>
             </div>
 
             {/* Simulated Storefront Pill Buy Actions */}
@@ -1789,12 +1906,31 @@ export function AdminProductStudio({
                 },
                 {
                   id: "reviews" as const,
-                  label: "Reviews",
+                  label: showReviews ? "Reviews · Shown" : "Reviews · Hidden",
                   content: (
-                    <div className="text-body-sm text-muted">
-                      <p>
-                        Verified buyer reviews, rating breakdown, and the borderless Google rating summary appear cleanly in this tab on the storefront PDP.
-                      </p>
+                    <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 text-body-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="font-semibold text-ink">Customer reviews on storefront</p>
+                          <p className="mt-0.5 text-caption text-muted">
+                            {showReviews
+                              ? "Verified buyer ratings, breakdown, and Google rating badge are visible on this product page."
+                              : "Customer reviews and rating stars are hidden on this product's page."}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={showReviews}
+                          onClick={() => onChangeShowReviews?.(!showReviews)}
+                          className={classNames(
+                            "inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-caption font-semibold transition-colors",
+                            showReviews ? "bg-primary text-onprimary" : "bg-surface text-muted hover:text-ink"
+                          )}
+                        >
+                          {showReviews ? "Shown on storefront" : "Hidden on storefront"}
+                        </button>
+                      </div>
                     </div>
                   )
                 },
@@ -1937,6 +2073,51 @@ export function AdminProductStudio({
                       setCompareMeta={setCompareMeta}
                       onOpenComparePicker={() => onOpenComparePicker?.()}
                       onOpenAlsoBoughtPicker={() => onOpenAlsoBoughtPicker?.()}
+                    />
+                  )
+                },
+                {
+                  id: "seo" as const,
+                  label: `SEO & Google Merchant (${seoAudit.score}/100)`,
+                  content: (
+                    <ProductSeoMerchantPanel
+                      name={form.name}
+                      slug={form.slug || slugify(form.name || "product")}
+                      categoryId={form.category_id}
+                      categoryName={selectedCategory?.name ?? ""}
+                      seriesName={selectedSeries?.name ?? null}
+                      surface={form.surface}
+                      frame={form.frame}
+                      corners={form.corners}
+                      magnetic={form.magnetic}
+                      doubleSided={form.double_sided}
+                      blurb={form.blurb}
+                      description={form.description}
+                      tagsText={form.tags}
+                      seoTitle={form.seo_title}
+                      seoDescription={form.seo_description}
+                      googleProductCategory={form.google_product_category}
+                      gtin={form.gtin}
+                      mediaIds={media.map((m) => m.public_id.trim()).filter(Boolean)}
+                      hasAltText={media.some((m) => Boolean(m.alt?.trim()))}
+                      hsnCode={form.hsn_code}
+                      specsCount={specs.filter((s) => s.label.trim() && s.value.trim()).length}
+                      variants={variants.map((v, idx) => ({
+                        id: v.id ?? `${v.sku}-${idx}`,
+                        sku: v.sku,
+                        title: v.title,
+                        priceInr: num(String(v.price_inr)),
+                        compareAtInr: num(String(v.compare_at_inr)),
+                        available: v.available,
+                        priceMode: form.price_mode === "on_request" ? "on_request" : "fixed",
+                        weightKg: num(String(v.weight_g)) ? Number(v.weight_g) / 1000 : null
+                      }))}
+                      onChangeSeoTitle={(v) => setField("seo_title", v)}
+                      onChangeSeoDescription={(v) => setField("seo_description", v)}
+                      onChangeKeywordsText={(v) => setField("tags", v)}
+                      onChangeGoogleCategory={(v) => setField("google_product_category", v)}
+                      onChangeGtin={(v) => setField("gtin", v)}
+                      onChangeBlurb={(v) => setField("blurb", v)}
                     />
                   )
                 }

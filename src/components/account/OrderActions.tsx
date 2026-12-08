@@ -1,12 +1,25 @@
 "use client";
 
-import { useState } from "react";
-import { CreditCard, FileText, RefreshCw, RotateCcw, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CreditCard, Download, FileText, RefreshCw, RotateCcw, ShoppingBag, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/Field";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
+import { orderInvoiceHref } from "@/lib/order-links";
+import { fetchLiveCatalogBrowser } from "@/lib/backend/browser-catalog";
+import { formatInr } from "@/lib/format";
 import { startRazorpayCheckout } from "@/lib/payments/razorpay-checkout";
+import {
+  computePrepaidCancellationQuote,
+  evaluateCustomerCancelWindow,
+  formatWindowDuration,
+  getLivePrepaidCancelPolicy
+} from "@/lib/storefront-flags";
 import { cancelOwnOrder, getOrderByReference, openInvoicePdf, requestOrderReturn } from "@/lib/supabase/account";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { useCart } from "@/state/cart";
 import { useSession } from "@/state/session";
 import { useToast } from "@/state/toast";
 import type { Order, OrderStatus } from "@/types";
@@ -18,7 +31,75 @@ function message(reason: unknown, fallback: string) {
   return reason instanceof Error && reason.message ? reason.message : fallback;
 }
 
+export function OrderBillButton({
+  order,
+  label,
+  className,
+  size = "sm",
+  variant = "secondary",
+  token
+}: {
+  order: Order;
+  label?: string;
+  className?: string;
+  size?: "sm" | "md";
+  variant?: "primary" | "secondary";
+  token?: string;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const storedOnServer = UUID.test(order.id);
+  const cancelled = order.status === "cancelled";
+  const canFetchOfficialPdf = isSupabaseConfigured && storedOnServer && (Boolean(order.invoiceNumber) || cancelled);
+
+  const invoicePath = `${orderInvoiceHref(order.id)}&ref=${encodeURIComponent(order.reference)}${token ? `&token=${encodeURIComponent(token)}` : ""}`;
+
+  const handleBill = async () => {
+    if (!canFetchOfficialPdf) {
+      router.push(invoicePath);
+      return;
+    }
+    setBusy(true);
+    try {
+      await openInvoicePdf(order);
+    } catch {
+      toast.push("Opening printable bill view.", "info");
+      router.push(invoicePath);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resolvedLabel = cancelled
+    ? canFetchOfficialPdf
+      ? "Cancelled Bill (PDF)"
+      : "Cancelled Bill"
+    : (label ?? (order.invoiceNumber ? "Download Bill (PDF)" : "View / Save Bill"));
+
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      loading={busy}
+      disabled={busy}
+      onClick={() => void handleBill()}
+      className={
+        className ??
+        (cancelled
+          ? "h-10 rounded-full !border-0 !bg-danger-wash px-4 font-semibold !text-danger hover:opacity-90"
+          : "h-10 rounded-full !border-0 !bg-[var(--pm-paper-tint)] px-4 font-semibold !text-[var(--pm-paper-ink)] hover:opacity-90")
+      }
+    >
+      {canFetchOfficialPdf ? <Download className="size-4" aria-hidden /> : <FileText className="size-4" aria-hidden />}
+      {resolvedLabel}
+    </Button>
+  );
+}
+
 export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: () => void }) {
+  const cart = useCart();
   const session = useSession();
   const toast = useToast();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -26,15 +107,33 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"cancel" | "return" | "pay" | "status" | null>(null);
+  const [cancelPolicy, setCancelPolicy] = useState(() => getLivePrepaidCancelPolicy());
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    setCancelPolicy(getLivePrepaidCancelPolicy());
+    let alive = true;
+    void fetchLiveCatalogBrowser().then(() => {
+      if (alive) setCancelPolicy(getLivePrepaidCancelPolicy());
+    });
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+      setCancelPolicy(getLivePrepaidCancelPolicy());
+    }, 30_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const storedOnServer = UUID.test(order.id);
-  const canCancel = CANCELLABLE.includes(order.status);
+  const isCancellableStatus = CANCELLABLE.includes(order.status);
+  const cancelWindow = evaluateCustomerCancelWindow(cancelPolicy, { placedAt: order.placedAt, nowMs });
+  const canCancel = isCancellableStatus && cancelWindow.allowed;
   const canReturn = order.status === "delivered";
   const canPay =
     storedOnServer && order.paymentMethod === "razorpay" && (order.paymentStatus === "pending" || order.paymentStatus === "failed") && order.status !== "cancelled";
   const canCheckStatus = storedOnServer && order.paymentMethod === "razorpay" && order.paymentStatus === "pending" && order.status !== "cancelled";
-
-  if (!canCancel && !canReturn && !canPay && !order.invoiceNumber) return null;
 
   const checkStatus = async () => {
     setBusy("status");
@@ -54,6 +153,30 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
       setBusy(null);
     }
   };
+
+  const prepaidQuote =
+    order.paymentStatus === "paid"
+      ? computePrepaidCancellationQuote(cancelPolicy, {
+          paidAt: order.paidAt,
+          placedAt: order.placedAt,
+          nowMs,
+          paidAmountInr: order.totals.totalInr ?? 0
+        })
+      : null;
+
+  const confirmCancelBody = (() => {
+    const base = storedOnServer
+      ? "The order will be cancelled, reserved stock will be released, and these items will be moved back to your cart."
+      : "This order will be cancelled on this device and its items will be moved back to your cart.";
+    if (!prepaidQuote) return base;
+    if (cancelPolicy.enabled && cancelPolicy.chargeInr > 0) {
+      if (prepaidQuote.withinFreeWindow) {
+        return `Cancelled within our ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free cancellation window — eligible for a full refund (${formatInr(prepaidQuote.paidAmountInr)}). ${base}`;
+      }
+      return `The ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free cancellation window has passed. Up to ${formatInr(prepaidQuote.deductionInr)} (${prepaidQuote.chargeName}) may be deducted, with est. ${formatInr(prepaidQuote.refundInr)} refunded once reviewed by our team. ${base}`;
+    }
+    return `Paid amount (${formatInr(prepaidQuote.paidAmountInr)}) is eligible for refund review. ${base}`;
+  })();
 
   const pay = async () => {
     setBusy("pay");
@@ -78,17 +201,44 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
   const cancel = async () => {
     setBusy("cancel");
     try {
+      let updatedOrder: Order = {
+        ...order,
+        status: "cancelled",
+        cancelledAt: new Date().toISOString()
+      };
       if (storedOnServer) {
-        await cancelOwnOrder(order.id);
+        updatedOrder = await cancelOwnOrder(order.id);
       } else {
         session.updateOrderStatus(order.id, "cancelled");
       }
-      toast.push(storedOnServer ? `${order.reference} is cancelled and any reserved stock is released.` : `${order.reference} is cancelled.`);
+      if (updatedOrder.status === "cancelled") {
+        session.placeOrder(updatedOrder);
+      }
+      const restored = cart.restoreOrderLines(updatedOrder);
+      toast.push(
+        restored > 0
+          ? `${order.reference} cancelled — items moved back to your cart.`
+          : storedOnServer
+            ? `${order.reference} is cancelled and any reserved stock is released.`
+            : `${order.reference} is cancelled.`,
+        "success"
+      );
+      setConfirmCancel(false);
       onUpdated();
     } catch (error) {
       toast.push(message(error, "The order could not be cancelled."), "error");
     } finally {
       setBusy(null);
+    }
+  };
+
+  const restoreToCart = () => {
+    const restored = cart.restoreOrderLines(order, { force: true });
+    if (restored > 0) {
+      toast.push(`${restored} ${restored === 1 ? "item" : "items"} from ${order.reference} added back to your cart.`, "success");
+      cart.openDrawer();
+    } else {
+      toast.push("These items are no longer available for online checkout.", "info");
     }
   };
 
@@ -114,42 +264,59 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {order.invoiceNumber && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="h-10 rounded-lg"
-          onClick={() =>
-            void openInvoicePdf(order).catch((error) => toast.push(message(error, "The invoice could not be opened."), "error"))
-          }
-        >
-          <FileText className="size-4" aria-hidden />
-          GST invoice (PDF)
-        </Button>
-      )}
+      <OrderBillButton order={order} />
       {canPay && (
-        <Button size="sm" className="h-10 rounded-md" loading={busy === "pay"} disabled={busy !== null} onClick={() => void pay()}>
+        <Button size="sm" className="h-10 rounded-full px-4" loading={busy === "pay"} disabled={busy !== null} onClick={() => void pay()}>
           <CreditCard className="size-4" aria-hidden />
           {order.paymentStatus === "failed" ? "Retry payment" : "Pay now"}
         </Button>
       )}
       {canCheckStatus && (
-        <Button variant="secondary" size="sm" className="h-10 rounded-md" loading={busy === "status"} disabled={busy !== null} onClick={() => void checkStatus()}>
+        <Button variant="secondary" size="sm" className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair" loading={busy === "status"} disabled={busy !== null} onClick={() => void checkStatus()}>
           <RefreshCw className="size-4" aria-hidden />
           Check payment status
         </Button>
       )}
       {canCancel && (
-        <Button variant="secondary" size="sm" className="h-10 rounded-lg" disabled={busy !== null} onClick={() => setConfirmCancel(true)}>
-          <XCircle className="size-4" aria-hidden />
-          Cancel order
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair" disabled={busy !== null} onClick={() => setConfirmCancel(true)}>
+            <XCircle className="size-4" aria-hidden />
+            Cancel order
+          </Button>
+          {cancelWindow.remainingMinutes !== null && (
+            <span className="text-[0.6875rem] font-medium text-muted">
+              {formatWindowDuration(cancelWindow.remainingMinutes)} left to cancel
+            </span>
+          )}
+        </div>
+      )}
+      {isCancellableStatus && !cancelWindow.allowed && (
+        <span className="inline-flex items-center gap-1.5 text-caption text-muted">
+          {cancelWindow.reason === "disabled"
+            ? "Online cancellation closed."
+            : `${formatWindowDuration(cancelWindow.windowMinutes)} cancellation window ended.`}{" "}
+          <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
+            Contact support
+          </Link>
+        </span>
+      )}
+      {order.status === "cancelled" && !order.shipment?.awb && order.lines.length > 0 && (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair"
+          disabled={busy !== null}
+          onClick={restoreToCart}
+        >
+          <ShoppingBag className="size-4" aria-hidden />
+          Move items to cart
         </Button>
       )}
       {canReturn && (
         <Button
           variant="secondary"
           size="sm"
-          className="h-10 rounded-lg"
+          className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair"
           disabled={busy !== null}
           onClick={() => {
             setReasonError(null);
@@ -166,11 +333,7 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
         onClose={() => setConfirmCancel(false)}
         onConfirm={() => void cancel()}
         title={`Cancel ${order.reference}?`}
-        body={
-          storedOnServer
-            ? "The order will be cancelled and any stock it reserved will be released. This cannot be undone from your account."
-            : "This order exists only in this browser. Cancelling marks it cancelled on this device."
-        }
+        body={confirmCancelBody}
         confirmLabel="Cancel order"
         destructive
       />

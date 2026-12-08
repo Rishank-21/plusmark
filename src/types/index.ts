@@ -83,6 +83,10 @@ export interface Product {
   frameGroupKey?: string | null;
   /** Frame series identifier when not bound to main catalog series grouping. */
   frameSeries?: string | null;
+  /** Explicit product slugs linked into this product's Frame Switcher via Admin. */
+  frameLinks?: string[];
+  /** Custom label shown on this product's Frame Switcher pill (e.g. "Aluminum 45mm"). */
+  frameLabel?: string | null;
   subcategoryIds: string[];
   surface: string | null;
   frame: string | null;
@@ -113,6 +117,10 @@ export interface Product {
   seoTitle?: string | null;
   /** Custom SEO meta description override. */
   seoDescription?: string | null;
+  /** Optional Google Merchant product taxonomy path. */
+  googleProductCategory?: string | null;
+  /** Optional EAN/UPC/GTIN barcode. */
+  gtin?: string | null;
   media: MediaAsset[];
   /** Product story / A+ listing banners managed per product. */
   aPlusMedia?: MediaAsset[];
@@ -227,6 +235,8 @@ export interface AddressBookEntry {
   city: string;
   state: string;
   pincode: string;
+  businessName?: string | null;
+  gstin?: string | null;
   isDefaultShipping: boolean;
   isDefaultBilling: boolean;
 }
@@ -248,8 +258,18 @@ export type OrderStatus =
 
 export type PaymentStatus = "unpaid" | "pending" | "paid" | "failed" | "refunded";
 
+export type ShipmentStatus =
+  | "pending"
+  | "dispatched"
+  | "in_transit"
+  | "out_for_delivery"
+  | "delivered"
+  | "failed"
+  | "returned";
+
 export interface OrderLine {
   id: string;
+  productId?: string | null;
   name: string;
   slug: string;
   variantLabel: string;
@@ -269,6 +289,7 @@ export interface Order {
   customerId: string | null;
   email: string;
   placedAt: IsoDate;
+  paidAt?: IsoDate | null;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   paymentMethod: "razorpay" | "cod_placeholder" | "quotation_invoice";
@@ -281,15 +302,30 @@ export interface Order {
   invoiceNumber?: string | null;
   trackingUrl?: string | null;
   returnReason?: string | null;
+  cancelledAt?: IsoDate | null;
+  refundedInr?: number;
+  cancellationNote?: string | null;
   shippingMethodId?: string;
   isDemo: boolean;
+}
+
+export interface ShipmentCheckpoint {
+  at: IsoDate;
+  status: string;
+  location: string | null;
+  activity: string;
 }
 
 export interface Shipment {
   awb: string | null;
   carrier: string | null;
+  serviceName?: string | null;
+  provider?: string | null;
+  status?: ShipmentStatus;
   etaFrom: IsoDate | null;
   etaTo: IsoDate | null;
+  lastTrackedAt?: IsoDate | null;
+  checkpoints?: ShipmentCheckpoint[];
   events: ShipmentEvent[];
 }
 

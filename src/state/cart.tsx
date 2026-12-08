@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { getProduct, variantOf } from "@/lib/catalog";
+import { findProductForOrderLine, getProduct, variantOf } from "@/lib/catalog";
 import { DEMO_PRICING_ENABLED, STORAGE_KEYS } from "@/lib/config";
 import { variantLabel } from "@/lib/format";
 import { computeTotals, defaultShippingMethod, findCoupon, SHIPPING_METHODS } from "@/lib/pricing";
@@ -9,7 +9,7 @@ import { useLiveShipping } from "@/components/checkout/shipping-store";
 import { getRemoteCart, saveRemoteCart } from "@/lib/supabase/account";
 import { readJson, writeJson } from "@/lib/storage";
 import { useSession } from "@/state/session";
-import type { CartLine, CartLineView, Coupon, ShippingMethod } from "@/types";
+import type { CartLine, CartLineView, Coupon, Order, ShippingMethod } from "@/types";
 
 interface CartContextValue {
   lines: CartLine[];
@@ -21,6 +21,8 @@ interface CartContextValue {
   setQuantity: (lineId: string, quantity: number) => void;
   remove: (lineId: string) => void;
   clear: () => void;
+  rememberPlacedOrder: (orderId: string) => void;
+  restoreOrderLines: (order: Order, options?: { force?: boolean }) => number;
   openDrawer: () => void;
   closeDrawer: () => void;
   couponCode: string | null;
@@ -49,6 +51,65 @@ const UNSET_SHIPPING: ShippingMethod = {
 
 type StoredCartShape = { lines: CartLine[]; couponCode: string | null; shippingMethodId: string };
 const CART_OWNER_KEY = "plusmark.cart.owner.v1";
+const PLACED_AWAITING_KEY = "plusmark.placed-awaiting.v1";
+const RESTORED_CANCELLED_KEY = "plusmark.restored-cancelled.v1";
+
+function readIdList(key: string): string[] {
+  const raw = readJson<unknown>(key, []);
+  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string" && v.length > 0) : [];
+}
+
+function writeIdList(key: string, ids: string[], limit: number): void {
+  writeJson(key, ids.slice(0, limit));
+}
+
+function isPreDeliveryCancelled(order: Order): boolean {
+  if (order.status !== "cancelled") return false;
+  if (order.shipment?.awb) return false;
+  return !(order.shipment?.events ?? []).some((e) => e.status === "dispatched" || e.status === "delivered");
+}
+
+function resolveCartLinesFromOrder(order: Order): CartLine[] {
+  const restored: CartLine[] = [];
+  for (const line of order.lines) {
+    const product = findProductForOrderLine({ slug: line.slug, productId: line.productId, sku: line.sku });
+    if (!product) continue;
+
+    const labelSize = line.variantLabel.split("·")[0]?.trim().toLowerCase() ?? "";
+    const variant =
+      (line.variantId ? variantOf(product, line.variantId) : undefined) ??
+      (line.sku ? product.variants.find((v) => v.sku === line.sku) : undefined) ??
+      (labelSize
+        ? product.variants.find(
+            (v) => v.size.label.toLowerCase() === labelSize || variantLabel(v).toLowerCase() === labelSize
+          )
+        : undefined) ??
+      product.variants.find((v) => v.available && v.priceMode !== "on_request" && v.priceInr !== null) ??
+      product.variants[0];
+    if (!variant || !variant.available || variant.priceMode === "on_request" || variant.priceInr === null || !DEMO_PRICING_ENABLED) {
+      continue;
+    }
+
+    const labelColour = line.variantLabel.includes("·") ? line.variantLabel.split("·").slice(1).join("·").trim() : "";
+    const resolvedColour = line.colour ?? (labelColour || null);
+    const qty = Math.min(999, Math.max(product.minimumOrderQuantity, Number(line.quantity) || 1));
+
+    const existing = restored.find((r) => r.variantId === variant.id && (r.colour ?? null) === (resolvedColour ?? null));
+    if (existing) {
+      existing.quantity = Math.min(999, existing.quantity + qty);
+    } else {
+      restored.push({
+        id: `${variant.id}-${resolvedColour ? resolvedColour.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "default"}-${Date.now().toString(36)}-${restored.length}`,
+        productId: product.slug,
+        variantId: variant.id,
+        colour: resolvedColour,
+        quantity: qty,
+        addedAt: new Date().toISOString()
+      });
+    }
+  }
+  return restored;
+}
 
 function mergeCartLines(local: CartLine[], remote: CartLine[], sumDuplicates: boolean): CartLine[] {
   const validRemote = remote.filter((l) => getProduct(l.productId));
@@ -86,10 +147,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const lastFocus = useRef<HTMLElement | null>(null);
   const previousUser = useRef<string | null>(null);
+  const userIdRef = useRef<string | null>(null);
+  const mutationEpochRef = useRef(0);
+  const syncTimerRef = useRef<number | null>(null);
   const linesRef = useRef<CartLine[]>([]);
   const couponRef = useRef<string | null>(null);
   const shippingIdRef = useRef<string>(shippingMethodId);
 
+  userIdRef.current = session.user?.id ?? null;
   linesRef.current = lines;
   couponRef.current = couponCode;
   shippingIdRef.current = shippingMethodId;
@@ -134,6 +199,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     previousUser.current = userId;
 
     let alive = true;
+    const startEpoch = mutationEpochRef.current;
     const localOwner = (() => {
       try {
         return window.localStorage.getItem(CART_OWNER_KEY);
@@ -146,13 +212,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     void getRemoteCart()
       .then(async (remote) => {
         if (!alive) return;
-        const mergedLines = mergeCartLines(linesRef.current, remote?.items ?? [], isGuestMerge);
-        const mergedCoupon = couponRef.current ?? remote?.couponCode ?? null;
+        const mutatedWhileFetching = mutationEpochRef.current !== startEpoch;
+        const mergedLines = mutatedWhileFetching
+          ? linesRef.current
+          : mergeCartLines(linesRef.current, remote?.items ?? [], isGuestMerge);
+        const mergedCoupon = mutatedWhileFetching ? couponRef.current : (couponRef.current ?? remote?.couponCode ?? null);
         const mergedShip = shippingIdRef.current || remote?.shippingMethodId || defaultShippingMethod().id;
 
-        setLines(mergedLines);
-        setCouponCode(mergedCoupon);
-        if (mergedShip) setShippingMethodId(mergedShip);
+        if (!mutatedWhileFetching) {
+          linesRef.current = mergedLines;
+          couponRef.current = mergedCoupon;
+          setLines(mergedLines);
+          setCouponCode(mergedCoupon);
+          if (mergedShip) setShippingMethodId(mergedShip);
+        }
         try {
           window.localStorage.setItem(CART_OWNER_KEY, userId);
         } catch {
@@ -179,13 +252,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const userId = session.user?.id ?? null;
     if (!hydrated || !userId || remoteReadyFor !== userId) return;
     const timer = window.setTimeout(() => {
+      syncTimerRef.current = null;
       void saveRemoteCart({
         items: lines,
         couponCode,
         shippingMethodId
       });
     }, 450);
-    return () => window.clearTimeout(timer);
+    syncTimerRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (syncTimerRef.current === timer) syncTimerRef.current = null;
+    };
   }, [lines, couponCode, shippingMethodId, hydrated, session.user, remoteReadyFor]);
 
   useEffect(() => {
@@ -250,9 +328,97 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clear = useCallback(() => {
+    mutationEpochRef.current += 1;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    linesRef.current = [];
+    couponRef.current = null;
     setLines([]);
     setCouponCode(null);
+    writeJson(STORAGE_KEYS.cart, {
+      lines: [],
+      couponCode: null,
+      shippingMethodId: shippingIdRef.current
+    } satisfies StoredCartShape);
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.savedCheckout);
+    } catch {
+      /* ignore */
+    }
+    if (userIdRef.current) {
+      void saveRemoteCart({
+        items: [],
+        couponCode: null,
+        shippingMethodId: shippingIdRef.current
+      });
+    }
   }, []);
+
+  const rememberPlacedOrder = useCallback((orderId: string) => {
+    if (!orderId) return;
+    const current = readIdList(PLACED_AWAITING_KEY).filter((id) => id !== orderId);
+    writeIdList(PLACED_AWAITING_KEY, [orderId, ...current], 25);
+  }, []);
+
+  const restoreOrderLines = useCallback((order: Order, options?: { force?: boolean }): number => {
+    if (!isPreDeliveryCancelled(order)) return 0;
+    const restoredSet = new Set(readIdList(RESTORED_CANCELLED_KEY));
+    if (!options?.force && restoredSet.has(order.id)) return 0;
+
+    const toRestore = resolveCartLinesFromOrder(order);
+    const nextAwaiting = readIdList(PLACED_AWAITING_KEY).filter((id) => id !== order.id);
+    writeIdList(PLACED_AWAITING_KEY, nextAwaiting, 25);
+    writeIdList(RESTORED_CANCELLED_KEY, [order.id, ...[...restoredSet].filter((id) => id !== order.id)], 50);
+
+    if (toRestore.length === 0) return 0;
+
+    mutationEpochRef.current += 1;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    const merged = mergeCartLines(toRestore, linesRef.current, true);
+    linesRef.current = merged;
+    setLines(merged);
+    writeJson(STORAGE_KEYS.cart, {
+      lines: merged,
+      couponCode: couponRef.current,
+      shippingMethodId: shippingIdRef.current
+    } satisfies StoredCartShape);
+    if (userIdRef.current) {
+      void saveRemoteCart({
+        items: merged,
+        couponCode: couponRef.current,
+        shippingMethodId: shippingIdRef.current
+      });
+    }
+    return toRestore.length;
+  }, []);
+
+  /* If a recently placed order is cancelled before delivery (e.g. by admin or on another tab), restore its items automatically. */
+  useEffect(() => {
+    if (!hydrated || !session.hydrated || session.orders.length === 0) return;
+    const awaiting = readIdList(PLACED_AWAITING_KEY);
+    if (awaiting.length === 0) return;
+
+    let remaining = [...awaiting];
+    for (const order of session.orders) {
+      if (!remaining.includes(order.id)) continue;
+      if (order.status === "dispatched" || order.status === "delivered" || order.status === "return_requested" || order.status === "refund_processing" || order.status === "refunded") {
+        remaining = remaining.filter((id) => id !== order.id);
+        continue;
+      }
+      if (isPreDeliveryCancelled(order)) {
+        restoreOrderLines(order);
+        remaining = remaining.filter((id) => id !== order.id);
+      }
+    }
+    if (remaining.length !== awaiting.length) {
+      writeIdList(PLACED_AWAITING_KEY, remaining, 25);
+    }
+  }, [hydrated, session.hydrated, session.orders, restoreOrderLines]);
 
   const views = useMemo<CartLineView[]>(() => {
     return lines.flatMap<CartLineView>((line) => {
@@ -302,6 +468,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setQuantity,
       remove,
       clear,
+      rememberPlacedOrder,
+      restoreOrderLines,
       openDrawer: () => setDrawerOpen(true),
       closeDrawer: () => setDrawerOpen(false),
       couponCode,
@@ -312,7 +480,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setShippingMethod: (m) => setShippingMethodId(m.id),
       totals
     }),
-    [lines, views, hydrated, drawerOpen, add, setQuantity, remove, clear, couponCode, applyCoupon, shippingMethod, totals]
+    [lines, views, hydrated, drawerOpen, add, setQuantity, remove, clear, rememberPlacedOrder, restoreOrderLines, couponCode, applyCoupon, shippingMethod, totals]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

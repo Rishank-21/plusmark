@@ -1,0 +1,1473 @@
+import {
+  LOGISTICS_PROVIDER_CATALOG,
+  normalize3plStatus,
+  type LogisticsProviderId,
+  type LogisticsSettings,
+  type ParcelDimensions,
+  type ProviderMode,
+  type ServiceabilityQuote,
+  type TrackingCheckpoint
+} from "@/lib/logistics/types";
+import type { ShipmentStatus } from "@/types";
+
+export interface ProviderConfigRecord {
+  id: LogisticsProviderId;
+  name: string;
+  enabled: boolean;
+  mode: ProviderMode;
+  priority: number;
+  credentials: Record<string, string>;
+  webhook_secret: string | null;
+}
+
+export interface RateLookupInput {
+  pickupPincode: string;
+  deliveryPincode: string;
+  parcel: ParcelDimensions;
+  isCod: boolean;
+  declaredValueInr: number;
+}
+
+export interface BookShipmentInput {
+  orderId: string;
+  orderNumber: string;
+  placedAt: string;
+  paymentMethod: "razorpay" | "cod";
+  totalInr: number;
+  customerEmail: string;
+  shippingAddress: {
+    recipientName: string;
+    phone: string;
+    line1: string;
+    line2?: string | null;
+    city: string;
+    state: string;
+    pincode: string;
+  };
+  items: {
+    name: string;
+    sku: string;
+    quantity: number;
+    unitPriceInr: number;
+    hsnCode?: string | null;
+  }[];
+  parcel: ParcelDimensions;
+  courierCode?: string;
+  serviceName?: string;
+  schedulePickup?: boolean;
+  notes?: string;
+}
+
+export interface BookedShipmentOutput {
+  provider: LogisticsProviderId;
+  carrierId: string;
+  carrierName: string;
+  serviceName: string;
+  awb: string;
+  trackingUrl: string;
+  providerOrderId: string | null;
+  providerShipmentId: string | null;
+  labelUrl: string | null;
+  manifestUrl: string | null;
+  pickupToken: string | null;
+  shippingCostInr: number | null;
+  etaFrom: string | null;
+  etaTo: string | null;
+  raw: unknown;
+}
+
+export interface LiveTrackingOutput {
+  provider: LogisticsProviderId;
+  awb: string;
+  status: ShipmentStatus;
+  rawStatus: string;
+  location: string | null;
+  activity: string;
+  eventTime: string;
+  etaTo: string | null;
+  checkpoints: TrackingCheckpoint[];
+  raw: unknown;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers: Volumetric Weight, Sandbox Simulation & Web Crypto AWS SigV4      */
+/* -------------------------------------------------------------------------- */
+
+const shiprocketTokenCache = new Map<string, { token: string; expiresAt: number }>();
+const amazonTokenCache = new Map<string, { token: string; expiresAt: number }>();
+
+function chargeableWeightKg(parcel: ParcelDimensions): number {
+  const actualKg = Math.max(0.5, parcel.weightGrams / 1000);
+  const volumetricKg = Math.max(0, (parcel.lengthCm * parcel.breadthCm * parcel.heightCm) / 5000);
+  return Math.max(actualKg, Math.round(volumetricKg * 100) / 100);
+}
+
+function zoneMultiplier(pickupPin: string, dropPin: string): { label: string; factor: number; days: number } {
+  const p2 = pickupPin.slice(0, 2);
+  const d2 = dropPin.slice(0, 2);
+  if (p2 === d2) return { label: "Regional", factor: 1, days: 2 };
+  if (["38", "39", "36", "37", "40", "41"].includes(d2)) return { label: "West Zone", factor: 1.2, days: 3 };
+  if (["11", "12", "56", "60", "50", "70"].includes(d2)) return { label: "Metro", factor: 1.35, days: 4 };
+  return { label: "Pan-India", factor: 1.55, days: 6 };
+}
+
+function addDaysIsoDate(days: number): string {
+  const dt = new Date(Date.now() + days * 86_400_000);
+  return dt.toISOString().slice(0, 10);
+}
+
+function trackingUrlFromTemplate(tpl: string | undefined, awb: string): string {
+  const base = tpl || "https://www.delhivery.com/track/package/{tracking}";
+  return base.replace(/\{tracking\}/gi, encodeURIComponent(awb));
+}
+
+function cleanPhone10(raw: string): string {
+  const digits = String(raw ?? "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits.padStart(10, "9");
+}
+
+function sanitizeJsonError(resStatus: number, text: string): string {
+  try {
+    const j = JSON.parse(text) as Record<string, unknown>;
+    const msg = j.message || j.error || j.errors || j.rmk;
+    if (typeof msg === "string" && msg.trim()) return `${resStatus}: ${msg.trim()}`;
+    if (msg) return `${resStatus}: ${JSON.stringify(msg).slice(0, 220)}`;
+  } catch {
+    /* fallback to slice */
+  }
+  return `HTTP ${resStatus}: ${text.slice(0, 220) || "Provider API error"}`;
+}
+
+async function sha256Hex(msg: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msg));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function hmacRaw(key: Uint8Array | string, data: string): Promise<Uint8Array> {
+  const rawKey = typeof key === "string" ? new TextEncoder().encode(key) : key;
+  const keyBuf = new Uint8Array(rawKey).buffer;
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    keyBuf,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(data));
+  return new Uint8Array(sig);
+}
+
+async function signAwsV4Headers(opts: {
+  method: string;
+  url: string;
+  body: string;
+  accessToken: string;
+  awsAccessKeyId: string;
+  awsSecretAccessKey: string;
+  region?: string;
+  service?: string;
+}): Promise<Record<string, string>> {
+  const region = opts.region ?? "eu-west-1";
+  const service = opts.service ?? "execute-api";
+  const parsed = new URL(opts.url);
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = await sha256Hex(opts.body);
+
+  const canonicalHeaders =
+    `host:${parsed.host}\n` +
+    `x-amz-access-token:${opts.accessToken}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-access-token;x-amz-date";
+  const canonicalQuery = Array.from(parsed.searchParams.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join("&");
+
+  const canonicalRequest = [
+    opts.method.toUpperCase(),
+    parsed.pathname,
+    canonicalQuery,
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash
+  ].join("\n");
+
+  const scope = `${dateStamp}/${region}/${service}/aws4_request`;
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonicalRequest)].join("\n");
+
+  const kDate = await hmacRaw(`AWS4${opts.awsSecretAccessKey}`, dateStamp);
+  const kRegion = await hmacRaw(kDate, region);
+  const kService = await hmacRaw(kRegion, service);
+  const kSigning = await hmacRaw(kService, "aws4_request");
+  const sigBytes = await hmacRaw(kSigning, stringToSign);
+  const signature = Array.from(sigBytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  return {
+    "x-amz-access-token": opts.accessToken,
+    "x-amz-date": amzDate,
+    Authorization: `AWS4-HMAC-SHA256 Credential=${opts.awsAccessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sandbox Simulator (Safe E2E test mode for all 4 providers)                 */
+/* -------------------------------------------------------------------------- */
+
+function simulateRates(
+  cfg: ProviderConfigRecord,
+  input: RateLookupInput
+): ServiceabilityQuote[] {
+  const billKg = chargeableWeightKg(input.parcel);
+  const zone = zoneMultiplier(input.pickupPincode, input.deliveryPincode);
+  const codExtra = input.isCod ? 45 : 0;
+
+  if (cfg.id === "shiprocket") {
+    const base = Math.round((78 + billKg * 46) * zone.factor + codExtra);
+    return [
+      {
+        provider: "shiprocket",
+        providerName: cfg.name,
+        mode: "sandbox",
+        courierCode: "SR_DELHIVERY_SURFACE",
+        courierName: "Shiprocket · Delhivery Surface",
+        serviceName: "Surface 5kg+",
+        rateInr: base,
+        codAvailable: true,
+        prepaidAvailable: true,
+        estimatedDays: zone.days + 1,
+        etd: addDaysIsoDate(zone.days + 1),
+        rating: 4.5,
+        isSurface: true,
+        recommended: true
+      },
+      {
+        provider: "shiprocket",
+        providerName: cfg.name,
+        mode: "sandbox",
+        courierCode: "SR_BLUEDART_AIR",
+        courierName: "Shiprocket · Blue Dart Air",
+        serviceName: "Priority Air",
+        rateInr: Math.round(base * 1.42),
+        codAvailable: true,
+        prepaidAvailable: true,
+        estimatedDays: Math.max(2, zone.days - 1),
+        etd: addDaysIsoDate(Math.max(2, zone.days - 1)),
+        rating: 4.8,
+        isSurface: false
+      }
+    ];
+  }
+
+  if (cfg.id === "delhivery") {
+    const base = Math.round((72 + billKg * 44) * zone.factor + codExtra);
+    return [
+      {
+        provider: "delhivery",
+        providerName: cfg.name,
+        mode: "sandbox",
+        courierCode: "S",
+        courierName: "Delhivery Surface",
+        serviceName: "Heavy Surface",
+        rateInr: base,
+        codAvailable: true,
+        prepaidAvailable: true,
+        estimatedDays: zone.days + 1,
+        etd: addDaysIsoDate(zone.days + 1),
+        rating: 4.6,
+        isSurface: true
+      },
+      {
+        provider: "delhivery",
+        providerName: cfg.name,
+        mode: "sandbox",
+        courierCode: "E",
+        courierName: "Delhivery Express",
+        serviceName: "Air Express",
+        rateInr: Math.round(base * 1.38),
+        codAvailable: true,
+        prepaidAvailable: true,
+        estimatedDays: Math.max(2, zone.days - 1),
+        etd: addDaysIsoDate(Math.max(2, zone.days - 1)),
+        rating: 4.7,
+        isSurface: false
+      }
+    ];
+  }
+
+  if (cfg.id === "amazon_shipping") {
+    const base = Math.round((85 + billKg * 49) * zone.factor + codExtra);
+    return [
+      {
+        provider: "amazon_shipping",
+        providerName: cfg.name,
+        mode: "sandbox",
+        courierCode: "AMZN_IN_STD",
+        courierName: "Amazon Shipping",
+        serviceName: "ATS Standard",
+        rateInr: base,
+        codAvailable: true,
+        prepaidAvailable: true,
+        estimatedDays: zone.days,
+        etd: addDaysIsoDate(zone.days),
+        rating: 4.9,
+        isSurface: true
+      }
+    ];
+  }
+
+  return [
+    {
+      provider: "custom",
+      providerName: cfg.credentials.displayName || cfg.name,
+      mode: "sandbox",
+      courierCode: "CUSTOM_STD",
+      courierName: cfg.credentials.displayName || "Custom 3PL Partner",
+      serviceName: "Standard Parcel",
+      rateInr: Math.round((75 + billKg * 45) * zone.factor + codExtra),
+      codAvailable: true,
+      prepaidAvailable: true,
+      estimatedDays: zone.days + 1,
+      etd: addDaysIsoDate(zone.days + 1),
+      rating: 4.3,
+      isSurface: true
+    }
+  ];
+}
+
+function simulateBook(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): BookedShipmentOutput {
+  const prefix =
+    cfg.id === "shiprocket" ? "SR" : cfg.id === "delhivery" ? "DLV" : cfg.id === "amazon_shipping" ? "AMZ" : "C3P";
+  const suffix = `${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 899)}`;
+  const awb = `${prefix}${suffix}`;
+  const quotes = simulateRates(cfg, {
+    pickupPincode: settings.pincode,
+    deliveryPincode: input.shippingAddress.pincode,
+    parcel: input.parcel,
+    isCod: input.paymentMethod === "cod",
+    declaredValueInr: input.totalInr
+  });
+  const chosen = quotes.find((q) => q.courierCode === input.courierCode) ?? quotes[0];
+
+  const tpl = cfg.credentials.trackingUrlTemplate || LOGISTICS_PROVIDER_CATALOG[cfg.id].trackingUrlTemplate;
+
+  return {
+    provider: cfg.id,
+    carrierId: cfg.id,
+    carrierName: chosen?.courierName || cfg.name,
+    serviceName: chosen?.serviceName || input.serviceName || "Standard (Sandbox)",
+    awb,
+    trackingUrl: trackingUrlFromTemplate(tpl, awb),
+    providerOrderId: `${prefix}-ORD-${input.orderNumber}`,
+    providerShipmentId: `${prefix}-SHP-${suffix}`,
+    labelUrl: null,
+    manifestUrl: null,
+    pickupToken: input.schedulePickup !== false ? `PKP-${suffix.slice(-5)}` : null,
+    shippingCostInr: chosen?.rateInr ?? null,
+    etaFrom: addDaysIsoDate(Math.max(2, (chosen?.estimatedDays ?? 4) - 1)),
+    etaTo: chosen?.etd ?? addDaysIsoDate(5),
+    raw: { sandbox: true, simulatedAt: new Date().toISOString(), carrier: chosen }
+  };
+}
+
+function simulateTrack(
+  cfg: ProviderConfigRecord,
+  awb: string,
+  currentStatus?: string | null
+): LiveTrackingOutput {
+  const nowIso = new Date().toISOString();
+  const nextStatus: ShipmentStatus =
+    currentStatus === "dispatched"
+      ? "in_transit"
+      : currentStatus === "in_transit"
+        ? "out_for_delivery"
+        : currentStatus === "out_for_delivery"
+          ? "delivered"
+          : currentStatus === "delivered"
+            ? "delivered"
+            : "in_transit";
+
+  const activityMap: Record<ShipmentStatus, { activity: string; location: string }> = {
+    pending: { activity: "Manifested at origin", location: "Ahmedabad Narolgam Hub" },
+    dispatched: { activity: "Picked up from seller facility", location: "Ahmedabad Origin Facility" },
+    in_transit: { activity: "In transit through regional sort hub", location: "West India Mother Hub" },
+    out_for_delivery: { activity: "Out for delivery with field executive", location: "Destination Delivery Centre" },
+    delivered: { activity: "Delivered and POD recorded", location: "Customer Delivery Address" },
+    failed: { activity: "Delivery attempt exception", location: "Destination Hub" },
+    returned: { activity: "RTO initiated to origin", location: "Return Transit Hub" }
+  };
+
+  const info = activityMap[nextStatus];
+  return {
+    provider: cfg.id,
+    awb,
+    status: nextStatus,
+    rawStatus: `SANDBOX_${nextStatus.toUpperCase()}`,
+    location: info.location,
+    activity: info.activity,
+    eventTime: nowIso,
+    etaTo: addDaysIsoDate(nextStatus === "delivered" ? 0 : 2),
+    checkpoints: [
+      { at: nowIso, status: nextStatus.toUpperCase(), normalizedStatus: nextStatus, location: info.location, activity: info.activity },
+      { at: new Date(Date.now() - 12 * 3600_000).toISOString(), status: "PICKED_UP", normalizedStatus: "dispatched", location: "Ahmedabad Hub", activity: "Shipment picked up from Plusmark" }
+    ],
+    raw: { sandbox: true, awb, syncedAt: nowIso, nextStatus }
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shiprocket Live API Adapter                                                */
+/* -------------------------------------------------------------------------- */
+
+async function shiprocketToken(creds: Record<string, string>): Promise<string> {
+  const email = (creds.email ?? "").trim();
+  const password = (creds.password ?? "").trim();
+  if (!email || !password) {
+    throw new Error("Shiprocket API email & password are required in Live mode.");
+  }
+  const cacheKey = `${email}:${password.slice(0, 4)}`;
+  const cached = shiprocketTokenCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.token;
+  }
+  const res = await fetch("https://apiv2.shiprocket.in/v1/external/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password })
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Shiprocket Auth failed (${sanitizeJsonError(res.status, text)})`);
+  const json = JSON.parse(text) as { token?: string };
+  if (!json.token) throw new Error("Shiprocket auth returned no bearer token.");
+  shiprocketTokenCache.set(cacheKey, { token: json.token, expiresAt: Date.now() + 8 * 86_400_000 });
+  return json.token;
+}
+
+async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput): Promise<ServiceabilityQuote[]> {
+  const token = await shiprocketToken(cfg.credentials);
+  const billKg = chargeableWeightKg(input.parcel);
+  const qs = new URLSearchParams({
+    pickup_postcode: input.pickupPincode,
+    delivery_postcode: input.deliveryPincode,
+    weight: String(billKg),
+    cod: input.isCod ? "1" : "0",
+    declared_value: String(Math.round(input.declaredValueInr || 1000))
+  });
+  const res = await fetch(`https://apiv2.shiprocket.in/v1/external/courier/serviceability/?${qs.toString()}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Shiprocket serviceability error: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    data?: {
+      recommended_courier_company_id?: number;
+      available_courier_companies?: {
+        courier_company_id: number;
+        courier_name: string;
+        rate: number;
+        freight_charge?: number;
+        cod?: number;
+        estimated_delivery_days?: string | number;
+        etd?: string;
+        rating?: number;
+        is_surface?: boolean;
+      }[];
+    };
+  };
+  const companies = json.data?.available_courier_companies ?? [];
+  const recId = json.data?.recommended_courier_company_id;
+  return companies.slice(0, 12).map((c) => ({
+    provider: "shiprocket",
+    providerName: cfg.name,
+    mode: "live",
+    courierCode: String(c.courier_company_id),
+    courierName: `Shiprocket · ${c.courier_name}`,
+    serviceName: c.is_surface ? "Surface" : "Air Express",
+    rateInr: Math.round((Number(c.rate ?? c.freight_charge ?? 0)) * 100) / 100,
+    codAvailable: c.cod === 1 || !input.isCod,
+    prepaidAvailable: true,
+    estimatedDays: c.estimated_delivery_days ? Number(c.estimated_delivery_days) || null : null,
+    etd: c.etd ? String(c.etd).slice(0, 10) : null,
+    rating: c.rating ?? null,
+    isSurface: Boolean(c.is_surface),
+    recommended: recId !== undefined && c.courier_company_id === recId
+  }));
+}
+
+async function shiprocketBook(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): Promise<BookedShipmentOutput> {
+  const token = await shiprocketToken(cfg.credentials);
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+  const pickupLocation = cfg.credentials.pickupLocation?.trim() || settings.pickupName || "Primary";
+
+  const orderPayload = {
+    order_id: input.orderNumber,
+    order_date: new Date(input.placedAt).toISOString().slice(0, 16).replace("T", " "),
+    pickup_location: pickupLocation,
+    ...(cfg.credentials.channelId?.trim() ? { channel_id: cfg.credentials.channelId.trim() } : {}),
+    billing_customer_name: input.shippingAddress.recipientName.split(" ")[0] || "Customer",
+    billing_last_name: input.shippingAddress.recipientName.split(" ").slice(1).join(" ") || ".",
+    billing_address: input.shippingAddress.line1,
+    billing_address_2: input.shippingAddress.line2 || "",
+    billing_city: input.shippingAddress.city,
+    billing_pincode: input.shippingAddress.pincode,
+    billing_state: input.shippingAddress.state,
+    billing_country: "India",
+    billing_email: input.customerEmail,
+    billing_phone: cleanPhone10(input.shippingAddress.phone),
+    shipping_is_billing: true,
+    order_items: input.items.map((it) => ({
+      name: it.name.slice(0, 180),
+      sku: it.sku || "SKU-ITEM",
+      units: it.quantity,
+      selling_price: String(Math.max(1, Math.round(it.unitPriceInr))),
+      hsn: it.hsnCode ? Number(it.hsnCode.replace(/\D/g, "")) || 96100000 : 96100000
+    })),
+    payment_method: input.paymentMethod === "cod" ? "COD" : "Prepaid",
+    sub_total: Math.max(1, Math.round(input.totalInr)),
+    length: Math.max(1, Math.round(input.parcel.lengthCm)),
+    breadth: Math.max(1, Math.round(input.parcel.breadthCm)),
+    height: Math.max(1, Math.round(input.parcel.heightCm)),
+    weight: Math.max(0.5, Math.round((input.parcel.weightGrams / 1000) * 100) / 100)
+  };
+
+  const createRes = await fetch("https://apiv2.shiprocket.in/v1/external/orders/create/adhoc", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(orderPayload)
+  });
+  const createTxt = await createRes.text();
+  if (!createRes.ok) throw new Error(`Shiprocket order create failed: ${sanitizeJsonError(createRes.status, createTxt)}`);
+  const created = JSON.parse(createTxt) as { order_id?: number; shipment_id?: number; message?: string };
+  if (!created.shipment_id) {
+    throw new Error(`Shiprocket did not return shipment_id: ${created.message || createTxt.slice(0, 180)}`);
+  }
+
+  const awbRes = await fetch("https://apiv2.shiprocket.in/v1/external/courier/assign/awb", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      shipment_id: created.shipment_id,
+      ...(input.courierCode ? { courier_id: Number(input.courierCode) || input.courierCode } : {})
+    })
+  });
+  const awbTxt = await awbRes.text();
+  if (!awbRes.ok) throw new Error(`Shiprocket AWB assign failed: ${sanitizeJsonError(awbRes.status, awbTxt)}`);
+  const awbJson = JSON.parse(awbTxt) as {
+    awb_assign_status?: number;
+    response?: {
+      data?: {
+        awb_code?: string;
+        courier_name?: string;
+        freight_charges?: number;
+        pickup_scheduled_date?: string;
+      };
+    };
+    message?: string;
+  };
+  const awbCode = awbJson.response?.data?.awb_code;
+  if (!awbCode) {
+    throw new Error(`Shiprocket AWB not generated: ${awbJson.message || awbTxt.slice(0, 200)}`);
+  }
+
+  let pickupToken: string | null = null;
+  if (input.schedulePickup !== false) {
+    const pkpRes = await fetch("https://apiv2.shiprocket.in/v1/external/courier/generate/pickup", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shipment_id: [created.shipment_id] })
+    }).catch(() => null);
+    if (pkpRes?.ok) {
+      const pkpJson = (await pkpRes.json().catch(() => ({}))) as { response?: { pickup_token_number?: string } };
+      pickupToken = pkpJson.response?.pickup_token_number ?? "SCHEDULED";
+    }
+  }
+
+  let labelUrl: string | null = null;
+  const lblRes = await fetch("https://apiv2.shiprocket.in/v1/external/courier/generate/label", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ shipment_id: [created.shipment_id] })
+  }).catch(() => null);
+  if (lblRes?.ok) {
+    const lblJson = (await lblRes.json().catch(() => ({}))) as { label_url?: string };
+    labelUrl = lblJson.label_url ?? null;
+  }
+
+  return {
+    provider: "shiprocket",
+    carrierId: "shiprocket",
+    carrierName: awbJson.response?.data?.courier_name
+      ? `Shiprocket · ${awbJson.response.data.courier_name}`
+      : "Shiprocket",
+    serviceName: input.serviceName || "Courier Aggregator",
+    awb: awbCode,
+    trackingUrl: trackingUrlFromTemplate(LOGISTICS_PROVIDER_CATALOG.shiprocket.trackingUrlTemplate, awbCode),
+    providerOrderId: String(created.order_id ?? input.orderNumber),
+    providerShipmentId: String(created.shipment_id),
+    labelUrl,
+    manifestUrl: null,
+    pickupToken,
+    shippingCostInr: awbJson.response?.data?.freight_charges ?? null,
+    etaFrom: null,
+    etaTo: null,
+    raw: { created, awb: awbJson }
+  };
+}
+
+async function shiprocketTrack(cfg: ProviderConfigRecord, awb: string): Promise<LiveTrackingOutput> {
+  const token = await shiprocketToken(cfg.credentials);
+  const res = await fetch(`https://apiv2.shiprocket.in/v1/external/courier/track/awb/${encodeURIComponent(awb)}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Shiprocket tracking error: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    tracking_data?: {
+      shipment_status?: number;
+      etd?: string;
+      shipment_track?: { current_status?: string; delivered_date?: string; destination?: string }[];
+      shipment_track_activities?: { date?: string; status?: string; activity?: string; location?: string }[];
+    };
+  };
+  const td = json.tracking_data;
+  const trackHead = td?.shipment_track?.[0];
+  const rawStatus = trackHead?.current_status || String(td?.shipment_status ?? "");
+  const activities = (td?.shipment_track_activities ?? []).map((a) => ({
+    at: a.date ? new Date(a.date).toISOString() : new Date().toISOString(),
+    status: String(a.status ?? ""),
+    normalizedStatus: normalize3plStatus(a.status || a.activity),
+    location: a.location ?? null,
+    activity: a.activity || a.status || "Scan update"
+  }));
+  const latest = activities[0];
+  return {
+    provider: "shiprocket",
+    awb,
+    status: normalize3plStatus(rawStatus || latest?.status),
+    rawStatus: rawStatus || "UNKNOWN",
+    location: latest?.location ?? trackHead?.destination ?? null,
+    activity: latest?.activity ?? rawStatus ?? "Tracking updated",
+    eventTime: latest?.at ?? new Date().toISOString(),
+    etaTo: td?.etd ? String(td.etd).slice(0, 10) : null,
+    checkpoints: activities,
+    raw: json
+  };
+}
+
+async function shiprocketCancel(cfg: ProviderConfigRecord, awb: string): Promise<void> {
+  const token = await shiprocketToken(cfg.credentials);
+  const res = await fetch("https://apiv2.shiprocket.in/v1/external/orders/cancel/shipment/awbs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ awbs: [awb] })
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Shiprocket cancel failed: ${sanitizeJsonError(res.status, text)}`);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Delhivery Live API Adapter                                                 */
+/* -------------------------------------------------------------------------- */
+
+function delhiveryHost(creds: Record<string, string>): string {
+  return String(creds.useStaging ?? "").trim().toLowerCase() === "true"
+    ? "https://staging-express.delhivery.com"
+    : "https://track.delhivery.com";
+}
+
+function delhiveryToken(creds: Record<string, string>): string {
+  const tok = (creds.apiToken ?? "").trim();
+  if (!tok) throw new Error("Delhivery API token is required in Live mode.");
+  return tok;
+}
+
+async function delhiveryRates(cfg: ProviderConfigRecord, input: RateLookupInput): Promise<ServiceabilityQuote[]> {
+  const token = delhiveryToken(cfg.credentials);
+  const host = delhiveryHost(cfg.credentials);
+  const headers = { Authorization: `Token ${token}`, Accept: "application/json" };
+
+  const pinRes = await fetch(`${host}/c/api/pin-codes/json/?filter_codes=${encodeURIComponent(input.deliveryPincode)}`, { headers });
+  const pinTxt = await pinRes.text();
+  if (!pinRes.ok) throw new Error(`Delhivery serviceability error: ${sanitizeJsonError(pinRes.status, pinTxt)}`);
+  const pinJson = JSON.parse(pinTxt) as {
+    delivery_codes?: { postal_code?: { pre_paid?: string; cod?: string; pickup?: string; repl?: string; is_oda?: string } }[];
+  };
+  const postal = pinJson.delivery_codes?.[0]?.postal_code;
+  if (!postal) return [];
+
+  const codOk = postal.cod === "Y";
+  const prepaidOk = postal.pre_paid === "Y";
+  if (input.isCod && !codOk) return [];
+  if (!input.isCod && !prepaidOk) return [];
+
+  const weightGrams = Math.round(chargeableWeightKg(input.parcel) * 1000);
+  const quotes: ServiceabilityQuote[] = [];
+  const zone = zoneMultiplier(input.pickupPincode, input.deliveryPincode);
+
+  for (const mode of [
+    { md: "S", label: "Surface", daysDelta: 1, surface: true },
+    { md: "E", label: "Express Air", daysDelta: -1, surface: false }
+  ]) {
+    const qs = new URLSearchParams({
+      md: mode.md,
+      ss: "Delivered",
+      d_pin: input.deliveryPincode,
+      o_pin: input.pickupPincode,
+      cgm: String(weightGrams),
+      pt: input.isCod ? "COD" : "Pre-paid",
+      cod: input.isCod ? String(Math.round(input.declaredValueInr)) : "0"
+    });
+    const chargeRes = await fetch(`${host}/api/kinko/v1/invoice/charges/.json?${qs.toString()}`, { headers }).catch(() => null);
+    let rate = 0;
+    if (chargeRes?.ok) {
+      const cData = (await chargeRes.json().catch(() => [])) as { total_amount?: number }[];
+      if (Array.isArray(cData) && cData[0]?.total_amount != null) {
+        rate = Math.round(Number(cData[0].total_amount) * 100) / 100;
+      }
+    }
+    const estDays = Math.max(2, zone.days + mode.daysDelta);
+    quotes.push({
+      provider: "delhivery",
+      providerName: cfg.name,
+      mode: "live",
+      courierCode: mode.md,
+      courierName: `Delhivery ${mode.label}`,
+      serviceName: mode.label,
+      rateInr: rate,
+      codAvailable: codOk,
+      prepaidAvailable: prepaidOk,
+      estimatedDays: estDays,
+      etd: addDaysIsoDate(estDays),
+      rating: 4.6,
+      isSurface: mode.surface
+    });
+  }
+  return quotes;
+}
+
+async function delhiveryBook(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): Promise<BookedShipmentOutput> {
+  const token = delhiveryToken(cfg.credentials);
+  const host = delhiveryHost(cfg.credentials);
+  const pickupName = cfg.credentials.pickupLocation?.trim() || settings.pickupName;
+  if (!pickupName) {
+    throw new Error("Delhivery Registered Warehouse Name is required.");
+  }
+
+  const shippingMode = input.courierCode === "E" ? "Express" : "Surface";
+  const weightG = Math.max(500, Math.round(chargeableWeightKg(input.parcel) * 1000));
+
+  const cmuData = {
+    shipments: [
+      {
+        name: input.shippingAddress.recipientName,
+        add: `${input.shippingAddress.line1}${input.shippingAddress.line2 ? `, ${input.shippingAddress.line2}` : ""}`,
+        pin: input.shippingAddress.pincode,
+        city: input.shippingAddress.city,
+        state: input.shippingAddress.state,
+        country: "India",
+        phone: cleanPhone10(input.shippingAddress.phone),
+        order: input.orderNumber,
+        payment_mode: input.paymentMethod === "cod" ? "COD" : "Prepaid",
+        return_pin: settings.pincode,
+        return_city: settings.city,
+        return_phone: cleanPhone10(settings.phone),
+        return_add: `${settings.addressLine1}${settings.addressLine2 ? `, ${settings.addressLine2}` : ""}`,
+        return_state: settings.state,
+        return_country: "India",
+        products_desc: input.items.map((i) => `${i.name} x${i.quantity}`).join(", ").slice(0, 200),
+        hsn_code: input.items[0]?.hsnCode || "96100000",
+        cod_amount: input.paymentMethod === "cod" ? String(Math.round(input.totalInr)) : "0",
+        order_date: new Date(input.placedAt).toISOString(),
+        total_amount: String(Math.round(input.totalInr)),
+        seller_add: settings.addressLine1,
+        seller_name: settings.contactName || "Plusmark",
+        seller_inv: input.orderNumber,
+        quantity: String(input.items.reduce((s, i) => s + i.quantity, 0)),
+        waybill: "",
+        shipment_width: String(Math.round(input.parcel.breadthCm)),
+        shipment_height: String(Math.round(input.parcel.heightCm)),
+        shipment_length: String(Math.round(input.parcel.lengthCm)),
+        weight: String(weightG),
+        seller_gst_tin: settings.gstin || "",
+        shipping_mode: shippingMode,
+        address_type: "home"
+      }
+    ],
+    pickup_location: {
+      name: pickupName,
+      add: `${settings.addressLine1}${settings.addressLine2 ? `, ${settings.addressLine2}` : ""}`,
+      city: settings.city,
+      pin_code: Number(settings.pincode),
+      country: "India",
+      phone: cleanPhone10(settings.phone)
+    }
+  };
+
+  const formBody = new URLSearchParams({
+    format: "json",
+    data: JSON.stringify(cmuData)
+  });
+
+  const cmuRes = await fetch(`${host}/api/cmu/create.json`, {
+    method: "POST",
+    headers: {
+      Authorization: `Token ${token}`,
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: formBody.toString()
+  });
+  const cmuTxt = await cmuRes.text();
+  if (!cmuRes.ok) throw new Error(`Delhivery manifest failed: ${sanitizeJsonError(cmuRes.status, cmuTxt)}`);
+  const cmuJson = JSON.parse(cmuTxt) as {
+    success?: boolean;
+    rmk?: string;
+    packages?: { waybill?: string; status?: string; remarks?: string[] }[];
+  };
+  const pkg = cmuJson.packages?.[0];
+  if (!cmuJson.success || !pkg?.waybill) {
+    throw new Error(`Delhivery rejected order: ${cmuJson.rmk || pkg?.remarks?.join("; ") || cmuTxt.slice(0, 220)}`);
+  }
+
+  let pickupToken: string | null = null;
+  if (input.schedulePickup !== false) {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const pkpRes = await fetch(`${host}/fm/request/new/`, {
+      method: "POST",
+      headers: { Authorization: `Token ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pickup_time: "14:00:00",
+        pickup_date: tomorrow,
+        pickup_location: pickupName,
+        expected_package_count: 1
+      })
+    }).catch(() => null);
+    if (pkpRes?.ok) {
+      const pkpJson = (await pkpRes.json().catch(() => ({}))) as { pickup_id?: string | number };
+      pickupToken = pkpJson.pickup_id ? String(pkpJson.pickup_id) : tomorrow;
+    }
+  }
+
+  return {
+    provider: "delhivery",
+    carrierId: "delhivery",
+    carrierName: `Delhivery ${shippingMode}`,
+    serviceName: shippingMode,
+    awb: pkg.waybill,
+    trackingUrl: trackingUrlFromTemplate(LOGISTICS_PROVIDER_CATALOG.delhivery.trackingUrlTemplate, pkg.waybill),
+    providerOrderId: input.orderNumber,
+    providerShipmentId: pkg.waybill,
+    labelUrl: null,
+    manifestUrl: null,
+    pickupToken,
+    shippingCostInr: null,
+    etaFrom: null,
+    etaTo: null,
+    raw: cmuJson
+  };
+}
+
+async function delhiveryTrack(cfg: ProviderConfigRecord, awb: string): Promise<LiveTrackingOutput> {
+  const token = delhiveryToken(cfg.credentials);
+  const host = delhiveryHost(cfg.credentials);
+  const res = await fetch(`${host}/api/v1/packages/json/?waybill=${encodeURIComponent(awb)}`, {
+    headers: { Authorization: `Token ${token}`, Accept: "application/json" }
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Delhivery track failed: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    ShipmentData?: {
+      Shipment?: {
+        ExpectedDeliveryDate?: string;
+        Status?: { Status?: string; StatusLocation?: string; Instructions?: string; StatusDateTime?: string };
+        Scans?: { ScanDetail?: { Scan?: string; ScanDateTime?: string; ScannedLocation?: string; Instructions?: string } }[];
+      };
+    }[];
+  };
+  const sh = json.ShipmentData?.[0]?.Shipment;
+  const st = sh?.Status;
+  const rawStatus = st?.Status || "Unknown";
+  const checkpoints: TrackingCheckpoint[] = (sh?.Scans ?? [])
+    .map((s) => s.ScanDetail)
+    .filter(Boolean)
+    .reverse()
+    .map((d) => ({
+      at: d?.ScanDateTime ? new Date(d.ScanDateTime).toISOString() : new Date().toISOString(),
+      status: String(d?.Scan ?? ""),
+      normalizedStatus: normalize3plStatus(d?.Scan || d?.Instructions),
+      location: d?.ScannedLocation ?? null,
+      activity: d?.Instructions || d?.Scan || "Scan update"
+    }));
+  return {
+    provider: "delhivery",
+    awb,
+    status: normalize3plStatus(rawStatus),
+    rawStatus,
+    location: st?.StatusLocation ?? checkpoints[0]?.location ?? null,
+    activity: st?.Instructions || rawStatus,
+    eventTime: st?.StatusDateTime ? new Date(st.StatusDateTime).toISOString() : new Date().toISOString(),
+    etaTo: sh?.ExpectedDeliveryDate ? String(sh.ExpectedDeliveryDate).slice(0, 10) : null,
+    checkpoints,
+    raw: json
+  };
+}
+
+async function delhiveryCancel(cfg: ProviderConfigRecord, awb: string): Promise<void> {
+  const token = delhiveryToken(cfg.credentials);
+  const host = delhiveryHost(cfg.credentials);
+  const res = await fetch(`${host}/api/p/edit`, {
+    method: "POST",
+    headers: { Authorization: `Token ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ waybill: awb, cancellation: "true" })
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Delhivery cancel failed: ${sanitizeJsonError(res.status, text)}`);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Amazon Shipping v2 (SP-API LWA + Optional AWS SigV4) Adapter               */
+/* -------------------------------------------------------------------------- */
+
+async function amazonAccessToken(creds: Record<string, string>): Promise<string> {
+  const clientId = (creds.clientId ?? "").trim();
+  const clientSecret = (creds.clientSecret ?? "").trim();
+  const refreshToken = (creds.refreshToken ?? "").trim();
+  if (!clientId || !clientSecret || !refreshToken) {
+    throw new Error("Amazon Shipping LWA Client ID, Client Secret, and Refresh Token are required in Live mode.");
+  }
+  const cacheKey = `${clientId}:${refreshToken.slice(-8)}`;
+  const cached = amazonTokenCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.token;
+  }
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+    client_id: clientId,
+    client_secret: clientSecret
+  });
+  const res = await fetch("https://api.amazon.com/auth/o2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString()
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Amazon LWA Auth failed (${sanitizeJsonError(res.status, text)})`);
+  const json = JSON.parse(text) as { access_token?: string; expires_in?: number };
+  if (!json.access_token) throw new Error("Amazon LWA returned no access_token.");
+  amazonTokenCache.set(cacheKey, {
+    token: json.access_token,
+    expiresAt: Date.now() + Math.max(60, (json.expires_in ?? 3600) - 120) * 1000
+  });
+  return json.access_token;
+}
+
+async function amazonFetch(
+  creds: Record<string, string>,
+  method: "GET" | "POST" | "PUT",
+  path: string,
+  payload?: unknown
+): Promise<Response> {
+  const token = await amazonAccessToken(creds);
+  const host = "https://sellingpartnerapi-eu.amazon.com";
+  const url = `${host}${path}`;
+  const bodyStr = payload !== undefined ? JSON.stringify(payload) : "";
+  const baseHeaders: Record<string, string> = {
+    "x-amz-access-token": token,
+    "x-amzn-shipping-business-id": creds.businessId?.trim() || "AmazonShipping_IN",
+    "Content-Type": "application/json",
+    Accept: "application/json"
+  };
+
+  if (creds.awsAccessKeyId?.trim() && creds.awsSecretAccessKey?.trim()) {
+    const signed = await signAwsV4Headers({
+      method,
+      url,
+      body: bodyStr,
+      accessToken: token,
+      awsAccessKeyId: creds.awsAccessKeyId.trim(),
+      awsSecretAccessKey: creds.awsSecretAccessKey.trim(),
+      region: "eu-west-1",
+      service: "execute-api"
+    });
+    Object.assign(baseHeaders, signed);
+  }
+
+  return fetch(url, {
+    method,
+    headers: baseHeaders,
+    ...(method !== "GET" ? { body: bodyStr } : {})
+  });
+}
+
+async function amazonRates(
+  cfg: ProviderConfigRecord,
+  input: RateLookupInput,
+  settings: LogisticsSettings
+): Promise<ServiceabilityQuote[]> {
+  const payload = {
+    shipFrom: {
+      name: settings.contactName || "Plusmark",
+      addressLine1: settings.addressLine1,
+      city: settings.city,
+      stateOrRegion: settings.state,
+      postalCode: input.pickupPincode,
+      countryCode: "IN",
+      phoneNumber: cleanPhone10(settings.phone)
+    },
+    shipTo: {
+      name: "Customer",
+      addressLine1: "Delivery Address",
+      city: "City",
+      stateOrRegion: "IN",
+      postalCode: input.deliveryPincode,
+      countryCode: "IN",
+      phoneNumber: "9999999999"
+    },
+    packages: [
+      {
+        dimensions: {
+          length: Math.round(input.parcel.lengthCm),
+          width: Math.round(input.parcel.breadthCm),
+          height: Math.round(input.parcel.heightCm),
+          unit: "CENTIMETER"
+        },
+        weight: {
+          value: Math.round(chargeableWeightKg(input.parcel) * 100) / 100,
+          unit: "KILOGRAM"
+        },
+        insuredValue: { value: Math.max(1, Math.round(input.declaredValueInr)), unit: "INR" },
+        packageClientReferenceId: `rate-${Date.now()}`
+      }
+    ],
+    channelDetails: { channelType: "EXTERNAL" },
+    ...(input.isCod
+      ? {
+          valueAddedServices: {
+            collectOnDelivery: { amount: { value: Math.round(input.declaredValueInr), unit: "INR" } }
+          }
+        }
+      : {})
+  };
+  const res = await amazonFetch(cfg.credentials, "POST", "/shipping/v2/shipments/rates", payload);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Amazon Shipping rates error: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    payload?: {
+      rates?: {
+        rateId: string;
+        carrierName?: string;
+        serviceName?: string;
+        totalCharge?: { value?: number };
+        promise?: { deliveryWindow?: { end?: string } };
+      }[];
+    };
+  };
+  return (json.payload?.rates ?? []).map((r) => {
+    const etdDate = r.promise?.deliveryWindow?.end ? String(r.promise.deliveryWindow.end).slice(0, 10) : null;
+    const estDays = etdDate ? Math.max(1, Math.ceil((new Date(etdDate).getTime() - Date.now()) / 86_400_000)) : null;
+    return {
+      provider: "amazon_shipping",
+      providerName: cfg.name,
+      mode: "live",
+      courierCode: r.rateId,
+      courierName: r.carrierName || "Amazon Shipping",
+      serviceName: r.serviceName || "Amazon Standard",
+      rateInr: Number(r.totalCharge?.value ?? 0),
+      codAvailable: true,
+      prepaidAvailable: true,
+      estimatedDays: estDays,
+      etd: etdDate,
+      rating: 4.9,
+      isSurface: true
+    };
+  });
+}
+
+async function amazonBook(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): Promise<BookedShipmentOutput> {
+  const payload = {
+    shipFrom: {
+      name: settings.contactName || "Plusmark",
+      addressLine1: settings.addressLine1,
+      ...(settings.addressLine2 ? { addressLine2: settings.addressLine2 } : {}),
+      city: settings.city,
+      stateOrRegion: settings.state,
+      postalCode: settings.pincode,
+      countryCode: "IN",
+      email: settings.email,
+      phoneNumber: cleanPhone10(settings.phone)
+    },
+    shipTo: {
+      name: input.shippingAddress.recipientName,
+      addressLine1: input.shippingAddress.line1,
+      ...(input.shippingAddress.line2 ? { addressLine2: input.shippingAddress.line2 } : {}),
+      city: input.shippingAddress.city,
+      stateOrRegion: input.shippingAddress.state,
+      postalCode: input.shippingAddress.pincode,
+      countryCode: "IN",
+      email: input.customerEmail,
+      phoneNumber: cleanPhone10(input.shippingAddress.phone)
+    },
+    packages: [
+      {
+        dimensions: {
+          length: Math.round(input.parcel.lengthCm),
+          width: Math.round(input.parcel.breadthCm),
+          height: Math.round(input.parcel.heightCm),
+          unit: "CENTIMETER"
+        },
+        weight: {
+          value: Math.round(chargeableWeightKg(input.parcel) * 100) / 100,
+          unit: "KILOGRAM"
+        },
+        insuredValue: { value: Math.max(1, Math.round(input.totalInr)), unit: "INR" },
+        packageClientReferenceId: input.orderNumber,
+        items: input.items.map((it, idx) => ({
+          itemIdentifier: it.sku || String(idx + 1),
+          quantity: it.quantity,
+          itemValue: { value: Math.max(1, Math.round(it.unitPriceInr)), unit: "INR" },
+          description: it.name.slice(0, 120)
+        }))
+      }
+    ],
+    channelDetails: { channelType: "EXTERNAL" },
+    labelSpecifications: {
+      format: "PDF",
+      size: { width: 4, length: 6, unit: "INCH" },
+      dpi: 203,
+      pageLayout: "DEFAULT",
+      needFileJoining: false,
+      requestedDocumentTypes: ["LABEL"]
+    },
+    serviceSelection: {
+      serviceId: input.courierCode ? [input.courierCode] : ["SWA-IN-OA"]
+    },
+    ...(input.paymentMethod === "cod"
+      ? {
+          valueAddedServices: {
+            collectOnDelivery: { amount: { value: Math.round(input.totalInr), unit: "INR" } }
+          }
+        }
+      : {})
+  };
+  const res = await amazonFetch(cfg.credentials, "POST", "/shipping/v2/oneClickShipment", payload);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Amazon Shipping booking failed: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    payload?: {
+      shipmentId?: string;
+      packageDocumentDetails?: {
+        trackingId?: string;
+        packageDocuments?: { contents?: string; format?: string }[];
+      }[];
+      carrier?: { name?: string };
+      service?: { name?: string };
+      totalCharge?: { value?: number };
+    };
+  };
+  const p = json.payload;
+  const doc = p?.packageDocumentDetails?.[0];
+  const awb = doc?.trackingId;
+  if (!awb || !p?.shipmentId) {
+    throw new Error(`Amazon Shipping response missing trackingId/shipmentId: ${text.slice(0, 200)}`);
+  }
+  const pdfBase64 = doc?.packageDocuments?.[0]?.contents;
+  return {
+    provider: "amazon_shipping",
+    carrierId: "amazon_shipping",
+    carrierName: p.carrier?.name || "Amazon Shipping",
+    serviceName: p.service?.name || input.serviceName || "Amazon Shipping Standard",
+    awb,
+    trackingUrl: trackingUrlFromTemplate(LOGISTICS_PROVIDER_CATALOG.amazon_shipping.trackingUrlTemplate, awb),
+    providerOrderId: input.orderNumber,
+    providerShipmentId: p.shipmentId,
+    labelUrl: pdfBase64 ? `data:application/pdf;base64,${pdfBase64}` : null,
+    manifestUrl: null,
+    pickupToken: p.shipmentId,
+    shippingCostInr: p.totalCharge?.value ?? null,
+    etaFrom: null,
+    etaTo: null,
+    raw: json
+  };
+}
+
+async function amazonTrack(cfg: ProviderConfigRecord, awb: string): Promise<LiveTrackingOutput> {
+  const qs = new URLSearchParams({ trackingId: awb, carrierId: "AMZN_IN" });
+  const res = await amazonFetch(cfg.credentials, "GET", `/shipping/v2/tracking?${qs.toString()}`);
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Amazon Shipping track failed: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    payload?: {
+      summary?: { status?: string; trackingDetailCodes?: { forward?: string[] } };
+      promisedDeliveryDate?: string;
+      eventHistory?: {
+        eventCode?: string;
+        eventTime?: string;
+        location?: { city?: string; stateOrRegion?: string };
+      }[];
+    };
+  };
+  const p = json.payload;
+  const rawStatus = p?.summary?.status || "InTransit";
+  const checkpoints: TrackingCheckpoint[] = (p?.eventHistory ?? [])
+    .slice()
+    .reverse()
+    .map((e) => ({
+      at: e.eventTime ? new Date(e.eventTime).toISOString() : new Date().toISOString(),
+      status: String(e.eventCode ?? ""),
+      normalizedStatus: normalize3plStatus(e.eventCode),
+      location: e.location ? [e.location.city, e.location.stateOrRegion].filter(Boolean).join(", ") : null,
+      activity: String(e.eventCode ?? "Scan event").replace(/([A-Z])/g, " $1").trim()
+    }));
+  const latest = checkpoints[0];
+  return {
+    provider: "amazon_shipping",
+    awb,
+    status: normalize3plStatus(rawStatus),
+    rawStatus,
+    location: latest?.location ?? null,
+    activity: latest?.activity ?? rawStatus,
+    eventTime: latest?.at ?? new Date().toISOString(),
+    etaTo: p?.promisedDeliveryDate ? String(p.promisedDeliveryDate).slice(0, 10) : null,
+    checkpoints,
+    raw: json
+  };
+}
+
+async function amazonCancel(cfg: ProviderConfigRecord, shipmentIdOrAwb: string): Promise<void> {
+  const res = await amazonFetch(
+    cfg.credentials,
+    "PUT",
+    `/shipping/v2/shipments/${encodeURIComponent(shipmentIdOrAwb)}/cancel`,
+    {}
+  );
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Amazon Shipping cancel failed: ${sanitizeJsonError(res.status, text)}`);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Custom 3PL / Direct Courier REST Adapter                                   */
+/* -------------------------------------------------------------------------- */
+
+function customHeaders(creds: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+  if (creds.authHeader?.trim()) headers.Authorization = creds.authHeader.trim();
+  return headers;
+}
+
+async function customRates(cfg: ProviderConfigRecord, input: RateLookupInput): Promise<ServiceabilityQuote[]> {
+  const url = cfg.credentials.serviceabilityUrl?.trim();
+  if (!url) throw new Error("Custom 3PL Serviceability Endpoint URL is required in Live mode.");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: customHeaders(cfg.credentials),
+    body: JSON.stringify(input)
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Custom 3PL rate error: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as { quotes?: Partial<ServiceabilityQuote>[]; rate?: number; estimatedDays?: number };
+  const list = Array.isArray(json.quotes)
+    ? json.quotes
+    : [{ rateInr: json.rate ?? 0, estimatedDays: json.estimatedDays ?? 4 }];
+  return list.map((q, idx) => ({
+    provider: "custom",
+    providerName: cfg.credentials.displayName || cfg.name,
+    mode: "live",
+    courierCode: String(q.courierCode || `CUSTOM_${idx + 1}`),
+    courierName: String(q.courierName || cfg.credentials.displayName || "Custom Courier"),
+    serviceName: String(q.serviceName || "Standard"),
+    rateInr: Number(q.rateInr ?? 0),
+    codAvailable: q.codAvailable ?? true,
+    prepaidAvailable: q.prepaidAvailable ?? true,
+    estimatedDays: q.estimatedDays ?? null,
+    etd: q.etd ?? null
+  }));
+}
+
+async function customBook(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): Promise<BookedShipmentOutput> {
+  const url = cfg.credentials.bookUrl?.trim();
+  if (!url) throw new Error("Custom 3PL Book Shipment Endpoint URL is required in Live mode.");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: customHeaders(cfg.credentials),
+    body: JSON.stringify({ order: input, pickup: settings })
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Custom 3PL booking error: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    awb?: string;
+    tracking_number?: string;
+    tracking_url?: string;
+    label_url?: string;
+    shipment_id?: string;
+    carrier_name?: string;
+    rate?: number;
+  };
+  const awb = json.awb || json.tracking_number;
+  if (!awb) throw new Error("Custom 3PL book response did not return an 'awb' or 'tracking_number'.");
+  return {
+    provider: "custom",
+    carrierId: "custom",
+    carrierName: json.carrier_name || cfg.credentials.displayName || "Custom 3PL",
+    serviceName: input.serviceName || "Standard",
+    awb,
+    trackingUrl: json.tracking_url || trackingUrlFromTemplate(cfg.credentials.trackingUrlTemplate, awb),
+    providerOrderId: input.orderNumber,
+    providerShipmentId: json.shipment_id || awb,
+    labelUrl: json.label_url ?? null,
+    manifestUrl: null,
+    pickupToken: null,
+    shippingCostInr: json.rate ?? null,
+    etaFrom: null,
+    etaTo: null,
+    raw: json
+  };
+}
+
+async function customTrack(cfg: ProviderConfigRecord, awb: string): Promise<LiveTrackingOutput> {
+  const tpl = cfg.credentials.trackUrl?.trim();
+  if (!tpl) throw new Error("Custom 3PL Track Endpoint URL is required in Live mode.");
+  const url = tpl.replace(/\{tracking\}/gi, encodeURIComponent(awb));
+  const res = await fetch(url, { headers: customHeaders(cfg.credentials) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Custom 3PL track error: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    status?: string;
+    location?: string;
+    activity?: string;
+    eta?: string;
+    checkpoints?: TrackingCheckpoint[];
+  };
+  return {
+    provider: "custom",
+    awb,
+    status: normalize3plStatus(json.status),
+    rawStatus: json.status || "IN_TRANSIT",
+    location: json.location ?? null,
+    activity: json.activity || json.status || "Scan updated",
+    eventTime: new Date().toISOString(),
+    etaTo: json.eta ?? null,
+    checkpoints: Array.isArray(json.checkpoints) ? json.checkpoints : [],
+    raw: json
+  };
+}
+
+async function customCancel(cfg: ProviderConfigRecord, awb: string): Promise<void> {
+  const url = cfg.credentials.cancelUrl?.trim();
+  if (!url) throw new Error("Custom 3PL Cancel Endpoint URL is required in Live mode.");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: customHeaders(cfg.credentials),
+    body: JSON.stringify({ awb })
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Custom 3PL cancel error: ${sanitizeJsonError(res.status, text)}`);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Unified Dispatch API                                                       */
+/* -------------------------------------------------------------------------- */
+
+export async function testProviderConnection(cfg: ProviderConfigRecord): Promise<{ ok: boolean; message: string }> {
+  if (cfg.mode === "sandbox") {
+    return {
+      ok: true,
+      message: `${cfg.name} is running in Sandbox Simulation mode (safe test quotes, AWBs & tracking). Add live keys and switch to Live when ready.`
+    };
+  }
+  if (cfg.id === "shiprocket") {
+    await shiprocketToken(cfg.credentials);
+    return { ok: true, message: "Shiprocket Live authentication succeeded and Bearer token acquired." };
+  }
+  if (cfg.id === "delhivery") {
+    const token = delhiveryToken(cfg.credentials);
+    const host = delhiveryHost(cfg.credentials);
+    const res = await fetch(`${host}/c/api/pin-codes/json/?filter_codes=382405`, {
+      headers: { Authorization: `Token ${token}`, Accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`Delhivery returned HTTP ${res.status}`);
+    return { ok: true, message: `Delhivery token verified against ${host}.` };
+  }
+  if (cfg.id === "amazon_shipping") {
+    await amazonAccessToken(cfg.credentials);
+    return { ok: true, message: "Amazon Shipping LWA OAuth refresh token verified." };
+  }
+  if (cfg.id === "custom") {
+    if (!cfg.credentials.bookUrl?.trim()) throw new Error("Enter at least the Create Shipment / Book Endpoint URL.");
+    return { ok: true, message: "Custom 3PL endpoint configuration saved." };
+  }
+  return { ok: true, message: "Provider verified." };
+}
+
+export async function fetchProviderRates(
+  cfg: ProviderConfigRecord,
+  input: RateLookupInput,
+  settings: LogisticsSettings
+): Promise<ServiceabilityQuote[]> {
+  if (cfg.mode === "sandbox") return simulateRates(cfg, input);
+  if (cfg.id === "shiprocket") return shiprocketRates(cfg, input);
+  if (cfg.id === "delhivery") return delhiveryRates(cfg, input);
+  if (cfg.id === "amazon_shipping") return amazonRates(cfg, input, settings);
+  return customRates(cfg, input);
+}
+
+export async function bookWithProvider(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): Promise<BookedShipmentOutput> {
+  if (cfg.mode === "sandbox") return simulateBook(cfg, input, settings);
+  if (cfg.id === "shiprocket") return shiprocketBook(cfg, input, settings);
+  if (cfg.id === "delhivery") return delhiveryBook(cfg, input, settings);
+  if (cfg.id === "amazon_shipping") return amazonBook(cfg, input, settings);
+  return customBook(cfg, input, settings);
+}
+
+export async function trackWithProvider(
+  cfg: ProviderConfigRecord,
+  awb: string,
+  currentStatus?: string | null
+): Promise<LiveTrackingOutput> {
+  if (cfg.mode === "sandbox") return simulateTrack(cfg, awb, currentStatus);
+  if (cfg.id === "shiprocket") return shiprocketTrack(cfg, awb);
+  if (cfg.id === "delhivery") return delhiveryTrack(cfg, awb);
+  if (cfg.id === "amazon_shipping") return amazonTrack(cfg, awb);
+  return customTrack(cfg, awb);
+}
+
+export async function cancelWithProvider(
+  cfg: ProviderConfigRecord,
+  awb: string,
+  providerShipmentId?: string | null
+): Promise<void> {
+  if (cfg.mode === "sandbox") return;
+  if (cfg.id === "shiprocket") return shiprocketCancel(cfg, awb);
+  if (cfg.id === "delhivery") return delhiveryCancel(cfg, awb);
+  if (cfg.id === "amazon_shipping") return amazonCancel(cfg, providerShipmentId || awb);
+  return customCancel(cfg, awb);
+}

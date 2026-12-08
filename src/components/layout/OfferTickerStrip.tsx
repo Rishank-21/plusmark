@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
 import { formatInr } from "@/lib/format";
+import { DEFAULT_OFFER_STRIP_ITEMS } from "@/lib/storefront-theme";
 import { couponSummary, useCouponCopy, useOfferSummary } from "@/lib/use-offer-summary";
 
 interface OfferPill {
@@ -21,67 +22,60 @@ export function OfferTickerStrip() {
   const items: OfferPill[] = useMemo(() => {
     const list: OfferPill[] = [];
 
-    if (settings === null) {
-      list.push({
-        id: "free-delivery",
-        label: "Free Delivery on orders above ₹999 across India",
-        href: "/shop"
-      });
-    } else if (settings.freeShippingOverInr === 0) {
-      list.push({
-        id: "free-delivery",
-        label: "Free Pan-India Delivery on all orders",
-        href: "/shop"
-      });
-    } else if (settings.freeShippingOverInr && settings.freeShippingOverInr > 0) {
-      list.push({
-        id: "free-delivery",
-        label: `Free Delivery on orders above ${formatInr(settings.freeShippingOverInr)}`,
-        href: "/shop"
-      });
-    } else {
-      list.push({
-        id: "flat-delivery",
-        label: `Pan-India Dispatch from ${formatInr(settings.shippingFlatInr)} · Ahmedabad Pickup Free`,
-        href: "/shop"
-      });
-    }
-
-    for (const c of activeCoupons.slice(0, 3)) {
-      list.push({
-        id: `coupon-${c.code}`,
-        code: c.code,
-        label: couponSummary(c)
-      });
-    }
-
-    list.push(
-      {
-        id: "whiteboard-sale",
-        label: "Whiteboard Collection — Factory Direct Pricing",
-        href: "/shop/white-boards"
-      },
-      {
-        id: "ahmedabad-pickup",
-        label: "Free Self-Pickup at Ahmedabad Works",
-        href: "/contact"
-      },
-      {
-        id: "gst-invoice",
-        label: "100% GST Tax Invoice with HSN on Every Order",
-        href: "/shop"
-      },
-      {
-        id: "bulk-quotes",
-        label: "Schools, Coaching & Office Bulk Quotes",
-        href: "/contact"
+    if (offerStrip.showDeliveryOffer !== false) {
+      if (settings === null) {
+        list.push({
+          id: "free-delivery",
+          label: "Free Delivery on orders above ₹999 across India",
+          href: "/shop"
+        });
+      } else if (settings.freeShippingOverInr === 0) {
+        list.push({
+          id: "free-delivery",
+          label: "Free Pan-India Delivery on all orders",
+          href: "/shop"
+        });
+      } else if (settings.freeShippingOverInr && settings.freeShippingOverInr > 0) {
+        list.push({
+          id: "free-delivery",
+          label: `Free Delivery on orders above ${formatInr(settings.freeShippingOverInr)}`,
+          href: "/shop"
+        });
+      } else {
+        list.push({
+          id: "flat-delivery",
+          label: `Pan-India Dispatch from ${formatInr(settings.shippingFlatInr)} · Ahmedabad Pickup Free`,
+          href: "/shop"
+        });
       }
+    }
+
+    if (offerStrip.showActiveCoupons !== false) {
+      for (const c of activeCoupons.slice(0, 3)) {
+        list.push({
+          id: `coupon-${c.code}`,
+          code: c.code,
+          label: couponSummary(c)
+        });
+      }
+    }
+
+    const customItems = (offerStrip.items ?? DEFAULT_OFFER_STRIP_ITEMS).filter(
+      (entry) => entry.enabled !== false && entry.label.trim().length > 0
     );
+    for (const entry of customItems) {
+      list.push({
+        id: entry.id,
+        label: entry.label.trim(),
+        ...(entry.code ? { code: entry.code.trim() } : {}),
+        ...(entry.href ? { href: entry.href.trim() } : {})
+      });
+    }
 
     return list;
-  }, [settings, activeCoupons]);
+  }, [settings, activeCoupons, offerStrip.showDeliveryOffer, offerStrip.showActiveCoupons, offerStrip.items]);
 
-  if (!offerStrip.enabled) return null;
+  if (!offerStrip.enabled || items.length === 0) return null;
 
   const renderGroup = (clone = false) => (
     <div className="flex shrink-0 items-center" aria-hidden={clone || undefined}>
@@ -143,7 +137,10 @@ export function OfferTickerStrip() {
         className="pm-offer-strip relative w-full overflow-hidden"
         style={!offerStrip.paperCut ? { borderBottom: "1px dashed var(--pm-offer-border)" } : undefined}
       >
-        <div className="pm-offer-track flex h-9 items-center">
+        <div
+          className="pm-offer-track flex h-9 items-center"
+          style={{ animationDuration: `${offerStrip.speedSeconds ?? 34}s` }}
+        >
           {renderGroup(false)}
           {renderGroup(true)}
         </div>

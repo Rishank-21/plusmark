@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
   Heart,
   LayoutDashboard,
   LogOut,
@@ -13,19 +15,29 @@ import {
   Package,
   Pencil,
   Plus,
+  Star,
   Trash2,
   type LucideIcon
 } from "lucide-react";
-import { AddressBlock, DispatchBlock, OrderLinesTable, PaymentStateNote, TotalsTable } from "@/components/checkout/OrderRecordParts";
+import {
+  AddressBlock,
+  CopyCodePill,
+  DispatchBlock,
+  OrderLinesTable,
+  PaperTicketHeader,
+  PaymentStateNote,
+  TotalsTable
+} from "@/components/checkout/OrderRecordParts";
 import { orderDetailHref } from "@/lib/order-links";
+import { paymentMethodLabel } from "@/components/checkout/order-display";
 import { OrderTimeline } from "@/components/checkout/OrderTimeline";
 import { AddressFields, addressDraftErrors, draftFromEntry, draftToEntry, emptyAddressDraft, type AddressDraft } from "@/components/checkout/AddressFields";
-import { OrderActions } from "@/components/account/OrderActions";
+import { OrderActions, OrderBillButton } from "@/components/account/OrderActions";
 import { WishlistView } from "@/components/account/WishlistView";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { CheckboxField, TextField } from "@/components/ui/Field";
-import { ConfirmDialog } from "@/components/ui/Modal";
+import { CheckboxField, TextArea, TextField } from "@/components/ui/Field";
+import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { Breadcrumbs } from "@/components/ui/Nav";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { Notice, Skeleton } from "@/components/ui/States";
@@ -33,6 +45,7 @@ import { getProduct } from "@/lib/catalog";
 import { formatDate, formatInr } from "@/lib/format";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { changeEmail, getOrderByReference, guestOrderRefs, listOrders } from "@/lib/supabase/account";
+import { REVIEW_LIMITS, ReviewError, saveProductReview, validateReview } from "@/lib/supabase/reviews";
 import { normaliseMobile, validateEmail, validateName, validatePhone, validatePincode } from "@/lib/validation";
 import { useSession } from "@/state/session";
 import { useToast } from "@/state/toast";
@@ -137,27 +150,17 @@ export function AccountApp({ section, orderId }: { section: AccountSection; orde
       <div className={PAGE}>
         <div className={WIDTH}>
           <Breadcrumbs trail={[{ label: "Home", href: "/" }, { label: "Account" }]} />
-          <div className="mt-8 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] md:items-start">
-            <div className="min-w-0">
-              <h1 className="font-display text-h1 font-extrabold tracking-tight text-ink">My account</h1>
-              <p className="mt-3 max-w-reading text-body leading-relaxed text-muted">
-                Sign in to see your orders, saved addresses and saved boards. Checkout also works as a guest.
-              </p>
-              {session.accountError && (
-                <p className="mt-4 rounded-xl bg-danger-wash px-4 py-2.5 text-caption text-ink" role="alert">
-                  {session.accountError}
-                </p>
-              )}
-              {!isSupabaseConfigured && (
-                <div className="mt-4">
-                  <Notice tone="warning" title="Account backend is not connected in this build">
-                    Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local, then run the migration in
-                    supabase/migrations. Nothing is stored until then.
-                  </Notice>
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col gap-2.5">
+          <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+            <PaperTicketHeader
+              title="My account"
+              subtitle="Sign in for orders, downloadable GST bills, saved addresses & wishlist."
+              metrics={[
+                { label: "Orders", value: "Live tracking" },
+                { label: "Bills", value: "1-click PDF" },
+                { label: "Guest orders", value: "Auto-sync by email" }
+              ]}
+            />
+            <div className="flex flex-col gap-2.5 rounded-2xl bg-subtle/45 p-5">
               <ButtonLink href="/login?next=/account" fullWidth className="h-12 rounded-full">
                 Sign in <ArrowRight className="size-4" aria-hidden />
               </ButtonLink>
@@ -165,13 +168,23 @@ export function AccountApp({ section, orderId }: { section: AccountSection; orde
                 href="/register?next=/account"
                 variant="secondary"
                 fullWidth
-                className="h-12 rounded-full border-0 bg-subtle text-ink hover:bg-hair"
+                className="h-12 rounded-full !border-0 !bg-surface text-ink hover:!bg-hair"
               >
                 Create an account
               </ButtonLink>
               <ButtonLink href="/track-order" variant="ghost" fullWidth className="h-11 rounded-full">
                 Track a guest order
               </ButtonLink>
+              {session.accountError && (
+                <p className="mt-1 rounded-xl bg-danger-wash px-3.5 py-2 text-caption text-ink" role="alert">
+                  {session.accountError}
+                </p>
+              )}
+              {!isSupabaseConfigured && (
+                <Notice tone="warning" title="Offline mode">
+                  Supabase env keys not connected in this preview.
+                </Notice>
+              )}
             </div>
           </div>
         </div>
@@ -274,36 +287,40 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
           ]}
         />
 
-        <header className="mt-6 flex items-center justify-between gap-3 border-b border-line pb-6 sm:gap-4">
-          <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
-            <span
-              className="grid size-14 shrink-0 place-items-center rounded-full bg-subtle text-[1.125rem] font-semibold tracking-[0.02em] text-ink sm:size-16 sm:text-[1.25rem]"
-              aria-hidden
-            >
-              {initials}
-            </span>
-            <div className="min-w-0">
-              <h1 className="truncate font-display text-[1.5rem] font-bold leading-tight tracking-[-0.015em] text-ink sm:text-[1.75rem]">
-                {account.fullName}
-              </h1>
-              <p className="mt-0.5 truncate text-body-sm text-muted">{account.email}</p>
+        <div className="pm-offer-paper-cut-wrap mt-6">
+          <header className="pm-paper-slip flex flex-wrap items-center justify-between gap-4 rounded-t-2xl px-5 py-5 sm:px-7">
+            <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+              <span
+                className="grid size-14 shrink-0 place-items-center rounded-full text-[1.125rem] font-extrabold tracking-[0.02em] sm:size-16 sm:text-[1.25rem]"
+                style={{ backgroundColor: "var(--pm-paper-tint)", color: "var(--pm-paper-ink)" }}
+                aria-hidden
+              >
+                {initials}
+              </span>
+              <div className="min-w-0">
+                <h1 className="truncate font-display text-[1.45rem] font-extrabold leading-tight tracking-[-0.015em] sm:text-[1.75rem]">
+                  {account.fullName}
+                </h1>
+                <p className="mt-0.5 truncate text-body-sm opacity-80">{account.email}</p>
+              </div>
             </div>
-          </div>
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={async () => {
-              await session.signOut();
-              router.replace("/login");
-              router.refresh();
-            }}
-            aria-label="Sign out"
-            className="!h-10 shrink-0 !gap-2 rounded-full !border-0 !bg-subtle !px-4 text-body-sm font-medium text-ink hover:!bg-hair"
-          >
-            <LogOut className="size-4" aria-hidden />
-            <span>Sign out</span>
-          </Button>
-        </header>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={async () => {
+                await session.signOut();
+                router.replace("/login");
+                router.refresh();
+              }}
+              aria-label="Sign out"
+              className="!h-10 shrink-0 !gap-2 rounded-full !border-0 !bg-surface !px-4 text-body-sm font-semibold text-ink hover:!bg-subtle"
+            >
+              <LogOut className="size-4" aria-hidden />
+              <span>Sign out</span>
+            </Button>
+          </header>
+          <div className="pm-paper-edge-soft pointer-events-none" aria-hidden />
+        </div>
 
         {session.legacyPrompt && section === "overview" && <LegacyImportBanner onImported={orderData.reload} />}
 
@@ -317,9 +334,8 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
                   ref={active ? activeTabRef : undefined}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative inline-flex h-12 shrink-0 snap-start items-center text-body-sm whitespace-nowrap transition-colors ${FOCUS} ${
-                    active ? "font-semibold text-ink after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-ink" : "font-medium text-muted hover:text-ink"
-                  }`}
+                  className={`relative inline-flex h-12 shrink-0 snap-start items-center text-body-sm whitespace-nowrap transition-colors ${FOCUS} ${active ? "font-semibold text-ink after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-ink" : "font-medium text-muted hover:text-ink"
+                    }`}
                 >
                   {item.label}
                 </Link>
@@ -341,11 +357,10 @@ function AccountShell({ account, section, orderId }: { account: CustomerAccount;
                   key={item.id}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex h-11 items-center gap-3 rounded-full px-4 text-body-sm transition-colors ${FOCUS} ${
-                    active
-                      ? "bg-subtle font-semibold text-ink"
-                      : "font-medium text-muted hover:bg-subtle/50 hover:text-ink"
-                  }`}
+                  className={`flex h-11 items-center gap-3 rounded-full px-4 text-body-sm transition-colors ${FOCUS} ${active
+                    ? "bg-subtle font-semibold text-ink"
+                    : "font-medium text-muted hover:bg-subtle/50 hover:text-ink"
+                    }`}
                 >
                   <Icon className="size-4 shrink-0" aria-hidden />
                   {item.label}
@@ -402,13 +417,13 @@ function LegacyImportBanner({ onImported }: { onImported: () => void }) {
       toast.push(
         copied
           ? `Moved onto your account: ${[
-              result.profileUpdated ? "profile" : null,
-              result.addressesImported ? `${result.addressesImported} address${result.addressesImported === 1 ? "" : "es"}` : null,
-              result.boardsImported ? `${result.boardsImported} board${result.boardsImported === 1 ? "" : "s"}` : null,
-              result.ordersImported ? `${result.ordersImported} order${result.ordersImported === 1 ? "" : "s"}` : null
-            ]
-              .filter(Boolean)
-              .join(", ")}.`
+            result.profileUpdated ? "profile" : null,
+            result.addressesImported ? `${result.addressesImported} address${result.addressesImported === 1 ? "" : "es"}` : null,
+            result.boardsImported ? `${result.boardsImported} board${result.boardsImported === 1 ? "" : "s"}` : null,
+            result.ordersImported ? `${result.ordersImported} order${result.ordersImported === 1 ? "" : "s"}` : null
+          ]
+            .filter(Boolean)
+            .join(", ")}.`
           : "Nothing could be copied automatically. Check the details in your account.",
         copied ? "success" : "error"
       );
@@ -551,9 +566,9 @@ function Overview({
                 !defaultAddress
                   ? undefined
                   : (e) => {
-                      e.preventDefault();
-                      startEditing();
-                    }
+                    e.preventDefault();
+                    startEditing();
+                  }
               }
               className={`text-caption font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink ${FOCUS}`}
             >
@@ -688,28 +703,44 @@ function Overview({
       </section>
 
       {latestOrder && (
-        <section className="border-t border-line pt-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-caption text-muted">Latest order</p>
-              <div className="mt-1 flex flex-wrap items-center gap-2.5">
-                <Link href={orderDetailHref(latestOrder.id)} className={`text-body-sm font-semibold text-ink hover:underline ${FOCUS}`}>
-                  {latestOrder.reference}
-                </Link>
+        <section
+          className={
+            latestOrder.status === "cancelled"
+              ? "rounded-2xl border border-danger/25 bg-danger-wash/70 p-5 text-ink"
+              : "pm-paper-slip rounded-2xl p-5"
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.07em] opacity-75">
+                Latest order
+              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+                <CopyCodePill code={latestOrder.reference} size="sm" copiedToast={`Order ${latestOrder.reference} copied.`} />
                 <StatusBadge status={latestOrder.status} demo={!isSupabaseConfigured && latestOrder.isDemo} />
-                <span className="tabular text-caption text-muted">
+                <span className="tabular text-caption opacity-85">
                   {formatDate(latestOrder.placedAt)} · {latestOrder.totals.totalInr === null ? "Freight open" : formatInr(latestOrder.totals.totalInr)}
                 </span>
               </div>
             </div>
-            <ButtonLink
-              href={orderDetailHref(latestOrder.id)}
-              variant="secondary"
-              size="sm"
-              className="h-9 rounded-full border-0 bg-subtle px-4 text-ink hover:bg-hair"
-            >
-              View order <ArrowRight className="size-3.5" aria-hidden />
-            </ButtonLink>
+            <div className="flex flex-wrap items-center gap-2">
+              <OrderBillButton order={latestOrder} label="Download Bill" />
+              <ButtonLink
+                href={`/track-order?ref=${encodeURIComponent(latestOrder.reference)}`}
+                variant="secondary"
+                size="sm"
+                className="h-10 rounded-full !border-0 !bg-surface px-4 text-ink hover:!bg-subtle"
+              >
+                Track
+              </ButtonLink>
+              <ButtonLink
+                href={orderDetailHref(latestOrder.id)}
+                size="sm"
+                className="h-10 rounded-full px-4"
+              >
+                Details <ArrowRight className="size-3.5" aria-hidden />
+              </ButtonLink>
+            </div>
           </div>
         </section>
       )}
@@ -747,7 +778,7 @@ function AccountStat({
   return (
     <Link
       href={href}
-      className={`group flex flex-col justify-between gap-3 rounded-2xl bg-subtle/50 p-4 transition-colors hover:bg-subtle sm:p-5 ${FOCUS}`}
+      className={`group flex flex-col justify-between gap-3 rounded-2xl bg-subtle/50 p-4 transition-colors hover:bg-[var(--pm-paper-soft)] sm:p-5 ${FOCUS}`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-caption font-medium text-muted">
@@ -878,6 +909,151 @@ function OrdersSkeleton() {
   );
 }
 
+function DeliveredOrderReviewModal({
+  target,
+  defaultAuthor,
+  onClose
+}: {
+  target: { slug: string; name: string } | null;
+  defaultAuthor: string;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const [rating, setRating] = useState(5);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [authorName, setAuthorName] = useState(defaultAuthor);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!target) return;
+    setRating(5);
+    setTitle("");
+    setBody("");
+    setAuthorName(defaultAuthor);
+    setErrors({});
+  }, [target, defaultAuthor]);
+
+  if (!target) return null;
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const check = validateReview({ rating, title, body });
+    if (check) {
+      setErrors({ [check.field ?? "form"]: check.message });
+      return;
+    }
+    setSaving(true);
+    setErrors({});
+    try {
+      const saved = await saveProductReview({
+        productSlug: target.slug,
+        rating,
+        title,
+        body,
+        authorName
+      });
+      toast.push(
+        saved.status === "pending"
+          ? "Review received and queued for moderation."
+          : `Thanks! Your review for ${target.name} is published.`,
+        "success"
+      );
+      onClose();
+    } catch (err) {
+      if (err instanceof ReviewError) {
+        setErrors({ [err.field ?? "form"]: err.message });
+      } else {
+        setErrors({ form: err instanceof Error ? err.message : "Could not submit review." });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={Boolean(target)}
+      onClose={onClose}
+      title={`Review ${target.name}`}
+      description="Verified buyer review for your delivered Plusmark order."
+      size="md"
+    >
+      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-caption font-semibold text-ink">Your rating</span>
+          <div className="flex items-center gap-1.5">
+            {[1, 2, 3, 4, 5].map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setRating(value)}
+                aria-label={`${value} out of 5 stars`}
+                className="flex size-10 items-center justify-center rounded-xl bg-subtle/60 transition-colors hover:bg-[var(--pm-paper-soft)]"
+              >
+                <Star
+                  className={`size-5 ${value <= rating ? "fill-rating text-rating" : "text-hair-strong"}`}
+                  strokeWidth={1.6}
+                  aria-hidden
+                />
+              </button>
+            ))}
+          </div>
+          {errors.rating && <p className="text-caption font-medium text-danger">{errors.rating}</p>}
+        </div>
+
+        <TextField
+          id="order-review-headline"
+          label="Headline"
+          required
+          maxLength={REVIEW_LIMITS.titleMax}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Clean finish and solid aluminium frame"
+          error={errors.title}
+        />
+
+        <TextArea
+          id="order-review-body"
+          label="Your review"
+          required
+          rows={4}
+          maxLength={REVIEW_LIMITS.bodyMax}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="Tell buyers about surface wiping, mounting hardware, or delivery condition…"
+          error={errors.body}
+        />
+
+        <TextField
+          id="order-review-author"
+          label="Your name"
+          maxLength={60}
+          value={authorName}
+          onChange={(e) => setAuthorName(e.target.value)}
+          placeholder="Displayed next to your review"
+        />
+
+        {errors.form && (
+          <p role="alert" className="text-caption font-medium text-danger">
+            {errors.form}
+          </p>
+        )}
+
+        <div className="flex flex-wrap justify-end gap-2 pt-1">
+          <Button type="button" variant="secondary" className="rounded-full" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={saving} disabled={saving} className="rounded-full px-5">
+            Submit review
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function OrderHistory({
   orders,
   loading,
@@ -889,13 +1065,25 @@ function OrderHistory({
   error: string | null;
   onRetry: () => void;
 }) {
+  const session = useSession();
+  const [reviewTarget, setReviewTarget] = useState<{ slug: string; name: string } | null>(null);
+  const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
+  const toggleOrderItems = (orderId: string) =>
+    setExpandedOrders((cur) => ({ ...cur, [orderId]: !cur[orderId] }));
   return (
     <div className="flex flex-col gap-6">
-      <div className="border-b border-line pb-4">
-        <h2 className="text-[1.125rem] font-semibold leading-tight text-ink">Order history</h2>
-        <p className="mt-1 text-caption leading-relaxed text-muted">
-          Orders placed with your email or account, including guest orders claimed after verification.
-        </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-1">
+        <div>
+          <h2 className="text-[1.125rem] font-bold leading-tight text-ink">Orders &amp; Bills</h2>
+          <p className="mt-0.5 text-caption text-muted">
+            Track status or download any order bill as PDF.
+          </p>
+        </div>
+        {orders.length > 0 && (
+          <span className="tabular rounded-full bg-subtle px-3 py-1 text-caption font-semibold text-ink">
+            {orders.length} {orders.length === 1 ? "order" : "orders"}
+          </span>
+        )}
       </div>
 
       {loading ? (
@@ -913,72 +1101,127 @@ function OrderHistory({
         <AccountEmpty
           icon={Package}
           title="No orders yet"
-          body="Orders placed while signed in, or as a guest with the same email, appear here."
-          action={{ label: "Start shopping", href: "/shop" }}
+          body="Orders placed with your account or checkout email appear here."
+          action={{ label: "Browse boards", href: "/shop" }}
         />
       ) : (
-        <ul className="flex flex-col divide-y divide-line">
+        <ul className="flex flex-col gap-4">
           {orders.map((order) => (
-            <li key={order.id} className="py-6 first:pt-1 last:pb-0">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <Link href={orderDetailHref(order.id)} className={`text-body font-semibold text-ink transition-colors hover:underline ${FOCUS}`}>
+            <li key={order.id} className="rounded-2xl bg-subtle/40 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                  <Link href={orderDetailHref(order.id)} className={`text-body font-bold text-ink transition-colors hover:underline ${FOCUS}`}>
                     {order.reference}
                   </Link>
-                  <p className="mt-1 text-caption text-muted">
-                    {formatDate(order.placedAt)} · {order.lines.length} {order.lines.length === 1 ? "item" : "items"} ·{" "}
-                    {order.lines.reduce((sum, line) => sum + line.quantity, 0)} units
-                  </p>
+                  <CopyCodePill code={order.reference} size="sm" copiedToast={`Order ${order.reference} copied.`} />
+                  <span className="text-caption text-muted">
+                    {formatDate(order.placedAt)} · {order.lines.length} {order.lines.length === 1 ? "item" : "items"}
+                  </span>
                 </div>
                 <StatusBadge status={order.status} demo={!isSupabaseConfigured && order.isDemo} />
               </div>
 
-              {order.lines.length > 0 && (
-                <ul className="mt-4 flex flex-col gap-3">
-                  {order.lines.map((line) => {
-                    const product = getProduct(line.slug);
-                    return (
-                      <li key={line.id} className="flex items-center gap-3.5">
-                        <Link
-                          href={`/product/${line.slug}`}
-                          className={`relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-subtle/55 p-1 ${FOCUS}`}
-                          aria-label={`${line.name} — view product`}
-                        >
-                          <ProductImage asset={product?.media[0] ?? null} name={line.name} categoryId={product?.categoryId} preset="thumb" sizes="64px" className="h-full w-full object-contain" />
-                        </Link>
-                        <div className="min-w-0 flex-1">
-                          <Link href={`/product/${line.slug}`} className="line-clamp-2 text-body-sm font-medium text-ink transition-colors hover:underline">
-                            {line.name}
-                          </Link>
-                          <p className="mt-0.5 text-caption leading-relaxed text-muted">
-                            {line.variantLabel} · Qty {line.quantity}
-                            {line.quantity > 1 ? ` · ${formatInr(line.unitPriceInr)} each` : ""}
-                          </p>
-                        </div>
-                        <span className="tabular shrink-0 text-caption font-medium text-ink">{formatInr(line.lineTotalInr)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+              {order.lines.length > 0 && (() => {
+                const isExpanded = Boolean(expandedOrders[order.id]);
+                const hasMore = order.lines.length > 1;
+                const shownLines = isExpanded || !hasMore ? order.lines : [order.lines[0]];
+                const extraCount = order.lines.length - 1;
+                return (
+                  <div className="mt-4">
+                    <ul className="flex flex-col gap-3">
+                      {shownLines.map((line) => {
+                        const product = getProduct(line.slug);
+                        return (
+                          <li key={line.id} className="flex items-center gap-3.5">
+                            <Link
+                              href={`/product/${line.slug}`}
+                              className={`relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface p-1 ${FOCUS}`}
+                              aria-label={`${line.name} — view product`}
+                            >
+                              <ProductImage asset={product?.media[0] ?? null} name={line.name} categoryId={product?.categoryId} preset="thumb" sizes="56px" className="h-full w-full object-contain" />
+                            </Link>
+                            <div className="min-w-0 flex-1">
+                              <Link href={`/product/${line.slug}`} className="line-clamp-1 text-body-sm font-medium text-ink transition-colors hover:underline">
+                                {line.name}
+                              </Link>
+                              <p className="mt-0.5 text-caption text-muted">
+                                {line.variantLabel} · Qty {line.quantity}
+                              </p>
+                              {order.status === "delivered" && line.slug && (
+                                <button
+                                  type="button"
+                                  onClick={() => setReviewTarget({ slug: line.slug, name: line.name })}
+                                  className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--pm-paper-soft)] px-2.5 py-1 text-[0.75rem] font-semibold text-[var(--pm-paper-ink)] transition-opacity hover:opacity-85"
+                                >
+                                  <Star className="size-3 fill-current" aria-hidden />
+                                  Write review
+                                </button>
+                              )}
+                            </div>
+                            <span className="tabular shrink-0 text-body-sm font-semibold text-ink">{formatInr(line.lineTotalInr)}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {hasMore && (
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => toggleOrderItems(order.id)}
+                        className={`mt-3 inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-caption font-medium text-ink ring-1 ring-line/80 transition-colors hover:bg-subtle ${FOCUS}`}
+                      >
+                        {isExpanded ? (
+                          <>
+                            <ChevronUp className="size-3.5" aria-hidden />
+                            <span>Show fewer items</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="size-3.5" aria-hidden />
+                            <span>
+                              +{extraCount} more product{extraCount > 1 ? "s" : ""} · Expand
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/50 pt-4">
                 <p className="text-caption text-muted">
-                  Total <span className="tabular ml-1 text-body-sm font-semibold text-ink">{order.totals.totalInr === null ? "Freight open" : formatInr(order.totals.totalInr)}</span>
+                  Total <span className="tabular ml-1 text-body font-bold text-ink">{order.totals.totalInr === null ? "Freight open" : formatInr(order.totals.totalInr)}</span>
                 </p>
-                <ButtonLink
-                  href={orderDetailHref(order.id)}
-                  variant="secondary"
-                  size="sm"
-                  className="h-10 rounded-full border-0 bg-subtle px-5 text-ink hover:bg-hair"
-                >
-                  View details <ArrowRight className="size-4" aria-hidden />
-                </ButtonLink>
+                <div className="flex flex-wrap items-center gap-2">
+                  <OrderBillButton order={order} label="Download Bill" />
+                  <ButtonLink
+                    href={`/track-order?ref=${encodeURIComponent(order.reference)}`}
+                    variant="secondary"
+                    size="sm"
+                    className="h-10 rounded-full !border-0 !bg-surface px-4 text-ink hover:!bg-hair"
+                  >
+                    Track
+                  </ButtonLink>
+                  <ButtonLink
+                    href={orderDetailHref(order.id)}
+                    size="sm"
+                    className="h-10 rounded-full px-4"
+                  >
+                    Details <ArrowRight className="size-3.5" aria-hidden />
+                  </ButtonLink>
+                </div>
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      <DeliveredOrderReviewModal
+        target={reviewTarget}
+        defaultAuthor={session.account?.fullName ?? ""}
+        onClose={() => setReviewTarget(null)}
+      />
     </div>
   );
 }
@@ -996,6 +1239,8 @@ function OrderDetail({
   orderId: string;
   onRetry: () => void;
 }) {
+  const session = useSession();
+  const [reviewTarget, setReviewTarget] = useState<{ slug: string; name: string } | null>(null);
   if (loading) {
     return (
       <div className={`${PANEL} p-6`} role="status">
@@ -1036,38 +1281,82 @@ function OrderDetail({
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="border-b border-line pb-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-caption text-muted">Order</p>
-            <h2 className="mt-1 break-all text-[1.375rem] font-semibold leading-tight text-ink">{order.reference}</h2>
-            <p className="mt-1 text-caption text-muted">Placed {formatDate(order.placedAt)}</p>
-          </div>
-          <StatusBadge status={order.status} demo={!isSupabaseConfigured && order.isDemo} />
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
+      <PaperTicketHeader
+        icon={<Package className="size-5" />}
+        title={`Order ${order.reference}`}
+        subtitle={
+          order.status === "cancelled"
+            ? order.cancelledAt
+              ? `Cancelled ${formatDate(order.cancelledAt)}`
+              : "Order cancelled"
+            : `Placed ${formatDate(order.placedAt)}`
+        }
+        tone={order.status === "cancelled" ? "cancelled" : "paper"}
+        badge={<StatusBadge status={order.status} demo={!isSupabaseConfigured && order.isDemo} />}
+        copyCode={order.reference}
+        actions={
           <ButtonLink
             href={`/track-order?ref=${encodeURIComponent(order.reference)}`}
             variant="secondary"
             size="sm"
-            className="h-9 rounded-full border-0 bg-subtle px-4 text-ink hover:bg-hair"
+            className="h-9 rounded-full !border-0 !bg-surface px-4 text-ink hover:!bg-subtle"
           >
-            Track this order
+            Track order
           </ButtonLink>
-          <p className="text-caption text-muted">
-            Total <span className="tabular ml-1 text-body-sm font-semibold text-ink">{order.totals.totalInr === null ? "Freight open" : formatInr(order.totals.totalInr)}</span>
-          </p>
-        </div>
-        <div className="mt-5">
-          <OrderActions order={order} onUpdated={onRetry} />
-        </div>
-      </div>
+        }
+        metrics={[
+          {
+            label: order.status === "cancelled" ? "Cancelled total" : "Total",
+            value:
+              order.status === "cancelled"
+                ? `${formatInr(0)} (Void)`
+                : order.totals.totalInr === null
+                  ? "Freight open"
+                  : formatInr(order.totals.totalInr)
+          },
+          { label: "Payment", value: paymentMethodLabel(order.paymentMethod) },
+          {
+            label: "Bill no.",
+            value:
+              order.status === "cancelled"
+                ? order.invoiceNumber
+                  ? `${order.invoiceNumber} (Cancelled)`
+                  : "Cancelled (Void)"
+                : (order.invoiceNumber ?? "On payment / dispatch")
+          }
+        ]}
+      >
+        <OrderActions order={order} onUpdated={onRetry} />
+      </PaperTicketHeader>
 
       {order.status === "return_requested" && (
         <Notice tone="warning" title="Return request under review">
           {order.returnReason ? `You reported: “${order.returnReason}”` : "The team has your return request."} Refunds are
           not issued automatically; a team member will confirm the next step.
         </Notice>
+      )}
+
+      {order.status === "delivered" && order.lines.length > 0 && (
+        <div className="pm-paper-slip flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4">
+          <div>
+            <p className="text-body-sm font-bold">Delivered — share your feedback</p>
+            <p className="mt-0.5 text-caption opacity-85">Rate your board or let other buyers know how it mounts &amp; erases.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {order.lines.filter((l) => Boolean(l.slug)).map((line) => (
+              <Button
+                key={line.id}
+                type="button"
+                size="sm"
+                onClick={() => setReviewTarget({ slug: line.slug, name: line.name })}
+                className="h-9 rounded-full px-4"
+              >
+                <Star className="size-3.5" aria-hidden />
+                Review {order.lines.length > 1 ? line.name : "board"}
+              </Button>
+            ))}
+          </div>
+        </div>
       )}
 
       <div>
@@ -1093,6 +1382,12 @@ function OrderDetail({
           <TotalsTable order={order} />
         </aside>
       </div>
+
+      <DeliveredOrderReviewModal
+        target={reviewTarget}
+        defaultAuthor={session.account?.fullName ?? order.shippingAddress.recipientName}
+        onClose={() => setReviewTarget(null)}
+      />
     </div>
   );
 }
