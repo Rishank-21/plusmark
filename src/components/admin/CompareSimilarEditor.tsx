@@ -368,15 +368,14 @@ export function CompareSimilarEditor({
   });
 
   const currentCompareEntry = buildCompareEntry(syntheticCurrentProduct, compareMeta);
-  const defaultTemplates = getDefaultCompareRowsForEntry(currentCompareEntry);
-  const hiddenSet = new Set(compareMeta.hiddenRows ?? []);
-  const activeDefaultRows = defaultTemplates.filter((row) => !hiddenSet.has(row.key));
-  const hiddenDefaultRows = defaultTemplates.filter((row) => hiddenSet.has(row.key));
-
   const previewPeers: CompareEntry[] =
     pickedCompareProducts.length > 0
       ? pickedCompareProducts.map(candidateToCompareEntry)
       : getSimilarProducts(currentProduct.slug || "", 3);
+  const defaultTemplates = getDefaultCompareRowsForEntry(currentCompareEntry, previewPeers);
+  const hiddenSet = new Set(compareMeta.hiddenRows ?? []);
+  const activeDefaultRows = defaultTemplates.filter((row) => !hiddenSet.has(row.key));
+  const hiddenDefaultRows = defaultTemplates.filter((row) => hiddenSet.has(row.key));
   const previewRows = buildCompareRows([currentCompareEntry, ...previewPeers]);
 
   const setRowLabel = (rowKey: string, nextLabel: string, defaultLabel: string) => {
@@ -430,6 +429,14 @@ export function CompareSimilarEditor({
     setCompareMeta({
       ...compareMeta,
       hiddenRows: null
+    });
+  };
+
+  const hideAllDefaultRows = () => {
+    const merged = new Set([...(compareMeta.hiddenRows ?? []), ...defaultTemplates.map((r) => r.key)]);
+    setCompareMeta({
+      ...compareMeta,
+      hiddenRows: merged.size > 0 ? [...merged] : null
     });
   };
 
@@ -512,19 +519,31 @@ export function CompareSimilarEditor({
             <div>
               <p className="text-body-sm font-bold text-ink">Comparison Table Rows ({activeDefaultRows.length} default + {Object.keys(compareMeta.attributes ?? {}).length} custom)</p>
               <p className="text-caption text-muted">
-                Edit any attribute name or value, remove any default comparison row you don&apos;t want, or add custom rows.
+                Edit any attribute name or value, remove any default or peer comparison row you don&apos;t want, or add custom rows.
               </p>
             </div>
-            {hiddenDefaultRows.length > 0 && (
-              <button
-                type="button"
-                onClick={restoreAllDefaultRows}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-caption font-semibold text-ink hover:bg-hair"
-              >
-                <RotateCcw className="size-3.5" aria-hidden />
-                Restore all ({hiddenDefaultRows.length})
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activeDefaultRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={hideAllDefaultRows}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-red-50 px-3 text-caption font-semibold text-danger hover:bg-red-100"
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Remove all ({activeDefaultRows.length})
+                </button>
+              )}
+              {hiddenDefaultRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={restoreAllDefaultRows}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-caption font-semibold text-ink hover:bg-hair"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden />
+                  Restore all ({hiddenDefaultRows.length})
+                </button>
+              )}
+            </div>
           </div>
 
           {/* All active built-in/default comparison rows */}
@@ -546,8 +565,15 @@ export function CompareSimilarEditor({
                       onChange={(e) => setRowLabel(row.key, e.target.value, row.label)}
                       className="h-8 min-w-[8rem] flex-1 rounded-lg border-0 bg-subtle/50 px-2.5 text-caption font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
                     />
-                    <span className="rounded-full bg-subtle px-2 py-0.5 text-[0.625rem] font-medium text-muted">
-                      Default
+                    <span
+                      className={classNames(
+                        "rounded-full px-2 py-0.5 text-[0.625rem] font-medium",
+                        row.fromPeerOnly
+                          ? "bg-primary-soft/60 text-primary-strong"
+                          : "bg-subtle text-muted"
+                      )}
+                    >
+                      {row.fromPeerOnly ? "From compared board" : "Default"}
                     </span>
                     {isOverridden && (
                       <button

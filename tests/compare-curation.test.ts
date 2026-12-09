@@ -27,7 +27,7 @@ function sampleBoard(overrides: Partial<Product> = {}): Product {
     minimumOrderQuantity: 1,
     blurb: "",
     description: "",
-    specs: [],
+    specs: overrides.specs ?? [],
     media: [],
     variants: [
       {
@@ -116,6 +116,63 @@ describe("buildCompareRows & getDefaultCompareRowsForEntry", () => {
     const frameRow = rows.find((r) => r.key === "frame");
     expect(frameRow?.label).toBe("Frame Finish");
     expect(frameRow?.values).toEqual(["Ribbed Aluminium Frame", "Metallic Heavy Frame"]);
+  });
+
+  it("exposes peer-derived spec rows in getDefaultCompareRowsForEntry so they can be edited or hidden", () => {
+    const main = sampleBoard({
+      slug: "acrylic-folder-display-board",
+      name: "Acrylic Folder Display Board",
+      categoryId: "specialty-boards",
+      specs: [{ label: "Folders", value: "Transparent A4 pockets" }]
+    });
+    const peerA = sampleBoard({
+      slug: "adc-single",
+      name: "ADC Single Door",
+      categoryId: "acrylic-door-cover-notice-boards",
+      specs: [
+        { label: "Type", value: "Single door ADC" },
+        { label: "Framing", value: "45mm aluminium" },
+        { label: "Cover", value: "Acrylic door" },
+        { label: "Locking", value: "Key lock" }
+      ]
+    });
+    const peerB = sampleBoard({
+      slug: "adc-double",
+      name: "ADC Double Door",
+      categoryId: "acrylic-door-cover-notice-boards",
+      specs: [
+        { label: "Type", value: "Double door ADC" },
+        { label: "Framing", value: "45mm aluminium" },
+        { label: "Cover", value: "Acrylic door" },
+        { label: "Locking", value: "Key lock" }
+      ]
+    });
+
+    const entryMain = buildCompareEntry(main, {});
+    const entryA = buildCompareEntry(peerA, {});
+    const entryB = buildCompareEntry(peerB, {});
+
+    const templates = getDefaultCompareRowsForEntry(entryMain, [entryA, entryB]);
+    const keys = templates.map((t) => t.key);
+    expect(keys).toContain("spec-type");
+    expect(keys).toContain("spec-framing");
+    expect(keys).toContain("spec-cover");
+    expect(keys).toContain("spec-locking");
+    expect(templates.find((t) => t.key === "spec-type")?.fromPeerOnly).toBe(true);
+
+    // Hiding all peer-derived spec rows + built-in rows removes them from buildCompareRows too
+    const clearedMain = buildCompareEntry(main, {
+      hiddenRows: keys,
+      rowValues: {}
+    });
+    expect(buildCompareRows([clearedMain, entryA, entryB])).toEqual([]);
+
+    // Editing a peer-derived row fills the current product cell instead of "-"
+    const editedMain = buildCompareEntry(main, {
+      rowValues: { "spec-type": "Multi-pocket folder display" }
+    });
+    const typeRow = buildCompareRows([editedMain, entryA, entryB]).find((r) => r.key === "spec-type");
+    expect(typeRow?.values[0]).toBe("Multi-pocket folder display");
   });
 
   it("computes real storefront comparison model without blowing up rows", () => {

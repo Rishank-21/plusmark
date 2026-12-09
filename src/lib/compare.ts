@@ -377,6 +377,7 @@ export interface DefaultCompareRowTemplate {
   key: string;
   label: string;
   defaultValue: string | null;
+  fromPeerOnly?: boolean;
 }
 
 const lockableRow: RowSpec = {
@@ -435,18 +436,51 @@ function plannedRows(entries: CompareEntry[]): RowSpec[] {
 }
 
 /**
- * Exposes all default comparison rows + their computed default values for one product,
- * so Admin CompareSimilarEditor renders every built-in row for editing, renaming, or hiding.
+ * Exposes all default & peer-derived comparison rows + their computed default values,
+ * so Admin CompareSimilarEditor renders EVERY row that would appear on the table for editing, renaming, or hiding.
  */
-export function getDefaultCompareRowsForEntry(entry: CompareEntry): DefaultCompareRowTemplate[] {
+export function getDefaultCompareRowsForEntry(
+  entry: CompareEntry,
+  peers: CompareEntry[] = []
+): DefaultCompareRowTemplate[] {
+  const entries = peers.length > 0 ? [entry, ...peers] : [entry, entry];
   const family = CATEGORY_FAMILY[entry.categoryId] ?? "display";
-  const pseudoEntries = [entry, entry];
-  const baseRows = plannedBaseRowsForFamily(family, pseudoEntries);
-  return baseRows.map((row) => ({
-    key: row.key,
-    label: row.label,
-    defaultValue: row.value(entry)
-  }));
+  const baseRows = plannedBaseRowsForFamily(family, entries);
+  const peerCustomRows = customAttributeRows(entries).filter(
+    (row) => !Object.prototype.hasOwnProperty.call(entry.customAttributes, row.label)
+  );
+  const seen = new Set<string>();
+  const hiddenSet = new Set(entry.hiddenRows ?? []);
+  const combined = [...baseRows, ...peerCustomRows].filter((row) => {
+    if (seen.has(row.key)) return false;
+    seen.add(row.key);
+    return true;
+  });
+
+  return combined
+    .filter((row) => {
+      if (hiddenSet.has(row.key)) return true;
+      if (entry.rowValues?.[row.key]?.trim() || entry.rowLabels?.[row.key]?.trim()) return true;
+      if (row.show && !row.show(entries)) return false;
+      return entries.some((item) => {
+        const val = row.value(item);
+        return Boolean(val && val.trim());
+      });
+    })
+    .map((row) => {
+      const ownVal = row.value(entry);
+      const hasOwn = Boolean(ownVal && ownVal.trim());
+      const hasPeer = peers.some((p) => {
+        const pv = row.value(p);
+        return Boolean(pv && pv.trim());
+      });
+      return {
+        key: row.key,
+        label: row.label,
+        defaultValue: ownVal,
+        fromPeerOnly: !hasOwn && hasPeer
+      };
+    });
 }
 
 /**
