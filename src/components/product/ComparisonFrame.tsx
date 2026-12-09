@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { classNames } from "@/lib/format";
 
 /**
- * The table itself is rendered on the server; this wrapper provides a clean
- * collapsed-by-default disclosure row and the "differences only" filter.
+ * Responsive frame and "Show differences only" toggle for the Compare Similar table.
  */
 export function ComparisonFrame({
   differentRows,
@@ -24,8 +23,6 @@ export function ComparisonFrame({
 }) {
   const [open, setOpen] = useState(embedded);
   const [differencesOnly, setDifferencesOnly] = useState(false);
-  const [scrolls, setScrolls] = useState(false);
-  const frameRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
 
   useEffect(() => {
@@ -38,25 +35,11 @@ export function ComparisonFrame({
     return () => window.removeEventListener("hashchange", syncHash);
   }, [embedded]);
 
-  useEffect(() => {
-    if (!open && !embedded) return;
-    const scroller = frameRef.current?.querySelector<HTMLElement>(".overflow-x-auto");
-    if (!scroller) return;
-    const sync = () => setScrolls(scroller.scrollWidth > scroller.clientWidth + 1);
-    sync();
-    const observer = new ResizeObserver(sync);
-    observer.observe(scroller);
-    return () => observer.disconnect();
-  }, [open, embedded]);
-
-  if (differentRows === 0) return <>{children}</>;
-
   const body = (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 text-body-sm">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {subtitle && <span className="text-caption text-muted">{subtitle}</span>}
-          {scrolls && <p className="text-caption text-muted">Swipe sideways to see every board.</p>}
           {guide && (
             <a
               href={guide.href}
@@ -66,35 +49,49 @@ export function ComparisonFrame({
             </a>
           )}
         </div>
-        <button
-          type="button"
-          aria-pressed={differencesOnly}
-          onClick={() => setDifferencesOnly((value) => !value)}
-          className="ml-auto inline-flex min-h-10 items-center gap-2 rounded-sm text-body-sm font-medium text-ink-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface lg:min-h-8"
-        >
-          <span
-            aria-hidden
+        {differentRows > 0 && (
+          <button
+            type="button"
+            aria-pressed={differencesOnly}
+            onClick={() => setDifferencesOnly((value) => !value)}
             className={classNames(
-              "flex size-4 items-center justify-center rounded-full transition-colors",
-              differencesOnly ? "bg-ink text-page" : "bg-surface"
+              "ml-auto inline-flex min-h-9 items-center gap-2 rounded-full border-0 px-3 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+              differencesOnly
+                ? ""
+                : "bg-subtle/70 text-ink hover:bg-[var(--pm-paper-soft)]"
             )}
+            style={
+              differencesOnly
+                ? {
+                    backgroundColor: "var(--pm-paper-tint)",
+                    color: "var(--pm-paper-ink)"
+                  }
+                : undefined
+            }
           >
-            {differencesOnly && <Check className="size-3" strokeWidth={3} />}
-          </span>
-          Show differences only
-          <span className="tabular text-muted">({differentRows})</span>
-        </button>
+            <span
+              aria-hidden
+              className={classNames(
+                "flex size-3.5 items-center justify-center rounded-full transition-colors",
+                differencesOnly ? "bg-primary text-onprimary" : "bg-surface text-muted"
+              )}
+            >
+              {differencesOnly && <Check className="size-2.5" strokeWidth={3} />}
+            </span>
+            Differences only ({differentRows})
+          </button>
+        )}
       </div>
-      <div className={differencesOnly ? "[&_tbody_tr[data-same]]:hidden" : undefined}>{children}</div>
+      <div className={differencesOnly ? "[&_[data-same]]:hidden" : undefined}>{children}</div>
     </>
   );
 
   if (embedded) {
-    return <div ref={frameRef}>{body}</div>;
+    return <div>{body}</div>;
   }
 
   return (
-    <div ref={frameRef}>
+    <div>
       <h2 id="compare-similar-heading">
         <button
           type="button"

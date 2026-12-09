@@ -703,6 +703,42 @@ export async function executeAdminTool(
           }
           currentMeta.attributes = Object.keys(nextAttrs).length > 0 ? nextAttrs : null;
         }
+        if (Array.isArray(args.hiddenRows) || Array.isArray(args.showRows)) {
+          const curHidden = new Set<string>(currentMeta.hiddenRows ?? []);
+          if (Array.isArray(args.hiddenRows)) {
+            for (const rk of args.hiddenRows) {
+              const clean = String(rk ?? "").trim();
+              if (clean) curHidden.add(clean);
+            }
+          }
+          if (Array.isArray(args.showRows)) {
+            for (const rk of args.showRows) {
+              curHidden.delete(String(rk ?? "").trim());
+            }
+          }
+          currentMeta.hiddenRows = curHidden.size > 0 ? [...curHidden] : null;
+        }
+        if (Array.isArray(args.rowOverrides)) {
+          const nextLabels = { ...(currentMeta.rowLabels ?? {}) };
+          const nextValues = { ...(currentMeta.rowValues ?? {}) };
+          for (const item of args.rowOverrides) {
+            const o = item as { key?: string; label?: string; value?: string };
+            const k = String(o.key ?? "").trim();
+            if (!k) continue;
+            if (o.label !== undefined) {
+              const cleanL = String(o.label).trim();
+              if (!cleanL) delete nextLabels[k];
+              else nextLabels[k] = cleanL;
+            }
+            if (o.value !== undefined) {
+              const cleanV = String(o.value).trim();
+              if (!cleanV) delete nextValues[k];
+              else nextValues[k] = cleanV;
+            }
+          }
+          currentMeta.rowLabels = Object.keys(nextLabels).length > 0 ? nextLabels : null;
+          currentMeta.rowValues = Object.keys(nextValues).length > 0 ? nextValues : null;
+        }
 
         const normalizedEntry = normalizeCompareCurationMap({ [target.slug]: currentMeta })[target.slug];
         if (normalizedEntry) cmpMap[target.slug] = normalizedEntry;

@@ -1970,11 +1970,23 @@ export function ProductEditor({ slug }: { slug?: string }) {
               currentProduct={{
                 slug: form.slug || slug || "product",
                 name: form.name,
+                categoryId: form.category_id,
+                subcategoryIds: form.subcategory_ids,
+                boardType: form.board_type,
+                surfaceKind: form.surface_kind,
+                magnetic: form.magnetic,
+                doubleSided: form.double_sided,
+                enquiryOnly: form.enquiry_only,
                 coverImage: firstCoverImage,
                 surface: form.surface,
                 frame: form.frame,
                 corners: form.corners,
                 seriesId: form.series_id,
+                specs: specs.filter((s) => s.label.trim() && s.value.trim()),
+                sizeLabels: variants
+                  .filter((v) => !v.pack_qty || Number(v.pack_qty) === 1)
+                  .map((v) => v.options?.Size || v.title)
+                  .filter(Boolean),
                 minPriceInr: minCandidatePrice
               }}
               products={products}

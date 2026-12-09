@@ -1,11 +1,19 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Eye, LayoutGrid, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, LayoutGrid, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { AdminProductThumb } from "@/components/admin/CatalogPickerDrawers";
 import type { RelatedProductCandidate, SeriesRecord } from "@/components/admin/product-editor-types";
-import { classNames, formatInr } from "@/lib/format";
+import {
+  buildCompareEntry,
+  buildCompareRows,
+  getCompareEntry,
+  getDefaultCompareRowsForEntry,
+  getSimilarProducts,
+  type CompareEntry
+} from "@/lib/compare";
 import type { ProductCompareMeta } from "@/lib/compare-meta";
-import type { UsageLevel } from "@/types";
+import { classNames, formatInr } from "@/lib/format";
+import type { BoardType, Product, SurfaceKind, UsageLevel } from "@/types";
 
 function VisualProductCard({
   product,
@@ -53,9 +61,7 @@ function VisualProductCard({
           {priceLabel && <span className="text-[0.6875rem] font-semibold text-ink-soft">{priceLabel}</span>}
         </div>
         <p className="mt-0.5 truncate text-body-sm font-semibold text-ink">{name}</p>
-        {product?.surface && (
-          <p className="truncate text-[0.6875rem] text-muted">{product.surface}</p>
-        )}
+        {product?.surface && <p className="truncate text-[0.6875rem] text-muted">{product.surface}</p>}
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -178,9 +184,102 @@ function RelationGroupCard({
   );
 }
 
+function buildSyntheticProduct(input: {
+  id: string;
+  slug: string;
+  name: string;
+  categoryId: string;
+  seriesId: string | null;
+  subcategoryIds?: string[];
+  boardType?: string;
+  surfaceKind?: string;
+  magnetic?: boolean;
+  doubleSided?: boolean;
+  surface?: string | null;
+  frame?: string | null;
+  corners?: string | null;
+  specs?: { label: string; value: string }[];
+  coverImage?: string | null;
+  sizeLabels?: string[];
+  enquiryOnly?: boolean;
+}): Product {
+  return {
+    id: input.id,
+    slug: input.slug,
+    name: input.name,
+    categoryId: input.categoryId,
+    seriesId: input.seriesId,
+    subcategoryIds: input.subcategoryIds ?? [],
+    boardType: (input.boardType as BoardType) || "n/a",
+    surfaceKind: (input.surfaceKind as SurfaceKind) || "other",
+    magnetic: Boolean(input.magnetic),
+    doubleSided: Boolean(input.doubleSided),
+    surface: input.surface ?? "",
+    frame: input.frame ?? "",
+    corners: input.corners ?? "",
+    colours: [],
+    minimumOrderQuantity: 1,
+    bulkSuggestionQuantity: 10,
+    priceMode: input.enquiryOnly ? "on_request" : "fixed",
+    gstRatePercent: 18,
+    videoId: null,
+    blurb: "",
+    description: "",
+    specs: input.specs ?? [],
+    media: input.coverImage
+      ? [{ publicId: input.coverImage, alt: input.name, width: 800, height: 800, source: "product" }]
+      : [],
+    variants: (input.sizeLabels ?? []).map((label, i) => ({
+      id: `preview-var-${i}`,
+      productId: input.id,
+      sku: `SKU-${i}`,
+      size: { id: `sz-${i}`, label, widthCm: 60, heightCm: 90 },
+      packQty: 1,
+      priceMode: "on_request",
+      priceInr: null,
+      compareAtInr: null,
+      stock: 0,
+      trackInventory: false,
+      available: true,
+      leadTimeDays: 3,
+      weightGrams: 1000,
+      dimensionsCm: null
+    })),
+    hsnCode: "96100000",
+    enquiryOnly: Boolean(input.enquiryOnly),
+    needsData: false,
+    published: true,
+    featured: false,
+    createdAt: "2026-01-01T00:00:00.000Z"
+  };
+}
+
+function candidateToCompareEntry(peer: RelatedProductCandidate): CompareEntry {
+  const existing = getCompareEntry(peer.slug);
+  if (existing) return existing;
+  return buildCompareEntry(
+    buildSyntheticProduct({
+      id: peer.id,
+      slug: peer.slug,
+      name: peer.name,
+      categoryId: peer.category_id || "white-boards",
+      seriesId: peer.series_id ?? null,
+      boardType: peer.board_type,
+      surfaceKind: peer.surface_kind,
+      magnetic: peer.magnetic,
+      doubleSided: peer.double_sided,
+      surface: peer.surface,
+      frame: peer.frame,
+      corners: peer.corners,
+      coverImage: peer.cover_image,
+      enquiryOnly: peer.enquiry_only
+    })
+  );
+}
+
 /**
  * Kid-friendly visual editor for Compare Similar, You May Also Like,
- * Frequently Bought Together, and comparison attributes — backed by a visual right-hand product sidebar.
+ * Frequently Bought Together, and EVERY Comparison Table attribute (editable, renamable, hideable/restorable).
  */
 export function CompareSimilarEditor({
   productId,
@@ -203,11 +302,20 @@ export function CompareSimilarEditor({
   currentProduct: {
     slug: string;
     name: string;
+    categoryId?: string;
+    subcategoryIds?: string[];
+    boardType?: BoardType | string;
+    surfaceKind?: SurfaceKind | string;
+    magnetic?: boolean;
+    doubleSided?: boolean;
+    enquiryOnly?: boolean;
     coverImage?: string | null;
     surface: string;
     frame: string;
     corners: string;
     seriesId: string;
+    specs?: { label: string; value: string }[];
+    sizeLabels?: string[];
     minPriceInr?: number | null;
   };
   products: RelatedProductCandidate[];
@@ -238,11 +346,91 @@ export function CompareSimilarEditor({
     .map((pid) => products.find((p) => p.id === pid))
     .filter((p): p is RelatedProductCandidate => Boolean(p));
 
-  const usageLabel = (u?: UsageLevel | null) => {
-    if (u === "light") return "Light";
-    if (u === "regular") return "Regular";
-    if (u === "daily-intensive") return "Daily intensive";
-    return "Auto from series";
+  // Build live Product & CompareEntry for the currently edited form so preview & default rows are 100% accurate.
+  const syntheticCurrentProduct = buildSyntheticProduct({
+    id: productId || currentProduct.slug || "current",
+    slug: currentProduct.slug || "product",
+    name: currentProduct.name || "This product",
+    categoryId: currentProduct.categoryId || "white-boards",
+    seriesId: currentProduct.seriesId || null,
+    subcategoryIds: currentProduct.subcategoryIds,
+    boardType: currentProduct.boardType,
+    surfaceKind: currentProduct.surfaceKind,
+    magnetic: currentProduct.magnetic,
+    doubleSided: currentProduct.doubleSided,
+    surface: currentProduct.surface,
+    frame: currentProduct.frame,
+    corners: currentProduct.corners,
+    specs: (currentProduct.specs ?? []).filter((s) => s.label.trim() && s.value.trim()),
+    coverImage: currentProduct.coverImage,
+    sizeLabels: currentProduct.sizeLabels,
+    enquiryOnly: currentProduct.enquiryOnly
+  });
+
+  const currentCompareEntry = buildCompareEntry(syntheticCurrentProduct, compareMeta);
+  const defaultTemplates = getDefaultCompareRowsForEntry(currentCompareEntry);
+  const hiddenSet = new Set(compareMeta.hiddenRows ?? []);
+  const activeDefaultRows = defaultTemplates.filter((row) => !hiddenSet.has(row.key));
+  const hiddenDefaultRows = defaultTemplates.filter((row) => hiddenSet.has(row.key));
+
+  const previewPeers: CompareEntry[] =
+    pickedCompareProducts.length > 0
+      ? pickedCompareProducts.map(candidateToCompareEntry)
+      : getSimilarProducts(currentProduct.slug || "", 3);
+  const previewRows = buildCompareRows([currentCompareEntry, ...previewPeers]);
+
+  const setRowLabel = (rowKey: string, nextLabel: string, defaultLabel: string) => {
+    const next = { ...(compareMeta.rowLabels ?? {}) };
+    if (!nextLabel.trim() || nextLabel.trim() === defaultLabel) {
+      delete next[rowKey];
+    } else {
+      next[rowKey] = nextLabel;
+    }
+    setCompareMeta({
+      ...compareMeta,
+      rowLabels: Object.keys(next).length > 0 ? next : null
+    });
+  };
+
+  const setRowValue = (rowKey: string, nextValue: string) => {
+    const next = { ...(compareMeta.rowValues ?? {}) };
+    if (!nextValue) {
+      delete next[rowKey];
+    } else {
+      next[rowKey] = nextValue;
+    }
+    const patch: ProductCompareMeta = {
+      ...compareMeta,
+      rowValues: Object.keys(next).length > 0 ? next : null
+    };
+    if (rowKey === "best-for") {
+      patch.bestFor = nextValue.trim() || null;
+    }
+    setCompareMeta(patch);
+  };
+
+  const hideDefaultRow = (rowKey: string) => {
+    const current = compareMeta.hiddenRows ?? [];
+    if (current.includes(rowKey)) return;
+    setCompareMeta({
+      ...compareMeta,
+      hiddenRows: [...current, rowKey]
+    });
+  };
+
+  const restoreDefaultRow = (rowKey: string) => {
+    const next = (compareMeta.hiddenRows ?? []).filter((k) => k !== rowKey);
+    setCompareMeta({
+      ...compareMeta,
+      hiddenRows: next.length > 0 ? next : null
+    });
+  };
+
+  const restoreAllDefaultRows = () => {
+    setCompareMeta({
+      ...compareMeta,
+      hiddenRows: null
+    });
   };
 
   const relationGroups: RelationGroupSpec[] = [
@@ -288,7 +476,6 @@ export function CompareSimilarEditor({
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      {/* Simple Top Guide */}
       <div className="rounded-2xl bg-subtle/55 px-4 py-3">
         <p className="text-body-sm font-semibold text-ink">
           Choose boards with photos from the Product Sidebar — no boring name dropdowns
@@ -318,85 +505,174 @@ export function CompareSimilarEditor({
         </div>
       )}
 
-      {/* Comparison Table Details + Live Side-by-Side Website Preview */}
-      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
-        {/* Left: Edit Compare Attributes for THIS product */}
-        <div className="flex min-w-0 flex-col gap-3.5 rounded-2xl bg-subtle/45 p-4">
-          <div>
-            <p className="text-body-sm font-bold text-ink">Details in Comparison Table</p>
-            <p className="text-caption text-muted">
-              Fill simple highlights for <span className="font-semibold text-ink">{currentProduct.name || "this product"}</span>.
-            </p>
+      {/* Comparison Table Details (ALL editable + hideable rows) + Live Website Preview */}
+      <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-4 rounded-2xl bg-subtle/45 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-body-sm font-bold text-ink">Comparison Table Rows ({activeDefaultRows.length} default + {Object.keys(compareMeta.attributes ?? {}).length} custom)</p>
+              <p className="text-caption text-muted">
+                Edit any attribute name or value, remove any default comparison row you don&apos;t want, or add custom rows.
+              </p>
+            </div>
+            {hiddenDefaultRows.length > 0 && (
+              <button
+                type="button"
+                onClick={restoreAllDefaultRows}
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 text-caption font-semibold text-ink hover:bg-hair"
+              >
+                <RotateCcw className="size-3.5" aria-hidden />
+                Restore all ({hiddenDefaultRows.length})
+              </button>
+            )}
           </div>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-caption font-semibold text-ink">Best for (Who should buy this?)</span>
-            <input
-              value={compareMeta.bestFor ?? ""}
-              onChange={(e) => setCompareMeta({ ...compareMeta, bestFor: e.target.value })}
-              placeholder="e.g. Daily classrooms, offices, coaching centres"
-              className="h-10 rounded-xl border-0 bg-surface px-3 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
-            />
-          </label>
+          {/* All active built-in/default comparison rows */}
+          <div className="flex flex-col gap-2">
+            {activeDefaultRows.map((row) => {
+              const labelVal = compareMeta.rowLabels?.[row.key] ?? row.label;
+              const overrideVal = compareMeta.rowValues?.[row.key];
+              const isOverridden = Boolean(
+                overrideVal !== undefined ||
+                  (compareMeta.rowLabels?.[row.key] && compareMeta.rowLabels[row.key] !== row.label)
+              );
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-caption font-semibold text-ink">Usage strength</span>
-              <select
-                value={compareMeta.usageLevel ?? ""}
-                onChange={(e) =>
-                  setCompareMeta({
-                    ...compareMeta,
-                    usageLevel: (e.target.value || null) as UsageLevel | null
-                  })
-                }
-                className="h-10 rounded-xl border-0 bg-surface px-3 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
-              >
-                <option value="">Auto from series</option>
-                <option value="light">Light (Home / Kids)</option>
-                <option value="regular">Regular (School / Office)</option>
-                <option value="daily-intensive">Daily intensive (Heavy duty)</option>
-              </select>
-            </label>
-
-            <div className="flex flex-col gap-1">
-              <span className="text-caption font-semibold text-ink">Has Key Lock?</span>
-              <div className="grid h-10 grid-cols-3 gap-1 rounded-xl bg-surface p-1">
-                {(
-                  [
-                    ["auto", "Auto"],
-                    ["yes", "Yes"],
-                    ["no", "No"]
-                  ] as const
-                ).map(([val, lbl]) => {
-                  const currentVal =
-                    compareMeta.lockable === true ? "yes" : compareMeta.lockable === false ? "no" : "auto";
-                  return (
+              return (
+                <div key={row.key} className="flex flex-col gap-2 rounded-2xl bg-surface p-3 shadow-2xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={labelVal}
+                      aria-label={`Row label for ${row.label}`}
+                      onChange={(e) => setRowLabel(row.key, e.target.value, row.label)}
+                      className="h-8 min-w-[8rem] flex-1 rounded-lg border-0 bg-subtle/50 px-2.5 text-caption font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                    />
+                    <span className="rounded-full bg-subtle px-2 py-0.5 text-[0.625rem] font-medium text-muted">
+                      Default
+                    </span>
+                    {isOverridden && (
+                      <button
+                        type="button"
+                        title="Reset custom edit back to product default"
+                        onClick={() => {
+                          setRowLabel(row.key, row.label, row.label);
+                          setRowValue(row.key, "");
+                          if (row.key === "usage-level") {
+                            setCompareMeta({ ...compareMeta, usageLevel: null, rowValues: (() => { const n = { ...(compareMeta.rowValues ?? {}) }; delete n[row.key]; return Object.keys(n).length ? n : null; })() });
+                          }
+                        }}
+                        className="inline-flex h-7 items-center gap-1 rounded-full bg-subtle px-2.5 text-[0.6875rem] font-medium text-ink hover:bg-hair"
+                      >
+                        <RotateCcw className="size-3" aria-hidden />
+                        Reset
+                      </button>
+                    )}
                     <button
-                      key={val}
                       type="button"
-                      onClick={() =>
+                      onClick={() => hideDefaultRow(row.key)}
+                      aria-label={`Remove ${row.label} from comparison table`}
+                      className="inline-flex h-7 items-center gap-1 rounded-full bg-red-50 px-2.5 text-[0.6875rem] font-semibold text-danger hover:bg-red-100"
+                    >
+                      <Trash2 className="size-3" aria-hidden />
+                      Remove
+                    </button>
+                  </div>
+
+                  {row.key === "usage-level" && !overrideVal ? (
+                    <select
+                      aria-label="Usage level value"
+                      value={compareMeta.usageLevel ?? ""}
+                      onChange={(e) =>
                         setCompareMeta({
                           ...compareMeta,
-                          lockable: val === "yes" ? true : val === "no" ? false : null
+                          usageLevel: (e.target.value || null) as UsageLevel | null
                         })
                       }
-                      className={classNames(
-                        "rounded-lg text-caption font-semibold transition-colors",
-                        currentVal === val ? "bg-ink text-page" : "text-muted hover:text-ink"
-                      )}
+                      className="h-9 w-full rounded-xl border-0 bg-subtle/40 px-3 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
                     >
-                      {lbl}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                      <option value="">Auto ({row.defaultValue || "From series"})</option>
+                      <option value="light">Light (Home / Kids)</option>
+                      <option value="regular">Regular (School / Office)</option>
+                      <option value="daily-intensive">Daily intensive (Heavy duty)</option>
+                    </select>
+                  ) : row.key === "lockable" && !overrideVal ? (
+                    <div className="grid h-9 grid-cols-3 gap-1 rounded-xl bg-subtle/40 p-1">
+                      {(
+                        [
+                          ["auto", "Auto"],
+                          ["yes", "Yes (Lockable)"],
+                          ["no", "No"]
+                        ] as const
+                      ).map(([val, lbl]) => {
+                        const currentVal =
+                          compareMeta.lockable === true ? "yes" : compareMeta.lockable === false ? "no" : "auto";
+                        return (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() =>
+                              setCompareMeta({
+                                ...compareMeta,
+                                lockable: val === "yes" ? true : val === "no" ? false : null
+                              })
+                            }
+                            className={classNames(
+                              "rounded-lg text-caption font-semibold transition-colors",
+                              currentVal === val ? "bg-ink text-page" : "text-muted hover:text-ink"
+                            )}
+                          >
+                            {lbl}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <input
+                      value={
+                        overrideVal !== undefined
+                          ? overrideVal
+                          : row.key === "best-for"
+                            ? (compareMeta.bestFor ?? "")
+                            : ""
+                      }
+                      placeholder={
+                        row.defaultValue ? `Auto: ${row.defaultValue}` : "Enter value for this product..."
+                      }
+                      aria-label={`Comparison value for ${row.label}`}
+                      onChange={(e) => setRowValue(row.key, e.target.value)}
+                      className="h-9 w-full rounded-xl border-0 bg-subtle/40 px-3 text-caption text-ink focus:outline-none focus:ring-2 focus:ring-ink/15"
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
 
+          {/* Removed default rows tray */}
+          {hiddenDefaultRows.length > 0 && (
+            <div className="rounded-2xl bg-surface/80 p-3">
+              <p className="pb-2 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted">
+                Removed default rows ({hiddenDefaultRows.length}) — hidden on site
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {hiddenDefaultRows.map((row) => (
+                  <button
+                    key={row.key}
+                    type="button"
+                    onClick={() => restoreDefaultRow(row.key)}
+                    className="inline-flex items-center gap-1 rounded-full bg-subtle px-2.5 py-1 text-[0.6875rem] font-medium text-ink transition-colors hover:bg-hair"
+                  >
+                    <Plus className="size-3" aria-hidden />
+                    {row.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Custom extra comparison rows */}
           <div className="flex flex-col gap-2 pt-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-caption font-semibold text-ink">Extra comparison rows</span>
+              <span className="text-caption font-semibold text-ink">Custom comparison rows</span>
               <button
                 type="button"
                 onClick={() => {
@@ -418,7 +694,10 @@ export function CompareSimilarEditor({
             </div>
 
             {Object.entries(compareMeta.attributes ?? {}).map(([attrKey, attrVal], idx) => (
-              <div key={idx} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 rounded-xl bg-surface p-1.5">
+              <div
+                key={idx}
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 rounded-xl bg-surface p-1.5"
+              >
                 <input
                   value={attrKey}
                   placeholder="Row name"
@@ -469,127 +748,94 @@ export function CompareSimilarEditor({
                 <Eye className="size-3.5" aria-hidden />
               </span>
               <div>
-                <p className="text-caption font-bold text-ink">Website Preview · Compare Table</p>
+                <p className="text-caption font-bold text-ink">
+                  Website Preview · {previewRows.length} rows
+                </p>
                 <p className="text-[0.6875rem] text-muted">
                   {pickedCompareProducts.length > 0
                     ? `Comparing with ${pickedCompareProducts.length} selected board${pickedCompareProducts.length > 1 ? "s" : ""}`
-                    : "Automatic similar boards will fill beside this product"}
+                    : previewPeers.length > 0
+                      ? `Previewing with ${previewPeers.length} auto-matched board${previewPeers.length > 1 ? "s" : ""}`
+                      : "Select peers above to preview side-by-side rows"}
                 </p>
               </div>
             </div>
           </div>
 
           <div className="overflow-x-auto rounded-2xl bg-surface p-3 shadow-2xs">
-            <table className="w-full min-w-[26rem] border-collapse text-left text-caption">
+            <table className="w-full table-fixed border-collapse text-left text-caption">
               <thead>
                 <tr>
-                  <th className="w-24 p-2 align-bottom text-[0.6875rem] font-semibold uppercase tracking-wider text-muted">
+                  <th className="w-28 p-2 align-bottom text-[0.6875rem] font-semibold uppercase tracking-wider text-muted">
                     Feature
                   </th>
-                  <th className="rounded-t-xl bg-primary-soft/35 p-2 align-top">
-                    <div className="flex flex-col gap-1.5">
+                  <th className="rounded-t-xl bg-[var(--pm-paper-soft)]/70 p-2 align-top">
+                    <div className="flex flex-col gap-1">
                       <AdminProductThumb
-                        slug={currentProduct.slug || "product"}
-                        name={currentProduct.name || "This product"}
+                        slug={currentCompareEntry.slug}
+                        name={currentCompareEntry.name}
                         coverImage={currentProduct.coverImage}
-                        className="h-16 w-full rounded-lg"
+                        className="h-14 w-full rounded-lg"
                       />
-                      <span className="inline-block w-fit rounded-sm bg-primary px-1.5 py-0.5 text-[0.5625rem] font-semibold uppercase text-onprimary">
+                      <span
+                        className="inline-block w-fit rounded-full px-2 py-0.5 text-[0.5625rem] font-semibold"
+                        style={{
+                          backgroundColor: "var(--pm-paper-tint)",
+                          color: "var(--pm-paper-ink)"
+                        }}
+                      >
                         This product
                       </span>
                       <span className="line-clamp-2 font-bold leading-snug text-ink">
-                        {currentProduct.name || "Untitled product"}
+                        {currentCompareEntry.name}
                       </span>
                     </div>
                   </th>
-                  {pickedCompareProducts.map((peer) => (
-                    <th key={peer.id} className="p-2 align-top">
-                      <div className="flex flex-col gap-1.5">
+                  {previewPeers.map((peer) => (
+                    <th key={peer.slug} className="p-2 align-top">
+                      <div className="flex flex-col gap-1">
                         <AdminProductThumb
                           slug={peer.slug}
                           name={peer.name}
-                          coverImage={peer.cover_image}
-                          className="h-16 w-full rounded-lg bg-subtle/30"
+                          coverImage={peer.image?.publicId ?? null}
+                          className="h-14 w-full rounded-lg bg-subtle/30"
                         />
-                        {peer.series_id && seriesNameById.get(peer.series_id) && (
-                          <span className="inline-block w-fit rounded-sm bg-subtle px-1.5 py-0.5 text-[0.5625rem] font-medium text-ink-soft">
-                            {seriesNameById.get(peer.series_id)}
+                        {peer.series && (
+                          <span className="inline-block w-fit truncate rounded-full bg-subtle px-2 py-0.5 text-[0.5625rem] font-medium text-ink-soft">
+                            {peer.series}
                           </span>
                         )}
                         <span className="line-clamp-2 font-semibold leading-snug text-ink">{peer.name}</span>
                       </div>
                     </th>
                   ))}
-                  {pickedCompareProducts.length === 0 && (
-                    <th className="p-2 align-middle text-center text-[0.6875rem] font-normal text-muted">
-                      <div className="flex h-24 flex-col items-center justify-center rounded-xl bg-subtle/40 px-3">
-                        Auto-matched boards appear here
-                      </div>
-                    </th>
-                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/50">
-                <tr>
-                  <th className="p-2 font-medium text-muted">Surface</th>
-                  <td className="bg-primary-soft/20 p-2 font-medium text-ink">
-                    {currentProduct.surface || "—"}
-                  </td>
-                  {pickedCompareProducts.map((peer) => (
-                    <td key={peer.id} className="p-2 text-ink-soft">
-                      {peer.surface || "—"}
+                {previewRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={2 + previewPeers.length} className="p-4 text-center text-muted">
+                      No active comparison rows. Add a custom row or restore a default row on the left.
                     </td>
-                  ))}
-                  {pickedCompareProducts.length === 0 && <td className="p-2 text-muted">—</td>}
-                </tr>
-                <tr>
-                  <th className="p-2 font-medium text-muted">Frame</th>
-                  <td className="bg-primary-soft/20 p-2 font-medium text-ink">
-                    {currentProduct.frame || "—"}
-                  </td>
-                  {pickedCompareProducts.map((peer) => (
-                    <td key={peer.id} className="p-2 text-ink-soft">
-                      {peer.frame || "—"}
-                    </td>
-                  ))}
-                  {pickedCompareProducts.length === 0 && <td className="p-2 text-muted">—</td>}
-                </tr>
-                <tr>
-                  <th className="p-2 font-medium text-muted">Best for</th>
-                  <td className="bg-primary-soft/20 p-2 font-medium text-ink">
-                    {compareMeta.bestFor?.trim() || "Auto from series / copy"}
-                  </td>
-                  {pickedCompareProducts.map((peer) => (
-                    <td key={peer.id} className="p-2 text-muted">
-                      From product record
-                    </td>
-                  ))}
-                  {pickedCompareProducts.length === 0 && <td className="p-2 text-muted">—</td>}
-                </tr>
-                <tr>
-                  <th className="p-2 font-medium text-muted">Usage</th>
-                  <td className="bg-primary-soft/20 p-2 font-medium text-ink">
-                    {usageLabel(compareMeta.usageLevel)}
-                  </td>
-                  {pickedCompareProducts.map((peer) => (
-                    <td key={peer.id} className="p-2 text-muted">
-                      {peer.series_id ? seriesNameById.get(peer.series_id) ?? "Auto" : "Auto"}
-                    </td>
-                  ))}
-                  {pickedCompareProducts.length === 0 && <td className="p-2 text-muted">—</td>}
-                </tr>
-                {Object.entries(compareMeta.attributes ?? {}).map(([k, v]) => (
-                  <tr key={k}>
-                    <th className="p-2 font-medium text-muted">{k}</th>
-                    <td className="bg-primary-soft/20 p-2 font-medium text-ink">{v || "—"}</td>
-                    {pickedCompareProducts.map((peer) => (
-                      <td key={peer.id} className="p-2 text-muted">
-                        —
-                      </td>
-                    ))}
-                    {pickedCompareProducts.length === 0 && <td className="p-2 text-muted">—</td>}
                   </tr>
-                ))}
+                ) : (
+                  previewRows.map((row) => (
+                    <tr key={row.key}>
+                      <th className="p-2 align-top font-medium text-muted">{row.label}</th>
+                      {row.values.map((val, cIdx) => (
+                        <td
+                          key={cIdx}
+                          className={classNames(
+                            "p-2 align-top break-words",
+                            cIdx === 0 ? "bg-[var(--pm-paper-soft)]/50 font-medium text-ink" : "text-ink-soft"
+                          )}
+                        >
+                          {val ?? <span className="text-muted">—</span>}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

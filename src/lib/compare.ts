@@ -5,7 +5,7 @@ import {
   SLUG_GUIDES,
   type Guide
 } from "@/data/compare-curation";
-import { getLiveCompareCuration } from "@/lib/compare-meta";
+import { getLiveCompareCuration, type ProductCompareMeta } from "@/lib/compare-meta";
 import { getCategory, products, seriesList } from "@/lib/catalog";
 import { CATALOG_COPY } from "@/lib/catalog-copy";
 import type { MediaAsset, Product, ProductSpec, UsageLevel } from "@/types";
@@ -45,6 +45,9 @@ export interface CompareEntry {
   sourceUrls: string[];
   specs: ProductSpec[];
   customAttributes: Record<string, string>;
+  hiddenRows: string[];
+  rowLabels: Record<string, string>;
+  rowValues: Record<string, string>;
 }
 
 export interface CompareRow {
@@ -101,19 +104,22 @@ function guideFor(product: Product): Guide | null {
   }
 }
 
-function lockableOf(product: Product): boolean | null {
-  const live = getLiveCompareCuration()[product.slug];
+function lockableOf(product: Product, metaOverride?: ProductCompareMeta | null): boolean | null {
+  const live = metaOverride ?? getLiveCompareCuration()[product.slug];
   if (live?.lockable !== undefined && live.lockable !== null) return live.lockable;
   const curated = COMPARE_CURATION[product.slug];
   if (curated?.lockable !== undefined) return curated.lockable;
   return product.specs.some((spec) => /^locking$/i.test(spec.label) && spec.value.trim()) ? true : null;
 }
 
-function buildEntry(product: Product): CompareEntry {
+export function buildCompareEntry(
+  product: Product,
+  metaOverride?: ProductCompareMeta | null
+): CompareEntry {
   const series = product.seriesId ? seriesList.find((s) => s.id === product.seriesId) ?? null : null;
   const category = getCategory(product.categoryId);
   const curation = COMPARE_CURATION[product.slug];
-  const live = getLiveCompareCuration()[product.slug];
+  const live = metaOverride ?? getLiveCompareCuration()[product.slug];
   const guide = guideFor(product);
   const url = `/product/${product.slug}`;
 
@@ -147,15 +153,22 @@ function buildEntry(product: Product): CompareEntry {
     // Every PDP states that sizes outside the published range are made to order.
     customSizeAvailable: true,
     doubleSided: product.doubleSided,
-    lockable: lockableOf(product),
+    lockable: lockableOf(product, metaOverride),
     enquiryOnly: product.enquiryOnly,
     image: product.media[0] ?? null,
     url,
     guide,
     sourceUrls,
     specs: product.specs,
-    customAttributes: live?.attributes ?? {}
+    customAttributes: live?.attributes ?? {},
+    hiddenRows: live?.hiddenRows ?? [],
+    rowLabels: live?.rowLabels ?? {},
+    rowValues: live?.rowValues ?? {}
   };
+}
+
+function buildEntry(product: Product): CompareEntry {
+  return buildCompareEntry(product);
 }
 
 function liveCompareEntries(): CompareEntry[] {
@@ -360,10 +373,20 @@ function customAttributeRows(entries: CompareEntry[]): RowSpec[] {
   }));
 }
 
-function plannedRows(entries: CompareEntry[]): RowSpec[] {
-  const family = CATEGORY_FAMILY[entries[0]?.categoryId ?? ""] ?? "display";
-  const custom = customAttributeRows(entries);
+export interface DefaultCompareRowTemplate {
+  key: string;
+  label: string;
+  defaultValue: string | null;
+}
 
+const lockableRow: RowSpec = {
+  key: "lockable",
+  label: "Lockable",
+  value: (entry) => (entry.lockable === true ? "Yes (with keys)" : entry.lockable === false ? "No" : null),
+  show: (entries) => entries.some((e) => CATEGORY_FAMILY[e.categoryId] === "adc" || e.lockable !== null)
+};
+
+function plannedBaseRowsForFamily(family: CategoryFamily, entries: CompareEntry[]): RowSpec[] {
   switch (family) {
     case "board":
       return [
@@ -378,44 +401,141 @@ function plannedRows(entries: CompareEntry[]): RowSpec[] {
         sizesRow,
         customRow,
         doubleSidedRow,
-        ...custom
+        lockableRow
       ];
     case "notice":
-      return [seriesRow, surfaceRow, frameRow, cornersRow, bestForRow, usageRow, sizesRow, customRow, ...custom];
+      return [seriesRow, surfaceRow, frameRow, cornersRow, bestForRow, usageRow, sizesRow, customRow, lockableRow];
     case "adc":
-      return [...catalogueSpecRows(entries), seriesRow, sizesRow, customRow, bestForRow, ...custom];
+      return [...catalogueSpecRows(entries), seriesRow, lockableRow, sizesRow, customRow, bestForRow];
     case "clipboard":
-      return [...catalogueSpecRows(entries), sizesRow, bestForRow, ...custom];
+      return [...catalogueSpecRows(entries), sizesRow, bestForRow];
     case "stand":
-      return [orderingRow, sizesRow, customRow, bestForRow, ...custom];
+      return [orderingRow, sizesRow, customRow, bestForRow];
     case "bench":
-      return [...catalogueSpecRows(entries), orderingRow, sizesRow, bestForRow, ...custom];
+      return [...catalogueSpecRows(entries), orderingRow, sizesRow, bestForRow];
     default:
-      return [...catalogueSpecRows(entries), orderingRow, sizesRow, customRow, bestForRow, ...custom];
+      return [...catalogueSpecRows(entries), orderingRow, sizesRow, customRow, bestForRow, lockableRow];
   }
+}
+
+function plannedRows(entries: CompareEntry[]): RowSpec[] {
+  const family = CATEGORY_FAMILY[entries[0]?.categoryId ?? ""] ?? "display";
+  const base = plannedBaseRowsForFamily(family, entries);
+  const custom = customAttributeRows(entries);
+  const baseKeys = new Set(base.map((r) => r.key));
+  const extraOverrides = Object.keys(entries[0]?.rowValues ?? {})
+    .filter((k) => !baseKeys.has(k) && !k.startsWith("cmp-"))
+    .map<RowSpec>((key) => ({
+      key,
+      label: entries[0]?.rowLabels?.[key] || key,
+      value: () => null
+    }));
+
+  return [...base, ...extraOverrides, ...custom];
+}
+
+/**
+ * Exposes all default comparison rows + their computed default values for one product,
+ * so Admin CompareSimilarEditor renders every built-in row for editing, renaming, or hiding.
+ */
+export function getDefaultCompareRowsForEntry(entry: CompareEntry): DefaultCompareRowTemplate[] {
+  const family = CATEGORY_FAMILY[entry.categoryId] ?? "display";
+  const pseudoEntries = [entry, entry];
+  const baseRows = plannedBaseRowsForFamily(family, pseudoEntries);
+  return baseRows.map((row) => ({
+    key: row.key,
+    label: row.label,
+    defaultValue: row.value(entry)
+  }));
 }
 
 /**
  * Builds the rows for a table whose first column is the current product.
- * A row disappears when no column has data for it, so categories with thin
- * records never show a grid of dashes.
+ * Respects `hiddenRows` (default rows hidden in Admin), `rowLabels`, `rowValues`, and `customAttributes`.
  */
 export function buildCompareRows(entries: CompareEntry[]): CompareRow[] {
   if (entries.length < 2) return [];
 
+  const primary = entries[0];
+  const hiddenSet = new Set(primary?.hiddenRows ?? []);
+  const customLabels = primary?.rowLabels ?? {};
+
   return plannedRows(entries)
-    .filter((row) => !row.show || row.show(entries))
+    .filter((row) => !hiddenSet.has(row.key))
+    .filter((row) => {
+      if (!row.show) return true;
+      // Show row if rule matches OR if admin explicitly overrode a value for it
+      return row.show(entries) || entries.some((e) => Boolean(e.rowValues?.[row.key]?.trim()));
+    })
     .map((row) => {
+      const resolvedLabel = customLabels[row.key]?.trim() || row.label;
       const values = entries.map((entry) => {
-        const value = row.value(entry);
-        return value && value.trim() ? value : null;
+        const override = entry.rowValues?.[row.key]?.trim();
+        const rawValue = override || row.value(entry);
+        return rawValue && rawValue.trim() ? rawValue.trim() : null;
       });
       return {
         key: row.key,
-        label: row.label,
+        label: resolvedLabel,
         values,
         same: values.every((value) => value === values[0])
       };
     })
     .filter((row) => row.values.some((value) => value !== null));
+}
+
+export interface ComparisonModel {
+  current: CompareEntry;
+  peers: CompareEntry[];
+  columns: CompareEntry[];
+  rows: CompareRow[];
+  differentRows: number;
+  peerNames: string;
+  guide: Guide | null;
+}
+
+function listAnd(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+export function computeComparisonModel(slug: string, pickedSlugs?: string[]): ComparisonModel | null {
+  const current = getCompareEntry(slug);
+  if (!current) return null;
+
+  const picked = (pickedSlugs ?? [])
+    .map((s) => getCompareEntry(s))
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry) && entry!.slug !== slug)
+    .slice(0, 3);
+  const peers = picked.length > 0 ? picked : getSimilarProducts(slug, 3);
+  if (peers.length === 0) return null;
+
+  const columns = [current, ...peers];
+  const rows = buildCompareRows(columns);
+  const hasCustomCuration =
+    picked.length > 0 ||
+    current.hiddenRows.length > 0 ||
+    Object.keys(current.rowValues).length > 0 ||
+    Object.keys(current.customAttributes).length > 0;
+
+  if (!hasCustomCuration && rows.length < 2) return null;
+  if (rows.length < 1) return null;
+
+  const differing = rows.filter((row) => !row.same);
+  // Auto-matched tables without custom curation still suppress near-identical padding.
+  if (!hasCustomCuration && differing.length < 2) return null;
+
+  return {
+    current,
+    peers,
+    columns,
+    rows,
+    differentRows: differing.length,
+    peerNames: listAnd(peers.map((entry) => entry.name)),
+    guide: current.guide
+  };
+}
+
+export function hasComparison(slug: string, pickedSlugs?: string[]): boolean {
+  return computeComparisonModel(slug, pickedSlugs) !== null;
 }

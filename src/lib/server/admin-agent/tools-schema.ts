@@ -205,6 +205,29 @@ export const ADMIN_AGENT_TOOLS: AgentToolDeclaration[] = [
           type: "boolean",
           description: "If true, merge customAttributes into existing ones instead of replacing (default true)."
         },
+        hiddenRows: {
+          type: "array",
+          items: { type: "string" },
+          description: "Default comparison row keys to hide/remove (e.g. 'series', 'corners', 'custom-size', 'sizes', 'double-sided', 'usage-level')."
+        },
+        showRows: {
+          type: "array",
+          items: { type: "string" },
+          description: "Previously hidden default comparison row keys to restore."
+        },
+        rowOverrides: {
+          type: "array",
+          description: "Override any built-in comparison row label or cell value (e.g. key 'frame', label 'Frame Type', value 'Heavy Anodized').",
+          items: {
+            type: "object",
+            properties: {
+              key: { type: "string" },
+              label: { type: "string" },
+              value: { type: "string" }
+            },
+            required: ["key"]
+          }
+        },
         surface: { type: "string", description: "Optional surface comparison attribute on product." },
         frame: { type: "string", description: "Optional frame comparison attribute on product." },
         corners: { type: "string", description: "Optional corners comparison attribute on product." },
