@@ -60,12 +60,15 @@ export function SizeSelector({
     );
   }
 
+  const compact = options.length > 6;
   const gridClass =
     options.length <= 1
       ? "flex flex-wrap gap-1.5"
       : options.length === 2
         ? "grid grid-cols-2 gap-1.5"
-        : "grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-3";
+        : compact
+          ? "grid grid-cols-3 gap-1 min-[420px]:grid-cols-4"
+          : "grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-3";
 
   return (
     <fieldset className="flex flex-col gap-2.5">
@@ -83,7 +86,8 @@ export function SizeSelector({
               aria-pressed={selected}
               disabled={!variant.available}
               className={classNames(
-                "flex min-h-[2.375rem] min-w-0 flex-col items-center justify-center rounded-full border-0 px-2.5 py-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                "flex min-w-0 flex-col items-center justify-center rounded-full border-0 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                compact ? "min-h-[1.875rem] px-2 py-1" : "min-h-[2.375rem] px-2.5 py-1.5",
                 options.length <= 1 && "min-w-[7rem]",
                 selected
                   ? "font-semibold"
@@ -99,17 +103,40 @@ export function SizeSelector({
                   : undefined
               }
             >
-              <span className="flex max-w-full items-center justify-center gap-1 text-[0.75rem] font-medium leading-tight">
+              <span
+                className={classNames(
+                  "flex max-w-full items-center justify-center font-medium leading-tight",
+                  compact ? "gap-0.5 text-[0.6875rem]" : "gap-1 text-[0.75rem]"
+                )}
+              >
                 <span className="truncate">{variantLabel(variant)}</span>
-                {selected && <Check className="size-3 shrink-0" strokeWidth={2.5} aria-hidden />}
+                {selected && (
+                  <Check
+                    className={classNames("shrink-0", compact ? "size-2.5" : "size-3")}
+                    strokeWidth={2.5}
+                    aria-hidden
+                  />
+                )}
               </span>
               {showPrice && variant.priceInr !== null && variant.priceMode !== "on_request" && DEMO_PRICING_ENABLED && (
-                <span className={classNames("tabular text-[0.625rem] leading-tight", selected ? "opacity-85" : "text-muted")}>
+                <span
+                  className={classNames(
+                    "tabular leading-tight",
+                    compact ? "mt-0.5 text-[0.5625rem] leading-none" : "text-[0.625rem]",
+                    selected ? "opacity-85" : "text-muted"
+                  )}
+                >
                   {formatInr(variant.priceInr)}
                 </span>
               )}
               {(variant.priceInr === null || variant.priceMode === "on_request" || !DEMO_PRICING_ENABLED) && (
-                <span className={classNames("text-[0.625rem] leading-tight", selected ? "opacity-85" : "text-muted")}>
+                <span
+                  className={classNames(
+                    "leading-tight",
+                    compact ? "mt-0.5 text-[0.5625rem] leading-none" : "text-[0.625rem]",
+                    selected ? "opacity-85" : "text-muted"
+                  )}
+                >
                   On request
                 </span>
               )}
