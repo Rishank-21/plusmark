@@ -1,6 +1,9 @@
 import {
   LOGISTICS_PROVIDER_CATALOG,
+  getProviderCatalogMeta,
   normalize3plStatus,
+  resolveAdapterType,
+  type BuiltinAdapterId,
   type LogisticsProviderId,
   type LogisticsSettings,
   type ParcelDimensions,
@@ -12,7 +15,10 @@ import type { ShipmentStatus } from "@/types";
 
 export interface ProviderConfigRecord {
   id: LogisticsProviderId;
+  adapterType?: BuiltinAdapterId;
   name: string;
+  tagline?: string | null;
+  isCustom?: boolean;
   enabled: boolean;
   mode: ProviderMode;
   priority: number;
@@ -223,19 +229,20 @@ function simulateRates(
   cfg: ProviderConfigRecord,
   input: RateLookupInput
 ): ServiceabilityQuote[] {
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   const billKg = chargeableWeightKg(input.parcel);
   const zone = zoneMultiplier(input.pickupPincode, input.deliveryPincode);
   const codExtra = input.isCod ? 45 : 0;
 
-  if (cfg.id === "shiprocket") {
+  if (adapter === "shiprocket") {
     const base = Math.round((78 + billKg * 46) * zone.factor + codExtra);
     return [
       {
-        provider: "shiprocket",
+        provider: cfg.id,
         providerName: cfg.name,
         mode: "sandbox",
         courierCode: "SR_DELHIVERY_SURFACE",
-        courierName: "Shiprocket · Delhivery Surface",
+        courierName: `${cfg.name} · Delhivery Surface`,
         serviceName: "Surface 5kg+",
         rateInr: base,
         codAvailable: true,
@@ -247,11 +254,11 @@ function simulateRates(
         recommended: true
       },
       {
-        provider: "shiprocket",
+        provider: cfg.id,
         providerName: cfg.name,
         mode: "sandbox",
         courierCode: "SR_BLUEDART_AIR",
-        courierName: "Shiprocket · Blue Dart Air",
+        courierName: `${cfg.name} · Blue Dart Air`,
         serviceName: "Priority Air",
         rateInr: Math.round(base * 1.42),
         codAvailable: true,
@@ -264,15 +271,15 @@ function simulateRates(
     ];
   }
 
-  if (cfg.id === "delhivery") {
+  if (adapter === "delhivery") {
     const base = Math.round((72 + billKg * 44) * zone.factor + codExtra);
     return [
       {
-        provider: "delhivery",
+        provider: cfg.id,
         providerName: cfg.name,
         mode: "sandbox",
         courierCode: "S",
-        courierName: "Delhivery Surface",
+        courierName: `${cfg.name} Surface`,
         serviceName: "Heavy Surface",
         rateInr: base,
         codAvailable: true,
@@ -283,11 +290,11 @@ function simulateRates(
         isSurface: true
       },
       {
-        provider: "delhivery",
+        provider: cfg.id,
         providerName: cfg.name,
         mode: "sandbox",
         courierCode: "E",
-        courierName: "Delhivery Express",
+        courierName: `${cfg.name} Express`,
         serviceName: "Air Express",
         rateInr: Math.round(base * 1.38),
         codAvailable: true,
@@ -300,15 +307,15 @@ function simulateRates(
     ];
   }
 
-  if (cfg.id === "amazon_shipping") {
+  if (adapter === "amazon_shipping") {
     const base = Math.round((85 + billKg * 49) * zone.factor + codExtra);
     return [
       {
-        provider: "amazon_shipping",
+        provider: cfg.id,
         providerName: cfg.name,
         mode: "sandbox",
         courierCode: "AMZN_IN_STD",
-        courierName: "Amazon Shipping",
+        courierName: cfg.name,
         serviceName: "ATS Standard",
         rateInr: base,
         codAvailable: true,
@@ -321,13 +328,14 @@ function simulateRates(
     ];
   }
 
+  const label = cfg.credentials.displayName || cfg.name || "Custom 3PL Partner";
   return [
     {
-      provider: "custom",
-      providerName: cfg.credentials.displayName || cfg.name,
+      provider: cfg.id,
+      providerName: label,
       mode: "sandbox",
-      courierCode: "CUSTOM_STD",
-      courierName: cfg.credentials.displayName || "Custom 3PL Partner",
+      courierCode: `${cfg.id.toUpperCase()}_STD`,
+      courierName: label,
       serviceName: "Standard Parcel",
       rateInr: Math.round((75 + billKg * 45) * zone.factor + codExtra),
       codAvailable: true,
@@ -345,8 +353,15 @@ function simulateBook(
   input: BookShipmentInput,
   settings: LogisticsSettings
 ): BookedShipmentOutput {
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   const prefix =
-    cfg.id === "shiprocket" ? "SR" : cfg.id === "delhivery" ? "DLV" : cfg.id === "amazon_shipping" ? "AMZ" : "C3P";
+    adapter === "shiprocket"
+      ? "SR"
+      : adapter === "delhivery"
+        ? "DLV"
+        : adapter === "amazon_shipping"
+          ? "AMZ"
+          : (cfg.id.replace(/[^a-z0-9]/gi, "").slice(0, 3).toUpperCase() || "C3P");
   const suffix = `${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 899)}`;
   const awb = `${prefix}${suffix}`;
   const quotes = simulateRates(cfg, {
@@ -358,7 +373,8 @@ function simulateBook(
   });
   const chosen = quotes.find((q) => q.courierCode === input.courierCode) ?? quotes[0];
 
-  const tpl = cfg.credentials.trackingUrlTemplate || LOGISTICS_PROVIDER_CATALOG[cfg.id].trackingUrlTemplate;
+  const meta = getProviderCatalogMeta(cfg.id, adapter, cfg.name);
+  const tpl = cfg.credentials.trackingUrlTemplate || meta.trackingUrlTemplate;
 
   return {
     provider: cfg.id,
@@ -486,7 +502,7 @@ async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput
   const companies = json.data?.available_courier_companies ?? [];
   const recId = json.data?.recommended_courier_company_id;
   return companies.slice(0, 12).map((c) => ({
-    provider: "shiprocket",
+    provider: cfg.id,
     providerName: cfg.name,
     mode: "live",
     courierCode: String(c.courier_company_id),
@@ -607,8 +623,8 @@ async function shiprocketBook(
   }
 
   return {
-    provider: "shiprocket",
-    carrierId: "shiprocket",
+    provider: cfg.id,
+    carrierId: cfg.id,
     carrierName: awbJson.response?.data?.courier_name
       ? `Shiprocket · ${awbJson.response.data.courier_name}`
       : "Shiprocket",
@@ -654,7 +670,7 @@ async function shiprocketTrack(cfg: ProviderConfigRecord, awb: string): Promise<
   }));
   const latest = activities[0];
   return {
-    provider: "shiprocket",
+    provider: cfg.id,
     awb,
     status: normalize3plStatus(rawStatus || latest?.status),
     rawStatus: rawStatus || "UNKNOWN",
@@ -740,7 +756,7 @@ async function delhiveryRates(cfg: ProviderConfigRecord, input: RateLookupInput)
     }
     const estDays = Math.max(2, zone.days + mode.daysDelta);
     quotes.push({
-      provider: "delhivery",
+      provider: cfg.id,
       providerName: cfg.name,
       mode: "live",
       courierCode: mode.md,
@@ -866,8 +882,8 @@ async function delhiveryBook(
   }
 
   return {
-    provider: "delhivery",
-    carrierId: "delhivery",
+    provider: cfg.id,
+    carrierId: cfg.id,
     carrierName: `Delhivery ${shippingMode}`,
     serviceName: shippingMode,
     awb: pkg.waybill,
@@ -916,7 +932,7 @@ async function delhiveryTrack(cfg: ProviderConfigRecord, awb: string): Promise<L
       activity: d?.Instructions || d?.Scan || "Scan update"
     }));
   return {
-    provider: "delhivery",
+    provider: cfg.id,
     awb,
     status: normalize3plStatus(rawStatus),
     rawStatus,
@@ -1084,7 +1100,7 @@ async function amazonRates(
     const etdDate = r.promise?.deliveryWindow?.end ? String(r.promise.deliveryWindow.end).slice(0, 10) : null;
     const estDays = etdDate ? Math.max(1, Math.ceil((new Date(etdDate).getTime() - Date.now()) / 86_400_000)) : null;
     return {
-      provider: "amazon_shipping",
+      provider: cfg.id,
       providerName: cfg.name,
       mode: "live",
       courierCode: r.rateId,
@@ -1194,8 +1210,8 @@ async function amazonBook(
   }
   const pdfBase64 = doc?.packageDocuments?.[0]?.contents;
   return {
-    provider: "amazon_shipping",
-    carrierId: "amazon_shipping",
+    provider: cfg.id,
+    carrierId: cfg.id,
     carrierName: p.carrier?.name || "Amazon Shipping",
     serviceName: p.service?.name || input.serviceName || "Amazon Shipping Standard",
     awb,
@@ -1242,7 +1258,7 @@ async function amazonTrack(cfg: ProviderConfigRecord, awb: string): Promise<Live
     }));
   const latest = checkpoints[0];
   return {
-    provider: "amazon_shipping",
+    provider: cfg.id,
     awb,
     status: normalize3plStatus(rawStatus),
     rawStatus,
@@ -1272,30 +1288,43 @@ async function amazonCancel(cfg: ProviderConfigRecord, shipmentIdOrAwb: string):
 
 function customHeaders(creds: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+  if (creds.extraHeadersJson?.trim()) {
+    try {
+      const parsed = JSON.parse(creds.extraHeadersJson.trim()) as Record<string, unknown>;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === "string" && k.trim()) headers[k.trim()] = v;
+        }
+      }
+    } catch {
+      /* ignore invalid optional header JSON */
+    }
+  }
   if (creds.authHeader?.trim()) headers.Authorization = creds.authHeader.trim();
   return headers;
 }
 
 async function customRates(cfg: ProviderConfigRecord, input: RateLookupInput): Promise<ServiceabilityQuote[]> {
   const url = cfg.credentials.serviceabilityUrl?.trim();
-  if (!url) throw new Error("Custom 3PL Serviceability Endpoint URL is required in Live mode.");
+  if (!url) throw new Error(`${cfg.name}: Serviceability Endpoint URL is required in Live mode.`);
   const res = await fetch(url, {
     method: "POST",
     headers: customHeaders(cfg.credentials),
     body: JSON.stringify(input)
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Custom 3PL rate error: ${sanitizeJsonError(res.status, text)}`);
+  if (!res.ok) throw new Error(`${cfg.name} rate error: ${sanitizeJsonError(res.status, text)}`);
   const json = JSON.parse(text) as { quotes?: Partial<ServiceabilityQuote>[]; rate?: number; estimatedDays?: number };
+  const label = cfg.credentials.displayName || cfg.name;
   const list = Array.isArray(json.quotes)
     ? json.quotes
     : [{ rateInr: json.rate ?? 0, estimatedDays: json.estimatedDays ?? 4 }];
   return list.map((q, idx) => ({
-    provider: "custom",
-    providerName: cfg.credentials.displayName || cfg.name,
+    provider: cfg.id,
+    providerName: label,
     mode: "live",
-    courierCode: String(q.courierCode || `CUSTOM_${idx + 1}`),
-    courierName: String(q.courierName || cfg.credentials.displayName || "Custom Courier"),
+    courierCode: String(q.courierCode || `${cfg.id.toUpperCase()}_${idx + 1}`),
+    courierName: String(q.courierName || label),
     serviceName: String(q.serviceName || "Standard"),
     rateInr: Number(q.rateInr ?? 0),
     codAvailable: q.codAvailable ?? true,
@@ -1311,16 +1340,17 @@ async function customBook(
   settings: LogisticsSettings
 ): Promise<BookedShipmentOutput> {
   const url = cfg.credentials.bookUrl?.trim();
-  if (!url) throw new Error("Custom 3PL Book Shipment Endpoint URL is required in Live mode.");
+  if (!url) throw new Error(`${cfg.name}: Book Shipment Endpoint URL is required in Live mode.`);
   const res = await fetch(url, {
     method: "POST",
     headers: customHeaders(cfg.credentials),
     body: JSON.stringify({ order: input, pickup: settings })
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Custom 3PL booking error: ${sanitizeJsonError(res.status, text)}`);
+  if (!res.ok) throw new Error(`${cfg.name} booking error: ${sanitizeJsonError(res.status, text)}`);
   const json = JSON.parse(text) as {
     awb?: string;
+    waybill?: string;
     tracking_number?: string;
     tracking_url?: string;
     label_url?: string;
@@ -1328,12 +1358,13 @@ async function customBook(
     carrier_name?: string;
     rate?: number;
   };
-  const awb = json.awb || json.tracking_number;
-  if (!awb) throw new Error("Custom 3PL book response did not return an 'awb' or 'tracking_number'.");
+  const awb = json.awb || json.tracking_number || json.waybill;
+  if (!awb) throw new Error(`${cfg.name} book response did not return an 'awb', 'waybill', or 'tracking_number'.`);
+  const label = cfg.credentials.displayName || cfg.name;
   return {
-    provider: "custom",
-    carrierId: "custom",
-    carrierName: json.carrier_name || cfg.credentials.displayName || "Custom 3PL",
+    provider: cfg.id,
+    carrierId: cfg.id,
+    carrierName: json.carrier_name || label,
     serviceName: input.serviceName || "Standard",
     awb,
     trackingUrl: json.tracking_url || trackingUrlFromTemplate(cfg.credentials.trackingUrlTemplate, awb),
@@ -1351,11 +1382,11 @@ async function customBook(
 
 async function customTrack(cfg: ProviderConfigRecord, awb: string): Promise<LiveTrackingOutput> {
   const tpl = cfg.credentials.trackUrl?.trim();
-  if (!tpl) throw new Error("Custom 3PL Track Endpoint URL is required in Live mode.");
+  if (!tpl) throw new Error(`${cfg.name}: Track Endpoint URL is required in Live mode.`);
   const url = tpl.replace(/\{tracking\}/gi, encodeURIComponent(awb));
   const res = await fetch(url, { headers: customHeaders(cfg.credentials) });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Custom 3PL track error: ${sanitizeJsonError(res.status, text)}`);
+  if (!res.ok) throw new Error(`${cfg.name} track error: ${sanitizeJsonError(res.status, text)}`);
   const json = JSON.parse(text) as {
     status?: string;
     location?: string;
@@ -1364,7 +1395,7 @@ async function customTrack(cfg: ProviderConfigRecord, awb: string): Promise<Live
     checkpoints?: TrackingCheckpoint[];
   };
   return {
-    provider: "custom",
+    provider: cfg.id,
     awb,
     status: normalize3plStatus(json.status),
     rawStatus: json.status || "IN_TRANSIT",
@@ -1377,16 +1408,23 @@ async function customTrack(cfg: ProviderConfigRecord, awb: string): Promise<Live
   };
 }
 
-async function customCancel(cfg: ProviderConfigRecord, awb: string): Promise<void> {
-  const url = cfg.credentials.cancelUrl?.trim();
-  if (!url) throw new Error("Custom 3PL Cancel Endpoint URL is required in Live mode.");
+async function customCancel(
+  cfg: ProviderConfigRecord,
+  awb: string,
+  options?: { action?: "cancel" | "rto"; reason?: string }
+): Promise<void> {
+  const action = options?.action ?? "cancel";
+  const url =
+    (action === "rto" ? cfg.credentials.rtoUrl?.trim() : "") ||
+    cfg.credentials.cancelUrl?.trim();
+  if (!url) throw new Error(`${cfg.name}: ${action === "rto" ? "RTO / " : ""}Cancel Endpoint URL is required in Live mode.`);
   const res = await fetch(url, {
     method: "POST",
     headers: customHeaders(cfg.credentials),
-    body: JSON.stringify({ awb })
+    body: JSON.stringify({ awb, action, reason: options?.reason ?? "Cancelled" })
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Custom 3PL cancel error: ${sanitizeJsonError(res.status, text)}`);
+  if (!res.ok) throw new Error(`${cfg.name} ${action} error: ${sanitizeJsonError(res.status, text)}`);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1394,34 +1432,32 @@ async function customCancel(cfg: ProviderConfigRecord, awb: string): Promise<voi
 /* -------------------------------------------------------------------------- */
 
 export async function testProviderConnection(cfg: ProviderConfigRecord): Promise<{ ok: boolean; message: string }> {
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   if (cfg.mode === "sandbox") {
     return {
       ok: true,
       message: `${cfg.name} is running in Sandbox Simulation mode (safe test quotes, AWBs & tracking). Add live keys and switch to Live when ready.`
     };
   }
-  if (cfg.id === "shiprocket") {
+  if (adapter === "shiprocket") {
     await shiprocketToken(cfg.credentials);
-    return { ok: true, message: "Shiprocket Live authentication succeeded and Bearer token acquired." };
+    return { ok: true, message: `${cfg.name} Live authentication succeeded and Bearer token acquired.` };
   }
-  if (cfg.id === "delhivery") {
+  if (adapter === "delhivery") {
     const token = delhiveryToken(cfg.credentials);
     const host = delhiveryHost(cfg.credentials);
     const res = await fetch(`${host}/c/api/pin-codes/json/?filter_codes=382405`, {
       headers: { Authorization: `Token ${token}`, Accept: "application/json" }
     });
     if (!res.ok) throw new Error(`Delhivery returned HTTP ${res.status}`);
-    return { ok: true, message: `Delhivery token verified against ${host}.` };
+    return { ok: true, message: `${cfg.name} token verified against ${host}.` };
   }
-  if (cfg.id === "amazon_shipping") {
+  if (adapter === "amazon_shipping") {
     await amazonAccessToken(cfg.credentials);
-    return { ok: true, message: "Amazon Shipping LWA OAuth refresh token verified." };
+    return { ok: true, message: `${cfg.name} LWA OAuth refresh token verified.` };
   }
-  if (cfg.id === "custom") {
-    if (!cfg.credentials.bookUrl?.trim()) throw new Error("Enter at least the Create Shipment / Book Endpoint URL.");
-    return { ok: true, message: "Custom 3PL endpoint configuration saved." };
-  }
-  return { ok: true, message: "Provider verified." };
+  if (!cfg.credentials.bookUrl?.trim()) throw new Error("Enter at least the Create Shipment / AWB Endpoint URL.");
+  return { ok: true, message: `${cfg.name} endpoint configuration verified.` };
 }
 
 export async function fetchProviderRates(
@@ -1430,9 +1466,10 @@ export async function fetchProviderRates(
   settings: LogisticsSettings
 ): Promise<ServiceabilityQuote[]> {
   if (cfg.mode === "sandbox") return simulateRates(cfg, input);
-  if (cfg.id === "shiprocket") return shiprocketRates(cfg, input);
-  if (cfg.id === "delhivery") return delhiveryRates(cfg, input);
-  if (cfg.id === "amazon_shipping") return amazonRates(cfg, input, settings);
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
+  if (adapter === "shiprocket") return shiprocketRates(cfg, input);
+  if (adapter === "delhivery") return delhiveryRates(cfg, input);
+  if (adapter === "amazon_shipping") return amazonRates(cfg, input, settings);
   return customRates(cfg, input);
 }
 
@@ -1442,9 +1479,10 @@ export async function bookWithProvider(
   settings: LogisticsSettings
 ): Promise<BookedShipmentOutput> {
   if (cfg.mode === "sandbox") return simulateBook(cfg, input, settings);
-  if (cfg.id === "shiprocket") return shiprocketBook(cfg, input, settings);
-  if (cfg.id === "delhivery") return delhiveryBook(cfg, input, settings);
-  if (cfg.id === "amazon_shipping") return amazonBook(cfg, input, settings);
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
+  if (adapter === "shiprocket") return shiprocketBook(cfg, input, settings);
+  if (adapter === "delhivery") return delhiveryBook(cfg, input, settings);
+  if (adapter === "amazon_shipping") return amazonBook(cfg, input, settings);
   return customBook(cfg, input, settings);
 }
 
@@ -1454,20 +1492,23 @@ export async function trackWithProvider(
   currentStatus?: string | null
 ): Promise<LiveTrackingOutput> {
   if (cfg.mode === "sandbox") return simulateTrack(cfg, awb, currentStatus);
-  if (cfg.id === "shiprocket") return shiprocketTrack(cfg, awb);
-  if (cfg.id === "delhivery") return delhiveryTrack(cfg, awb);
-  if (cfg.id === "amazon_shipping") return amazonTrack(cfg, awb);
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
+  if (adapter === "shiprocket") return shiprocketTrack(cfg, awb);
+  if (adapter === "delhivery") return delhiveryTrack(cfg, awb);
+  if (adapter === "amazon_shipping") return amazonTrack(cfg, awb);
   return customTrack(cfg, awb);
 }
 
 export async function cancelWithProvider(
   cfg: ProviderConfigRecord,
   awb: string,
-  providerShipmentId?: string | null
+  providerShipmentId?: string | null,
+  options?: { action?: "cancel" | "rto"; reason?: string }
 ): Promise<void> {
   if (cfg.mode === "sandbox") return;
-  if (cfg.id === "shiprocket") return shiprocketCancel(cfg, awb);
-  if (cfg.id === "delhivery") return delhiveryCancel(cfg, awb);
-  if (cfg.id === "amazon_shipping") return amazonCancel(cfg, providerShipmentId || awb);
-  return customCancel(cfg, awb);
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
+  if (adapter === "shiprocket") return shiprocketCancel(cfg, awb);
+  if (adapter === "delhivery") return delhiveryCancel(cfg, awb);
+  if (adapter === "amazon_shipping") return amazonCancel(cfg, providerShipmentId || awb);
+  return customCancel(cfg, awb, options);
 }

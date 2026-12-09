@@ -82,6 +82,7 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
   const parcel = estimateParcel(bundle.items ?? [], settings);
   const weightKg = Math.max(0.5, Math.round((parcel.weightGrams / 1000) * 100) / 100);
   const creds = (prov.credentials ?? {}) as Record<string, string>;
+  const adapter = String(prov.adapter_type || prov.id || "custom");
   const schedulePickup = settings.autoSchedulePickup !== false;
 
   if (!/^[1-9][0-9]{5}$/.test(dropPin)) {
@@ -90,24 +91,27 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
 
   // Sandbox mode simulation
   if (prov.mode !== "live") {
-    const prefix = prov.id === "shiprocket" ? "SR" : prov.id === "delhivery" ? "DLV" : prov.id === "amazon_shipping" ? "AMZ" : "C3P";
+    const prefix = adapter === "shiprocket" ? "SR" : adapter === "delhivery" ? "DLV" : adapter === "amazon_shipping" ? "AMZ" : "C3P";
     const suffix = `${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 899)}`;
     const awb = `${prefix}${suffix}`;
+    const customTpl = String(creds.trackingUrlTemplate ?? "").trim();
     const tpl =
-      prov.id === "shiprocket"
+      adapter === "shiprocket"
         ? `https://shiprocket.co/tracking/${awb}`
-        : prov.id === "delhivery"
+        : adapter === "delhivery"
           ? `https://www.delhivery.com/track/package/${awb}`
-          : prov.id === "amazon_shipping"
+          : adapter === "amazon_shipping"
             ? `https://track.amazon.in/tracking/${awb}`
-            : `https://track.example.com/${awb}`;
+            : customTpl
+              ? customTpl.replace(/\{tracking\}/g, encodeURIComponent(awb))
+              : `https://track.example.com/${awb}`;
     const factor = originPin.slice(0, 2) === dropPin.slice(0, 2) ? 1 : 1.35;
     const rate = Math.round((78 + weightKg * 46) * factor + (o.payment_method === "cod" ? 45 : 0));
 
     return {
       provider: prov.id,
       carrierId: prov.id,
-      carrierName: `${prov.name} (Sandbox)`,
+      carrierName: `${creds.displayName || prov.name} (Sandbox)`,
       serviceName: "Auto Assigned",
       awb,
       trackingUrl: tpl,
@@ -123,7 +127,7 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
     };
   }
 
-  if (prov.id === "shiprocket") {
+  if (adapter === "shiprocket") {
     const email = (creds.email || Deno.env.get("SHIPROCKET_EMAIL") || "").trim();
     const password = (creds.password || Deno.env.get("SHIPROCKET_PASSWORD") || "").trim();
     if (!email || !password) throw new Error("Shiprocket Live credentials missing.");
@@ -195,9 +199,9 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
     }
 
     return {
-      provider: "shiprocket",
-      carrierId: "shiprocket",
-      carrierName: `Shiprocket · ${awbJson.response.data.courier_name || "Auto"}`,
+      provider: prov.id,
+      carrierId: prov.id,
+      carrierName: `${prov.name} · ${awbJson.response.data.courier_name || "Auto"}`,
       serviceName: "Auto Assigned",
       awb,
       trackingUrl: `https://shiprocket.co/tracking/${awb}`,
@@ -213,7 +217,7 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
     };
   }
 
-  if (prov.id === "delhivery") {
+  if (adapter === "delhivery") {
     const token = (creds.apiToken || Deno.env.get("DELHIVERY_API_TOKEN") || "").trim();
     if (!token) throw new Error("Delhivery Live token missing.");
     const host = String(creds.useStaging ?? "").toLowerCase() === "true" ? "https://staging-express.delhivery.com" : "https://track.delhivery.com";
@@ -248,9 +252,9 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
     const awb = j?.packages?.[0]?.waybill;
     if (!res.ok || !j.success || !awb) throw new Error(`Delhivery manifest failed: ${j.rmk || res.status}`);
     return {
-      provider: "delhivery",
-      carrierId: "delhivery",
-      carrierName: "Delhivery Surface",
+      provider: prov.id,
+      carrierId: prov.id,
+      carrierName: prov.name || "Delhivery Surface",
       serviceName: "Surface",
       awb,
       trackingUrl: `https://www.delhivery.com/track/package/${awb}`,
@@ -266,7 +270,67 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
     };
   }
 
-  throw new Error(`Provider ${prov.id} live background auto-booking requires manual booking or Admin trigger.`);
+  if (adapter === "custom") {
+    const bookUrl = String(creds.bookUrl ?? "").trim();
+    if (!bookUrl) throw new Error(`${prov.name || prov.id} live Book Shipment URL is missing.`);
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+    if (String(creds.extraHeadersJson ?? "").trim()) {
+      try {
+        const parsed = JSON.parse(String(creds.extraHeadersJson).trim()) as Record<string, unknown>;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const [k, v] of Object.entries(parsed)) {
+            if (typeof v === "string" && k.trim()) headers[k.trim()] = v;
+          }
+        }
+      } catch {
+        /* ignore malformed extraHeadersJson */
+      }
+    }
+    if (String(creds.authHeader ?? "").trim()) headers.Authorization = String(creds.authHeader).trim();
+
+    const res = await fetch(bookUrl, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        order: {
+          orderId: o.id,
+          orderNumber: o.order_number,
+          paymentMethod: o.payment_method,
+          declaredValueInr: o.total_inr,
+          deliveryAddress: addr,
+          items: bundle.items ?? [],
+          parcel
+        },
+        pickup: settings
+      })
+    });
+    const j = await res.json().catch(() => ({}));
+    const awb = j?.awb || j?.tracking_number || j?.waybill;
+    if (!res.ok || !awb) throw new Error(`${prov.name || prov.id} live book failed (${res.status}).`);
+    const customTpl = String(creds.trackingUrlTemplate ?? "").trim();
+    return {
+      provider: prov.id,
+      carrierId: prov.id,
+      carrierName: String(j.carrier_name || creds.displayName || prov.name),
+      serviceName: "Auto Assigned",
+      awb: String(awb),
+      trackingUrl: String(
+        j.tracking_url ||
+          (customTpl ? customTpl.replace(/\{tracking\}/g, encodeURIComponent(String(awb))) : `https://track.example.com/${awb}`)
+      ),
+      providerOrderId: o.order_number,
+      providerShipmentId: String(j.shipment_id || awb),
+      labelUrl: j.label_url ? String(j.label_url) : null,
+      pickupToken: null,
+      shippingCostInr: typeof j.rate === "number" ? j.rate : null,
+      parcel,
+      etaFrom: null,
+      etaTo: null,
+      raw: j
+    };
+  }
+
+  throw new Error(`Provider ${prov.name || prov.id} live background auto-booking requires manual booking or Admin trigger.`);
 }
 
 Deno.serve(async (req) => {
@@ -295,7 +359,7 @@ Deno.serve(async (req) => {
   if (dueOrders.length === 0) return json(req, { ok: true, processed: 0, assigned: 0, failed: 0 });
 
   const settings = (cfgRaw?.value && typeof cfgRaw.value === "object" ? cfgRaw.value : {}) as Record<string, unknown>;
-  const providers = (provsRaw ?? []) as { id: string; name: string; priority: number }[];
+  const providers = (provsRaw ?? []) as { id: string; adapter_type?: string | null; name: string; priority: number }[];
   if (providers.length === 0) return json(req, { ok: true, processed: 0, message: "no_enabled_providers" });
 
   const preferredId = String(settings.defaultProvider ?? "shiprocket");

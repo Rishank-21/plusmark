@@ -36,6 +36,7 @@ export interface AgentToolOutcome {
   data?: unknown;
   mutated?: boolean;
   mutatedSlug?: string;
+  mutatedSlugs?: string[];
   links?: AgentToolLink[];
   tableTitle?: string;
   tableRows?: Record<string, unknown>[];
@@ -310,6 +311,9 @@ export async function executeAdminTool(
             .map((r: { related_product_id: string }) => ({ id: r.related_product_id, ...(peerNames.get(r.related_product_id) ?? {}) })),
           moreLikeThis: (rel ?? [])
             .filter((r: { kind: string }) => r.kind === "also_bought")
+            .map((r: { related_product_id: string }) => ({ id: r.related_product_id, ...(peerNames.get(r.related_product_id) ?? {}) })),
+          boughtTogether: (rel ?? [])
+            .filter((r: { kind: string }) => r.kind === "bought_together")
             .map((r: { related_product_id: string }) => ({ id: r.related_product_id, ...(peerNames.get(r.related_product_id) ?? {}) }))
         };
         return finalize({
@@ -403,11 +407,29 @@ export async function executeAdminTool(
           }
 
           if (Array.isArray(args.variant_updates)) {
+            const { data: existingOpts } = await client
+              .from("product_options")
+              .select("name")
+              .eq("product_id", existing.id);
+            const hasDefinedOptions = (existingOpts ?? []).length > 0;
+            const normLabel = (v: unknown) =>
+              String(v ?? "")
+                .toLowerCase()
+                .replace(/×/g, "x")
+                .replace(/\s+/g, " ")
+                .trim();
+
             for (const updRaw of args.variant_updates) {
               const upd = updRaw as Record<string, unknown>;
               const sku = String(upd.sku ?? "").trim();
-              if (!sku) continue;
-              const idx = nextVariants.findIndex((v) => String(v.sku).toLowerCase() === sku.toLowerCase());
+              const titleNorm = normLabel(upd.title);
+              if (!sku && !titleNorm) continue;
+
+              const idx = nextVariants.findIndex((v) => {
+                if (sku && String(v.sku).toLowerCase() === sku.toLowerCase()) return true;
+                if (titleNorm && normLabel(v.title) === titleNorm) return true;
+                return false;
+              });
               if (idx >= 0) {
                 nextVariants[idx] = {
                   ...nextVariants[idx],
@@ -417,10 +439,52 @@ export async function executeAdminTool(
                   ...(upd.stock !== undefined ? { stock: Math.max(0, Math.round(Number(upd.stock))) } : {}),
                   ...(upd.available !== undefined ? { available: Boolean(upd.available) } : {})
                 };
+              } else if (hasDefinedOptions) {
+                const optName = String(existingOpts![0].name);
+                const newVal = String(upd.title ?? sku).trim();
+                const optionMap: Record<string, string> = existingOpts!.length === 1 ? { [optName]: newVal } : {};
+                if (existingOpts!.length !== 1) {
+                  return finalize({
+                    ok: false,
+                    summary: `Variant "${sku || upd.title}" does not exist yet on a multi-option product. Add new option combinations in Product Editor first.`
+                  });
+                }
+                const { data: optRow } = await client
+                  .from("product_options")
+                  .select("id")
+                  .eq("product_id", existing.id)
+                  .eq("name", optName)
+                  .maybeSingle();
+                if (optRow?.id) {
+                  const { data: optVals } = await client
+                    .from("product_option_values")
+                    .select("value")
+                    .eq("option_id", optRow.id);
+                  const hasVal = (optVals ?? []).some((ov: { value: string }) => normLabel(ov.value) === normLabel(newVal));
+                  if (!hasVal) {
+                    return finalize({
+                      ok: false,
+                      summary: `Size/option value "${newVal}" is not in "${optName}" options yet. Pass exact existing variant SKU/title, or add "${newVal}" in Product Editor first.`
+                    });
+                  }
+                }
+                nextVariants.push({
+                  sku: sku || `${existing.slug.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10)}-${nextVariants.length + 1}`,
+                  title: newVal,
+                  options: optionMap,
+                  price_mode: upd.price_inr !== undefined ? "fixed" : "on_request",
+                  price_inr: upd.price_inr !== undefined ? Number(upd.price_inr) : null,
+                  compare_at_inr: upd.compare_at_inr !== undefined ? Number(upd.compare_at_inr) : null,
+                  stock: upd.stock !== undefined ? Math.max(0, Math.round(Number(upd.stock))) : 0,
+                  track_inventory: false,
+                  allow_backorder: true,
+                  available: upd.available !== undefined ? Boolean(upd.available) : true,
+                  pack_qty: 1
+                });
               } else {
                 const title = String(upd.title ?? sku);
                 nextVariants.push({
-                  sku,
+                  sku: sku || `${existing.slug.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10)}-${nextVariants.length + 1}`,
                   title,
                   options: {},
                   price_mode: upd.price_inr !== undefined ? "fixed" : "on_request",
@@ -497,11 +561,17 @@ export async function executeAdminTool(
         }
         revalidateCatalogAndSite(currentSlug || undefined);
 
+        const changedKeys = [
+          ...scalarFields.filter((f) => args[f] !== undefined),
+          ...(hasMpUpdate ? ["marketplace"] : []),
+          ...(hasSeoArgs ? ["seo"] : []),
+          ...(args.discount_percent_all !== undefined || Array.isArray(args.variant_updates) ? ["variants"] : [])
+        ];
         const displayName = String(payload.name ?? existing?.name ?? currentSlug);
         return finalize({
           ok: true,
-          summary: `${existing ? "Updated" : "Created"} product "${displayName}".`,
-          data: { id: savedId, slug: currentSlug, name: displayName },
+          summary: `${existing ? "Updated" : "Created"} "${displayName}"${changedKeys.length > 0 ? ` (${changedKeys.join(", ")})` : ""}.`,
+          data: { id: savedId, slug: currentSlug, name: displayName, updatedFields: changedKeys },
           mutated: true,
           mutatedSlug: currentSlug || undefined,
           links: currentSlug ? [{ label: `Open ${displayName}`, href: `/admin/products/${currentSlug}/edit` }] : undefined
@@ -524,6 +594,9 @@ export async function executeAdminTool(
           .map((r: { related_product_id: string }) => r.related_product_id);
         const existingMore = (currentRel ?? [])
           .filter((r: { kind: string }) => r.kind === "also_bought")
+          .map((r: { related_product_id: string }) => r.related_product_id);
+        const existingBoughtTogether = (currentRel ?? [])
+          .filter((r: { kind: string }) => r.kind === "bought_together")
           .map((r: { related_product_id: string }) => r.related_product_id);
 
         const applyMode = (cur: string[], incomingIds: string[], cap: number): string[] => {
@@ -566,8 +639,21 @@ export async function executeAdminTool(
           summaryParts.push(`More Like This (${nextIds.length}): ${resolved.map((r) => r.name).join(", ") || "cleared"}`);
         }
 
+        if (Array.isArray(args.boughtTogetherRefs)) {
+          const { resolved, unresolved } = await resolveProductList(client, args.boughtTogetherRefs.map(String));
+          unresolvedAll.push(...unresolved);
+          const nextIds = applyMode(existingBoughtTogether, resolved.map((r) => r.id), 12);
+          const { error } = await client.rpc("admin_set_relations", {
+            p_product_id: target.id,
+            p_kind: "bought_together",
+            p_related: nextIds
+          });
+          if (error) return finalize({ ok: false, summary: error.message });
+          summaryParts.push(`Frequently Bought Together (${nextIds.length}): ${resolved.map((r) => r.name).join(", ") || "cleared"}`);
+        }
+
         if (summaryParts.length === 0) {
-          return finalize({ ok: false, summary: "Provide compareRefs and/or moreLikeThisRefs." });
+          return finalize({ ok: false, summary: "Provide compareRefs, moreLikeThisRefs, and/or boughtTogetherRefs." });
         }
 
         revalidateCatalogAndSite(target.slug);
@@ -732,7 +818,9 @@ export async function executeAdminTool(
           ok: true,
           summary: `Completed '${action}' on ${resolved.length} product(s): ${resolved.map((p) => p.name).join(", ")}.`,
           data: { affected: resolved, unresolved },
-          mutated: true
+          mutated: true,
+          mutatedSlug: resolved.length === 1 ? resolved[0].slug : undefined,
+          mutatedSlugs: resolved.map((p) => p.slug)
         });
       }
 

@@ -56,16 +56,13 @@ export async function POST(request: Request) {
     .from("orders")
     .select(
       "id,order_number,placed_at,paid_at,status,payment_method,total_inr,email,shipping_address,fulfilment_mode,auto_dispatch_state,auto_dispatch_eligible_at"
-    )
-    .in("status", ["placed", "confirmed", "processing"]);
+    );
 
   if (body.orderId) {
     query = query.eq("id", body.orderId);
-    if (!body.forceImmediate) {
-      query = query.neq("fulfilment_mode", "manual");
-    }
   } else {
     query = query
+      .in("status", ["ready_to_dispatch", "processing"])
       .neq("fulfilment_mode", "manual")
       .in("auto_dispatch_state", ["waiting_window", "ready"])
       .lte("auto_dispatch_eligible_at", new Date().toISOString())
@@ -108,6 +105,18 @@ export async function POST(request: Request) {
 
   for (const o of orders) {
     try {
+      if (!["ready_to_dispatch", "processing"].includes(o.status)) {
+        const msg = `Mark order as "Ready to dispatch" before assigning a 3PL courier (current: ${o.status.replace(/_/g, " ")}).`;
+        if (body.orderId) {
+          return NextResponse.json({ error: msg }, { status: 400 });
+        }
+        continue;
+      }
+
+      if (!body.forceImmediate && o.fulfilment_mode === "manual") {
+        continue;
+      }
+
       if (!body.forceImmediate && o.fulfilment_mode === "inherit" && state.settings.defaultFulfilmentMode === "manual") {
         await client.rpc("admin_set_order_fulfilment", { p_order_id: o.id, p_mode: "manual", p_assign_now: false });
         continue;
@@ -184,16 +193,6 @@ export async function POST(request: Request) {
         (chosen ? enabledProviders.find((p) => p.id === chosen.provider) : null) ??
         enabledProviders.find((p) => p.id === state.settings.defaultProvider) ??
         enabledProviders[0];
-
-      // If COD order is still 'placed', confirm it before booking shipment
-      if (o.status === "placed") {
-        await client.rpc("admin_set_order_status", {
-          p_order_id: o.id,
-          p_status: "confirmed",
-          p_note: "Confirmed for 3PL dispatch",
-          p_notify: false
-        });
-      }
 
       const booked = await bookWithProvider(
         provCfg,

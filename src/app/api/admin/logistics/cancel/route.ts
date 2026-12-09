@@ -10,7 +10,11 @@ export async function POST(request: Request) {
   const auth = await verifyCallerAdmin(request);
   if (!auth.ok) return auth.response;
 
-  const body = (await request.json().catch(() => ({}))) as { shipmentId?: string };
+  const body = (await request.json().catch(() => ({}))) as {
+    shipmentId?: string;
+    mode?: "cancel" | "rto";
+    reason?: string;
+  };
   if (!body.shipmentId) {
     return NextResponse.json({ error: "shipmentId is required." }, { status: 400 });
   }
@@ -29,44 +33,58 @@ export async function POST(request: Request) {
   const row = sh as {
     id: string;
     order_id: string;
+    status: string;
     tracking_number: string | null;
     provider: string | null;
     provider_shipment_id: string | null;
     carrier_id: string | null;
+    carrier_name: string | null;
   };
-  if (!row.tracking_number) {
-    return NextResponse.json({ error: "Shipment has no AWB number." }, { status: 400 });
-  }
 
-  const provId = (
-    row.provider && row.provider !== "manual"
-      ? row.provider
-      : row.carrier_id || "shiprocket"
-  ) as LogisticsProviderId;
+  const isTransit = ["dispatched", "in_transit", "out_for_delivery"].includes(row.status);
+  const actionMode: "cancel" | "rto" = body.mode === "rto" ? "rto" : body.mode === "cancel" ? "cancel" : isTransit ? "rto" : "cancel";
+  const reason = (body.reason ?? "").trim() || (actionMode === "rto" ? "Admin signalled RTO on the way" : "Admin cancelled shipment before pickup");
+  const isManualOnly = !row.provider || row.provider === "manual";
 
   const state = await loadLogisticsState(client);
-  const provCfg = state.providers.find((p) => p.id === provId);
-  if (provCfg) {
+  const provCfg = !isManualOnly
+    ? state.providers.find((p) => p.id === (row.provider as LogisticsProviderId))
+    : undefined;
+
+  if (!isManualOnly && row.tracking_number && provCfg) {
     try {
-      await cancelWithProvider(provCfg, row.tracking_number, row.provider_shipment_id);
+      await cancelWithProvider(provCfg, row.tracking_number, row.provider_shipment_id, {
+        action: actionMode,
+        reason
+      });
     } catch (err) {
       return NextResponse.json(
-        { error: err instanceof Error ? err.message : "Could not cancel AWB with carrier." },
+        { error: err instanceof Error ? err.message : `Could not ${actionMode} AWB with courier.` },
         { status: 400 }
       );
     }
   }
 
-  const { error: updErr } = await client.rpc("admin_sync_shipment_tracking", {
+  const carrierLabel = provCfg?.name ?? row.carrier_name ?? row.carrier_id ?? "Courier";
+  const activity =
+    actionMode === "rto"
+      ? isManualOnly
+        ? `Manual RTO requested (${carrierLabel}): ${reason}`
+        : `RTO / Return to Origin signalled via ${carrierLabel}${provCfg?.mode === "sandbox" ? " (Sandbox)" : ""}`
+      : isManualOnly
+        ? `Manual shipment cancelled: ${reason}`
+        : `Shipment cancelled via ${carrierLabel}${provCfg?.mode === "sandbox" ? " (Sandbox)" : ""}`;
+
+  const { error: rtoErr } = await client.rpc("admin_mark_shipment_rto" as never, {
     p_shipment_id: row.id,
-    p_status: "failed",
-    p_location: state.settings.city,
-    p_activity: `Shipment cancelled via ${provCfg?.name ?? provId}`,
-    p_event_time: new Date().toISOString()
-  });
-  if (updErr) {
-    return NextResponse.json({ error: updErr.message }, { status: 400 });
+    p_status: actionMode === "rto" ? "returned" : "failed",
+    p_activity: activity,
+    p_provider_status: isManualOnly ? "manual_rto_noted" : `${provCfg?.id ?? "3pl"}_${actionMode}_sent`,
+    p_raw: { actionMode, reason, signalledAt: new Date().toISOString() }
+  } as never);
+  if (rtoErr) {
+    return NextResponse.json({ error: rtoErr.message }, { status: 400 });
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, mode: actionMode, status: actionMode === "rto" ? "returned" : "failed", activity });
 }

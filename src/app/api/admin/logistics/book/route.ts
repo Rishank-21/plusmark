@@ -75,9 +75,9 @@ export async function POST(request: Request) {
     }[];
   };
 
-  if (!["confirmed", "processing", "dispatched"].includes(d.order.status)) {
+  if (!["ready_to_dispatch", "processing", "dispatched"].includes(d.order.status)) {
     return NextResponse.json(
-      { error: `Order in status "${d.order.status}" cannot be dispatched yet. Confirm or pack first.` },
+      { error: `Mark order as "Ready to dispatch" first before assigning a delivery partner (current: "${d.order.status.replace(/_/g, " ")}").` },
       { status: 400 }
     );
   }

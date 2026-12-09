@@ -37,6 +37,9 @@ export interface ShipmentRowLite {
   height_cm?: number | null;
   shipping_cost_inr?: number | null;
   last_tracked_at?: string | null;
+  rto_requested_at?: string | null;
+  rto_reason?: string | null;
+  rto_provider_status?: string | null;
   tracking_events?: TrackingCheckpoint[] | null;
 }
 
@@ -64,7 +67,7 @@ export function Order3plDispatchPanel({
   onReload: () => void;
 }) {
   const toast = useToast();
-  const canBook = ["confirmed", "processing", "dispatched"].includes(orderStatus);
+  const canBook = ["ready_to_dispatch", "processing", "dispatched"].includes(orderStatus);
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [weightKg, setWeightKg] = useState("3.5");
@@ -165,18 +168,19 @@ export function Order3plDispatchPanel({
     }
   };
 
-  const cancelAwb = async (shipmentId: string, awb?: string | null) => {
-    if (!window.confirm(`Cancel AWB ${awb || ""}?`)) return;
+  const cancelAwb = async (shipmentId: string, awb?: string | null, mode: "cancel" | "rto" = "cancel") => {
+    const label = mode === "rto" ? `Signal RTO (Return to Origin) for ${awb || "this shipment"}?` : `Cancel AWB ${awb || ""}?`;
+    if (!window.confirm(label)) return;
     setCancellingId(shipmentId);
     try {
-      await adminFetchJson("/api/admin/logistics/cancel", {
+      const res = await adminFetchJson<{ activity?: string }>("/api/admin/logistics/cancel", {
         method: "POST",
-        body: JSON.stringify({ shipmentId })
+        body: JSON.stringify({ shipmentId, mode })
       });
-      toast.push("Shipment cancelled.", "success");
+      toast.push(res.activity || (mode === "rto" ? "RTO signalled to courier." : "Shipment cancelled."), "success");
       onReload();
     } catch (e) {
-      toast.push(e instanceof Error ? e.message : "Cancel failed.", "error");
+      toast.push(e instanceof Error ? e.message : "Cancel / RTO failed.", "error");
     } finally {
       setCancellingId(null);
     }
@@ -226,6 +230,9 @@ export function Order3plDispatchPanel({
                       )}
                       {s.pickup_token && <span>Pickup {s.pickup_token}</span>}
                       {s.shipping_cost_inr != null && <span>Freight {inr(s.shipping_cost_inr)}</span>}
+                      {s.rto_requested_at && (
+                        <span className="font-medium text-amber-800">RTO signalled {when(s.rto_requested_at)}</span>
+                      )}
                     </div>
                   </div>
 
@@ -275,17 +282,27 @@ export function Order3plDispatchPanel({
                         Edit
                       </Button>
                     )}
-                    {is3pl && s.tracking_number && !["delivered", "failed", "returned"].includes(s.status) && (
+                    {!["delivered", "failed", "returned"].includes(s.status) && (
                       <Button
                         size="sm"
                         variant="quiet"
                         className="h-8 rounded-full px-2.5 text-caption text-danger"
                         loading={cancellingId === s.id}
                         disabled={cancellingId === s.id}
-                        onClick={() => void cancelAwb(s.id, s.tracking_number)}
+                        onClick={() =>
+                          void cancelAwb(
+                            s.id,
+                            s.tracking_number,
+                            ["dispatched", "in_transit", "out_for_delivery"].includes(s.status) ? "rto" : "cancel"
+                          )
+                        }
                       >
                         <XCircle className="size-3" aria-hidden />
-                        Cancel AWB
+                        {["dispatched", "in_transit", "out_for_delivery"].includes(s.status)
+                          ? is3pl
+                            ? "Signal RTO"
+                            : "Mark RTO"
+                          : "Cancel AWB"}
                       </Button>
                     )}
                     {onDeleteShipment && (

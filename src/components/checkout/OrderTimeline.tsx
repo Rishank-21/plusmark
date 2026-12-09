@@ -8,7 +8,10 @@ import type { Order, OrderStatus } from "@/types";
 const STEP_ICONS: Record<string, typeof Check> = {
   placed: Circle,
   confirmed: Check,
+  ready_to_pack: Package,
+  packed: Package,
   processing: Package,
+  ready_to_dispatch: Package,
   dispatched: Truck,
   out_for_delivery: Truck,
   delivered: Home,

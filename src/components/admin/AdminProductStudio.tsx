@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -94,6 +94,8 @@ export function AdminProductStudio({
   setCompare,
   alsoBought,
   setAlsoBought,
+  boughtTogether = [],
+  setBoughtTogether,
   showReviews = true,
   onChangeShowReviews,
   compareMeta,
@@ -125,6 +127,8 @@ export function AdminProductStudio({
   onOpenCollectionPicker,
   onOpenComparePicker,
   onOpenAlsoBoughtPicker,
+  onOpenBoughtTogetherPicker,
+  onOpenFrameSidebar,
   onPatchVariant,
   onApplyBulkDiscount,
   onDiscountVariantRow,
@@ -153,6 +157,8 @@ export function AdminProductStudio({
   setCompare: (ids: string[]) => void;
   alsoBought: string[];
   setAlsoBought: (ids: string[]) => void;
+  boughtTogether?: string[];
+  setBoughtTogether?: (ids: string[]) => void;
   compareMeta: ProductCompareMeta;
   setCompareMeta: (next: ProductCompareMeta) => void;
   showReviews?: boolean;
@@ -184,6 +190,12 @@ export function AdminProductStudio({
   onOpenCollectionPicker?: () => void;
   onOpenComparePicker?: () => void;
   onOpenAlsoBoughtPicker?: () => void;
+  onOpenBoughtTogetherPicker?: () => void;
+  onOpenFrameSidebar?: (
+    tierId: "metallic-premium" | "eco-premium" | "deluxe-standard" | "eco-regular",
+    tierLabel: string,
+    currentLinkedSlug: string | null
+  ) => void;
   onPatchVariant: (i: number, patch: Partial<Variant>) => void;
   onApplyBulkDiscount: (pct: number) => void;
   onDiscountVariantRow: (v: Variant, pct: number) => Variant;
@@ -202,6 +214,26 @@ export function AdminProductStudio({
   );
   const [activeMenuTab, setActiveMenuTab] = useState<"details" | "delivery" | "care" | "reviews" | "showcase" | "compare" | "seo" | null>("details");
   const [topDrawer, setTopDrawer] = useState<"basics" | "tax" | "sizes" | null>(id ? null : "basics");
+
+  useEffect(() => {
+    if (form.amazon_url || form.flipkart_url || form.amazon_price_inr || form.flipkart_price_inr) {
+      setShowMarketplaceBox(true);
+    }
+  }, [form.amazon_url, form.flipkart_url, form.amazon_price_inr, form.flipkart_price_inr]);
+
+  useEffect(() => {
+    const onFocusTab = (ev: Event) => {
+      const next = (ev as CustomEvent<{ tab?: "compare" | "seo" | "details" } | undefined>).detail?.tab;
+      if (next) {
+        setActiveMenuTab(next);
+        window.setTimeout(() => {
+          document.getElementById("studio-details-menu")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 60);
+      }
+    };
+    window.addEventListener("pm-studio-focus-tab", onFocusTab);
+    return () => window.removeEventListener("pm-studio-focus-tab", onFocusTab);
+  }, []);
   const [customSizeLabel, setCustomSizeLabel] = useState("");
   const [customSizePrice, setCustomSizePrice] = useState("");
   const [customSizeStock, setCustomSizeStock] = useState("");
@@ -317,6 +349,7 @@ export function AdminProductStudio({
     { label: `Sizes & Price (${variants.length})`, ok: variants.length > 0, onClick: () => setTopDrawer("sizes") },
     { label: `A+ Banners (${aPlusMedia.length})`, ok: aPlusMedia.length > 0, onClick: () => jumpToMenu("showcase") },
     { label: `Overview & Specs`, ok: Boolean(form.description.trim() && (form.surface.trim() || specs.length > 0)), onClick: () => jumpToMenu("details") },
+    { label: `Compare & Picks (${compare.length + alsoBought.length + boughtTogether.length})`, ok: compare.length + alsoBought.length + boughtTogether.length > 0, onClick: () => jumpToMenu("compare") },
     { label: `SEO (${seoAudit.score}/100)`, ok: seoAudit.score >= 80, onClick: () => jumpToMenu("seo") }
   ];
 
@@ -584,24 +617,15 @@ export function AdminProductStudio({
                   />
                 </label>
 
-                <div className="sm:col-span-2">
-                  <FrameSwitcherEditor
-                    id={id}
-                    slug={form.slug}
-                    name={form.name}
-                    categoryId={form.category_id}
-                    seriesId={form.series_id}
-                    boardType={form.board_type}
-                    surfaceKind={form.surface_kind}
-                    doubleSided={form.double_sided}
-                    frame={form.frame}
-                    tagsText={form.tags}
-                    onChangeTagsText={(next) => setField("tags", next)}
-                    products={products}
-                    seriesList={seriesList}
-                    compact
-                  />
-                </div>
+              <div className="sm:col-span-2">
+                <PickerFieldButton
+                  label="Keywords (optional)"
+                  icon="category"
+                  valueText={cleanKeywordsList.slice(0, 3).join(", ")}
+                  placeholder="Edit keywords below under SEO"
+                  onClick={() => jumpToMenu("seo")}
+                />
+              </div>
               </div>
             </details>
           </div>
@@ -1613,6 +1637,7 @@ export function AdminProductStudio({
                   onChangeTagsText={(next) => setField("tags", next)}
                   products={products}
                   seriesList={seriesList}
+                  onOpenFrameSidebar={onOpenFrameSidebar}
                 />
               </div>
             </div>
@@ -2049,7 +2074,7 @@ export function AdminProductStudio({
                 },
                 {
                   id: "compare" as const,
-                  label: "Compare & Similar",
+                  label: `Compare & Similar (${compare.length + alsoBought.length + boughtTogether.length})`,
                   content: (
                     <CompareSimilarEditor
                       productId={id}
@@ -2069,10 +2094,13 @@ export function AdminProductStudio({
                       setCompare={setCompare}
                       alsoBought={alsoBought}
                       setAlsoBought={setAlsoBought}
+                      boughtTogether={boughtTogether}
+                      setBoughtTogether={setBoughtTogether}
                       compareMeta={compareMeta}
                       setCompareMeta={setCompareMeta}
                       onOpenComparePicker={() => onOpenComparePicker?.()}
                       onOpenAlsoBoughtPicker={() => onOpenAlsoBoughtPicker?.()}
+                      onOpenBoughtTogetherPicker={() => onOpenBoughtTogetherPicker?.()}
                     />
                   )
                 },

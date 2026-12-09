@@ -141,7 +141,7 @@ export const ADMIN_AGENT_TOOLS: AgentToolDeclaration[] = [
   {
     name: "set_product_relations",
     description:
-      "Set 'Compare with similar products' (kind compare) and/or 'More Like This / You May Also Like' (kind also_bought) for a target product. Accepts slugs, UUIDs, or product names and resolves them automatically.",
+      "Set 'Compare with similar products' (kind compare), 'More Like This / You May Also Like' (kind also_bought), and/or 'Frequently Bought Together' (kind bought_together) for a target product. Accepts slugs, UUIDs, or product names and resolves them automatically.",
     parameters: {
       type: "object",
       properties: {
@@ -155,6 +155,11 @@ export const ADMIN_AGENT_TOOLS: AgentToolDeclaration[] = [
           type: "array",
           items: { type: "string" },
           description: "Up to 12 product names, slugs, or IDs for the More Like This / You May Also Like strip."
+        },
+        boughtTogetherRefs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Up to 12 product names, slugs, or IDs for the Frequently Bought Together checklist bundle."
         },
         mode: {
           type: "string",
@@ -357,6 +362,9 @@ export const ADMIN_AGENT_TOOLS: AgentToolDeclaration[] = [
             "payment_pending",
             "payment_failed",
             "confirmed",
+            "ready_to_pack",
+            "packed",
+            "ready_to_dispatch",
             "processing",
             "dispatched",
             "delivered",

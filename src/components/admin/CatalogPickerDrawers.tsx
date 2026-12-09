@@ -623,6 +623,15 @@ export function ProductPickerDrawer({
   }, [products, currentProductId, q, categoryFilter, scope, currentCategoryId, sameCategoryCount, categoryNameById, seriesNameById, selectedSet]);
 
   const toggleProduct = (productId: string) => {
+    if (maxCount === 1) {
+      if (selectedSet.has(productId)) {
+        onChangeSelected([]);
+      } else {
+        onChangeSelected([productId]);
+        onClose();
+      }
+      return;
+    }
     if (selectedSet.has(productId)) {
       onChangeSelected(selectedIds.filter((id) => id !== productId));
       return;
@@ -760,7 +769,7 @@ export function ProductPickerDrawer({
                 : p.enquiry_only
                   ? "Price on request"
                   : null;
-            const disabledAdd = !isSelected && full;
+            const disabledAdd = maxCount > 1 && !isSelected && full;
 
             return (
               <li

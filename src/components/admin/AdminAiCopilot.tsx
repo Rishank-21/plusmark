@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
   Download,
   KeyRound,
   Send,
@@ -18,6 +19,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { db, downloadText, revalidateStorefront, toCsv } from "@/lib/backend/admin";
 import { classNames } from "@/lib/format";
+import { parseCopilotBlocks, parseInlineTokens } from "@/lib/format-copilot";
 import { useToast } from "@/state/toast";
 
 type AiProviderChoice = "auto" | "gemini" | "openai" | "anthropic";
@@ -47,11 +49,149 @@ interface ChatEntry {
   content: string;
   provider?: string;
   model?: string;
+  mutated?: boolean;
   actions?: ActionLog[];
   links?: { label: string; href: string }[];
   tables?: ReportTable[];
   pendingConfirmations?: PendingConfirm[];
   error?: boolean;
+}
+
+function InlineFormattedRuns({
+  text,
+  onNavigate
+}: {
+  text: string;
+  onNavigate?: () => void;
+}) {
+  const tokens = parseInlineTokens(text);
+  return (
+    <>
+      {tokens.map((tok, i) => {
+        if (tok.type === "bold") {
+          return (
+            <strong key={i} className="font-semibold text-ink">
+              {tok.text}
+            </strong>
+          );
+        }
+        if (tok.type === "italic") {
+          return (
+            <em key={i} className="italic">
+              {tok.text}
+            </em>
+          );
+        }
+        if (tok.type === "code") {
+          return (
+            <code
+              key={i}
+              className="rounded-md bg-subtle/80 px-1.5 py-0.5 font-mono text-[0.8em] text-ink"
+            >
+              {tok.text}
+            </code>
+          );
+        }
+        if (tok.type === "link" && tok.href) {
+          const isInternal = tok.href.startsWith("/");
+          if (isInternal) {
+            return (
+              <Link
+                key={i}
+                href={tok.href}
+                onClick={onNavigate}
+                className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-primary"
+              >
+                {tok.text}
+              </Link>
+            );
+          }
+          return (
+            <a
+              key={i}
+              href={tok.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-primary"
+            >
+              {tok.text}
+            </a>
+          );
+        }
+        return <span key={i}>{tok.text}</span>;
+      })}
+    </>
+  );
+}
+
+function CopilotFormattedContent({
+  content,
+  onNavigate
+}: {
+  content: string;
+  onNavigate?: () => void;
+}) {
+  const blocks = parseCopilotBlocks(content);
+  if (blocks.length === 0) {
+    return <p className="text-body-sm leading-relaxed">{content}</p>;
+  }
+
+  return (
+    <div className="flex flex-col gap-2 text-body-sm leading-relaxed text-ink">
+      {blocks.map((block, idx) => {
+        if (block.type === "heading") {
+          return (
+            <h4
+              key={idx}
+              className={classNames(
+                "font-semibold text-ink",
+                block.level === 2 ? "mt-1 text-[0.95rem]" : "text-body-sm"
+              )}
+            >
+              <InlineFormattedRuns text={block.text} onNavigate={onNavigate} />
+            </h4>
+          );
+        }
+        if (block.type === "ol") {
+          return (
+            <ol key={idx} className="flex list-decimal flex-col gap-1.5 pl-5">
+              {block.items.map((item, j) => (
+                <li key={j} className="pl-0.5 leading-snug">
+                  <InlineFormattedRuns text={item} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ol>
+          );
+        }
+        if (block.type === "ul") {
+          return (
+            <ul key={idx} className="flex list-disc flex-col gap-1.5 pl-5">
+              {block.items.map((item, j) => (
+                <li key={j} className="pl-0.5 leading-snug">
+                  <InlineFormattedRuns text={item} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ul>
+          );
+        }
+        if (block.type === "code") {
+          return (
+            <pre
+              key={idx}
+              className="overflow-x-auto rounded-xl bg-subtle/75 p-3 font-mono text-[0.75rem] leading-relaxed text-ink"
+            >
+              <code>{block.text}</code>
+            </pre>
+          );
+        }
+        return (
+          <p key={idx} className="leading-relaxed">
+            <InlineFormattedRuns text={block.text} onNavigate={onNavigate} />
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 interface ConfigStatus {
@@ -151,6 +291,8 @@ export function AdminAiCopilot({
   const [providerInput, setProviderInput] = useState<AiProviderChoice>("auto");
   const [modelInput, setModelInput] = useState("");
   const [savingKey, setSavingKey] = useState(false);
+  const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
+  const [expandedTables, setExpandedTables] = useState<Record<string, boolean>>({});
 
   const loadConfig = useCallback(async () => {
     try {
@@ -258,10 +400,26 @@ export function AdminAiCopilot({
   };
 
   const notifyMutations = useCallback(
-    (slugs: string[]) => {
-      window.dispatchEvent(new CustomEvent("pm-admin-mutated", { detail: { slug: slugs[0] } }));
-      if (slugs.length > 0) {
-        for (const s of slugs) void revalidateStorefront("all", s);
+    (slugs: string[], tools: string[] = []) => {
+      const cleanSlugs = Array.from(new Set(slugs.filter(Boolean)));
+      const detail = { slugs: cleanSlugs, slug: cleanSlugs[0], tools, at: Date.now() };
+      window.dispatchEvent(new CustomEvent("pm-admin-mutated", { detail }));
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          const ch = new BroadcastChannel("pm-admin-mutated");
+          ch.postMessage(detail);
+          ch.close();
+        }
+      } catch {
+        /* BroadcastChannel unavailable */
+      }
+      try {
+        window.localStorage.setItem("pm-admin-mutated-ping", JSON.stringify(detail));
+      } catch {
+        /* localStorage unavailable */
+      }
+      if (cleanSlugs.length > 0) {
+        for (const s of cleanSlugs) void revalidateStorefront("all", s);
       } else {
         void revalidateStorefront("all");
       }
@@ -286,11 +444,21 @@ export function AdminAiCopilot({
     setBusy(true);
 
     try {
+      const historyPayload = nextHistory.map((m) => {
+        if (m.role !== "assistant" || !m.actions?.length) {
+          return { role: m.role, content: m.content };
+        }
+        const tag = m.actions
+          .map((a) => `${a.tool}:${a.ok ? (a.mutated ? "saved" : "read") : "error"}`)
+          .join(", ");
+        return { role: m.role, content: `${m.content}\n\n[Executed in this turn: ${tag}]` };
+      });
+
       const res = await fetch("/api/admin/agent", {
         method: "POST",
         headers: await authHeaders(),
         body: JSON.stringify({
-          messages: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+          messages: historyPayload,
           provider: providerInput,
           model: modelInput.trim() || null,
           ...(localCfg.apiKey.trim() ? { apiKey: localCfg.apiKey.trim() } : {}),
@@ -323,6 +491,7 @@ export function AdminAiCopilot({
         content: body.reply || "Done.",
         provider: body.provider,
         model: body.model,
+        mutated: Boolean(body.mutated),
         actions: body.actions,
         links: body.links,
         tables: body.tables,
@@ -331,7 +500,8 @@ export function AdminAiCopilot({
       setMessages((cur) => [...cur, assistantMsg]);
 
       if (body.mutated) {
-        notifyMutations(body.mutatedSlugs ?? []);
+        const mutatedTools = (body.actions ?? []).filter((a) => a.ok && a.mutated).map((a) => a.tool);
+        notifyMutations(body.mutatedSlugs ?? [], mutatedTools);
       }
     } catch (e) {
       setMessages((cur) => [
@@ -385,11 +555,15 @@ export function AdminAiCopilot({
           id: `c-${Date.now()}`,
           role: "assistant",
           content: body.reply || `Executed: ${item.summary}`,
+          mutated: Boolean(body.mutated),
           actions: body.actions,
           links: body.links
         }
       ]);
-      if (body.mutated) notifyMutations(body.mutatedSlugs ?? []);
+      if (body.mutated) {
+        const mutatedTools = (body.actions ?? []).filter((a) => a.ok && a.mutated).map((a) => a.tool);
+        notifyMutations(body.mutatedSlugs ?? [], mutatedTools);
+      }
       toast.push("Confirmed action completed.", "success");
     } catch (e) {
       toast.push((e as Error).message, "error");
@@ -490,7 +664,7 @@ export function AdminAiCopilot({
             <input
               value={modelInput}
               onChange={(e) => setModelInput(e.target.value)}
-              placeholder="Model (optional)"
+              placeholder="gemini-3.5-flash-lite (auto)"
               className="h-9 rounded-xl border-0 bg-subtle/60 px-3 text-caption text-ink focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
             />
           </div>
@@ -544,159 +718,241 @@ export function AdminAiCopilot({
             </div>
           </div>
         ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={classNames("flex flex-col gap-2", msg.role === "user" ? "items-end" : "items-start")}
-            >
+          messages.map((msg) => {
+            const hasActions = Boolean(msg.actions && msg.actions.length > 0);
+            const hasWrite = Boolean(msg.actions?.some((a) => a.ok && a.mutated));
+            const hasFailed = Boolean(msg.actions?.some((a) => !a.ok));
+            const stepsOpen = expandedSteps[msg.id] ?? hasFailed;
+
+            return (
               <div
-                className={classNames(
-                  "max-w-[92%] rounded-2xl px-4 py-3 text-body-sm leading-relaxed whitespace-pre-wrap",
-                  msg.role === "user"
-                    ? "bg-ink text-surface"
-                    : msg.error
-                      ? "bg-danger-soft text-danger"
-                      : "bg-surface text-ink"
-                )}
+                key={msg.id}
+                className={classNames("flex flex-col gap-2", msg.role === "user" ? "items-end" : "items-start")}
               >
-                {msg.content}
-              </div>
-
-              {msg.actions && msg.actions.length > 0 && (
-                <div className="flex max-w-[95%] flex-wrap gap-1.5">
-                  {msg.actions.map((act, idx) => (
-                    <span
-                      key={`${msg.id}-act-${idx}`}
-                      className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[0.75rem] text-ink-soft"
-                    >
-                      {act.ok ? (
-                        <CheckCircle2 className="size-3 shrink-0 text-success" aria-hidden />
-                      ) : (
-                        <XCircle className="size-3 shrink-0 text-danger" aria-hidden />
-                      )}
-                      <span>{act.summary}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {msg.pendingConfirmations && msg.pendingConfirmations.length > 0 && (
-                <div className="flex w-full max-w-[95%] flex-col gap-2 rounded-2xl bg-warning-soft p-3.5">
-                  {msg.pendingConfirmations.map((c, idx) => (
-                    <div key={`${c.toolName}-${idx}`} className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-caption font-medium text-ink">
-                        <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
-                        {c.summary}
-                      </span>
-                      <div className="flex gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          className="h-8 rounded-full px-3.5 text-caption"
-                          onClick={() => void confirmAndExecute(msg.id, c)}
-                          disabled={busy}
-                        >
-                          Approve &amp; run
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="quiet"
-                          className="h-8 rounded-full px-3 text-caption"
-                          onClick={() =>
-                            setMessages((cur) =>
-                              cur.map((m) =>
-                                m.id === msg.id
-                                  ? { ...m, pendingConfirmations: (m.pendingConfirmations ?? []).filter((x) => x !== c) }
-                                  : m
-                              )
-                            )
-                          }
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {msg.tables && msg.tables.length > 0 && (
-                <div className="flex w-full flex-col gap-3">
-                  {msg.tables.map((tbl, tIdx) => {
-                    const cols = [...new Set(tbl.rows.flatMap((r) => Object.keys(r)))];
-                    return (
-                      <div key={`${msg.id}-t-${tIdx}`} className="w-full overflow-hidden rounded-2xl bg-surface p-3">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <span className="text-caption font-semibold text-ink">
-                            {tbl.title} ({tbl.rows.length})
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => downloadText(`${tbl.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, toCsv(tbl.rows))}
-                            className="inline-flex h-7 items-center gap-1 rounded-full bg-subtle px-2.5 text-[0.75rem] font-medium text-ink hover:bg-hair"
-                          >
-                            <Download className="size-3" aria-hidden />
-                            CSV
-                          </button>
-                        </div>
-                        <div className="overflow-x-auto">
-                          <table className="w-full border-collapse text-left text-[0.75rem]">
-                            <thead>
-                              <tr className="text-muted">
-                                {cols.map((c) => (
-                                  <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-semibold uppercase tracking-[0.05em]">
-                                    {c.replace(/_/g, " ")}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {tbl.rows.slice(0, 30).map((row, rIdx) => (
-                                <tr key={rIdx} className="odd:bg-subtle/35">
-                                  {cols.map((c) => {
-                                    const val = row[c];
-                                    const text =
-                                      val === null || val === undefined
-                                        ? "—"
-                                        : typeof val === "object"
-                                          ? JSON.stringify(val)
-                                          : String(val);
-                                    return (
-                                      <td key={c} className="tabular max-w-[16rem] truncate whitespace-nowrap px-2.5 py-1.5 text-ink">
-                                        {text}
-                                      </td>
-                                    );
-                                  })}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {msg.links && msg.links.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {msg.links.map((l) => (
-                    <Link
-                      key={l.href}
-                      href={l.href}
-                      onClick={() => {
+                <div
+                  className={classNames(
+                    "max-w-[92%] rounded-2xl px-4 py-3 text-body-sm leading-relaxed",
+                    msg.role === "user"
+                      ? "whitespace-pre-wrap bg-ink text-surface"
+                      : msg.error
+                        ? "bg-danger-soft text-danger"
+                        : "bg-surface text-ink shadow-[0_1px_2px_rgba(18,16,14,0.03)]"
+                  )}
+                >
+                  {msg.role === "assistant" && !msg.error ? (
+                    <CopilotFormattedContent
+                      content={msg.content}
+                      onNavigate={() => {
                         if (isDrawer && onClose) onClose();
                       }}
-                      className="inline-flex h-7 items-center gap-1 rounded-full bg-surface px-3 text-[0.75rem] font-medium text-ink transition-colors hover:bg-subtle"
-                    >
-                      <span>{l.label}</span>
-                      <ArrowUpRight className="size-3 text-muted" aria-hidden />
-                    </Link>
-                  ))}
+                    />
+                  ) : (
+                    msg.content
+                  )}
                 </div>
-              )}
-            </div>
-          ))
+
+                {hasActions && msg.actions && (
+                  <div className="flex w-full max-w-[95%] flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={classNames(
+                          "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-semibold",
+                          hasFailed
+                            ? "bg-red-50 text-danger"
+                            : hasWrite
+                              ? "bg-emerald-50 text-emerald-800"
+                              : "bg-surface text-muted ring-1 ring-line/70"
+                        )}
+                      >
+                        {hasFailed ? (
+                          <XCircle className="size-3 shrink-0" aria-hidden />
+                        ) : (
+                          <CheckCircle2 className="size-3 shrink-0" aria-hidden />
+                        )}
+                        {hasFailed
+                          ? "Step error"
+                          : hasWrite
+                            ? "Applied to database"
+                            : "Read-only (no edits written)"}
+                      </span>
+
+                      <button
+                        type="button"
+                        aria-expanded={stepsOpen}
+                        onClick={() =>
+                          setExpandedSteps((cur) => ({ ...cur, [msg.id]: !stepsOpen }))
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-0.5 text-[0.6875rem] font-medium text-ink-soft ring-1 ring-line/70 hover:bg-subtle hover:text-ink"
+                      >
+                        <ChevronDown
+                          className={classNames("size-3 transition-transform", stepsOpen && "rotate-180")}
+                          aria-hidden
+                        />
+                        {stepsOpen ? `Hide steps (${msg.actions.length})` : `Steps (${msg.actions.length})`}
+                      </button>
+                    </div>
+
+                    {stepsOpen && (
+                      <div className="flex flex-col gap-1 rounded-2xl border border-line/60 bg-surface p-2.5">
+                        {msg.actions.map((act, idx) => (
+                          <div
+                            key={`${msg.id}-act-${idx}`}
+                            className="flex items-start gap-2 rounded-xl bg-subtle/40 px-2.5 py-1.5 text-[0.75rem] text-ink-soft"
+                          >
+                            {act.ok ? (
+                              <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden />
+                            ) : (
+                              <XCircle className="mt-0.5 size-3.5 shrink-0 text-danger" aria-hidden />
+                            )}
+                            <span className="leading-snug">{act.summary}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {msg.pendingConfirmations && msg.pendingConfirmations.length > 0 && (
+                  <div className="flex w-full max-w-[95%] flex-col gap-2 rounded-2xl bg-warning-soft p-3.5">
+                    {msg.pendingConfirmations.map((c, idx) => (
+                      <div key={`${c.toolName}-${idx}`} className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-caption font-medium text-ink">
+                          <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
+                          {c.summary}
+                        </span>
+                        <div className="flex gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            className="h-8 rounded-full px-3.5 text-caption"
+                            onClick={() => void confirmAndExecute(msg.id, c)}
+                            disabled={busy}
+                          >
+                            Approve &amp; run
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            className="h-8 rounded-full px-3 text-caption"
+                            onClick={() =>
+                              setMessages((cur) =>
+                                cur.map((m) =>
+                                  m.id === msg.id
+                                    ? { ...m, pendingConfirmations: (m.pendingConfirmations ?? []).filter((x) => x !== c) }
+                                    : m
+                                )
+                              )
+                            }
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {msg.tables && msg.tables.length > 0 && (
+                  <div className="flex w-full flex-col gap-2.5">
+                    {msg.tables.map((tbl, tIdx) => {
+                      const tableKey = `${msg.id}-t-${tIdx}`;
+                      const allCols = [...new Set(tbl.rows.flatMap((r) => Object.keys(r)))];
+                      const visibleCols = allCols.filter((c) => c !== "id");
+                      const cols = (visibleCols.length > 0 ? visibleCols : allCols).slice(0, 7);
+                      const isTableOpen = expandedTables[tableKey] ?? (!msg.mutated && tbl.rows.length <= 10);
+
+                      return (
+                        <div key={tableKey} className="w-full overflow-hidden rounded-2xl border border-line/70 bg-surface">
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                            <button
+                              type="button"
+                              aria-expanded={isTableOpen}
+                              onClick={() =>
+                                setExpandedTables((cur) => ({ ...cur, [tableKey]: !isTableOpen }))
+                              }
+                              className="inline-flex items-center gap-1.5 text-caption font-semibold text-ink hover:opacity-80"
+                            >
+                              <ChevronDown
+                                className={classNames("size-3.5 text-muted transition-transform", isTableOpen && "rotate-180")}
+                                aria-hidden
+                              />
+                              {tbl.title} ({tbl.rows.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadText(`${tbl.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, toCsv(tbl.rows))
+                              }
+                              className="inline-flex h-7 items-center gap-1 rounded-full bg-subtle px-2.5 text-[0.75rem] font-medium text-ink hover:bg-hair"
+                            >
+                              <Download className="size-3" aria-hidden />
+                              CSV
+                            </button>
+                          </div>
+
+                          {isTableOpen && (
+                            <div className="overflow-x-auto border-t border-line/60 px-3 py-2">
+                              <table className="w-full border-collapse text-left text-[0.75rem]">
+                                <thead>
+                                  <tr className="text-muted">
+                                    {cols.map((c) => (
+                                      <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-semibold uppercase tracking-[0.05em]">
+                                        {c.replace(/_/g, " ")}
+                                      </th>
+                                    ))}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {tbl.rows.slice(0, 30).map((row, rIdx) => (
+                                    <tr key={rIdx} className="odd:bg-subtle/35">
+                                      {cols.map((c) => {
+                                        const val = row[c];
+                                        const text =
+                                          val === null || val === undefined
+                                            ? "—"
+                                            : typeof val === "boolean"
+                                              ? val ? "Yes" : "No"
+                                              : typeof val === "object"
+                                                ? JSON.stringify(val)
+                                                : String(val);
+                                        return (
+                                          <td key={c} className="tabular max-w-[14rem] truncate whitespace-nowrap px-2.5 py-1.5 text-ink">
+                                            {text}
+                                          </td>
+                                        );
+                                      })}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {msg.links && msg.links.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {msg.links.map((l) => (
+                      <Link
+                        key={l.href}
+                        href={l.href}
+                        onClick={() => {
+                          if (isDrawer && onClose) onClose();
+                        }}
+                        className="inline-flex h-7 items-center gap-1 rounded-full bg-surface px-3 text-[0.75rem] font-medium text-ink ring-1 ring-line/70 transition-colors hover:bg-subtle"
+                      >
+                        <span>{l.label}</span>
+                        <ArrowUpRight className="size-3 text-muted" aria-hidden />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
 
         {busy && (

@@ -1,7 +1,15 @@
 import type { ShipmentStatus } from "@/types";
 
-export type LogisticsProviderId = "shiprocket" | "delhivery" | "amazon_shipping" | "custom";
+export type BuiltinAdapterId = "shiprocket" | "delhivery" | "amazon_shipping" | "custom";
+export type LogisticsProviderId = string;
 export type ProviderMode = "sandbox" | "live";
+
+export const BUILTIN_PROVIDER_IDS: BuiltinAdapterId[] = [
+  "shiprocket",
+  "delhivery",
+  "amazon_shipping",
+  "custom"
+];
 
 export const LOGISTICS_SETTINGS_KEY = "logistics_settings";
 
@@ -22,7 +30,7 @@ export interface LogisticsProviderMeta {
   fields: ProviderFieldDef[];
 }
 
-export const LOGISTICS_PROVIDER_CATALOG: Record<LogisticsProviderId, LogisticsProviderMeta> = {
+export const LOGISTICS_PROVIDER_CATALOG: Record<BuiltinAdapterId, LogisticsProviderMeta> = {
   shiprocket: {
     id: "shiprocket",
     name: "Shiprocket",
@@ -69,14 +77,51 @@ export const LOGISTICS_PROVIDER_CATALOG: Record<LogisticsProviderId, LogisticsPr
     fields: [
       { key: "displayName", label: "Display Carrier Name", placeholder: "e.g. Blue Dart Express / NimbusPost" },
       { key: "serviceabilityUrl", label: "Rates / Serviceability Endpoint (POST/GET)", placeholder: "https://api.partner.in/v1/rates" },
-      { key: "bookUrl", label: "Create Shipment / AWB Endpoint (POST)", placeholder: "https://api.partner.in/v1/shipments" },
-      { key: "trackUrl", label: "Track AWB URL ({tracking} supported)", placeholder: "https://api.partner.in/v1/track/{tracking}" },
-      { key: "cancelUrl", label: "Cancel AWB Endpoint (POST)", placeholder: "https://api.partner.in/v1/cancel" },
-      { key: "authHeader", label: "Authorization Header Value", placeholder: "Bearer sk_live_...", secret: true },
-      { key: "trackingUrlTemplate", label: "Customer Public Track URL Template", placeholder: "https://courier.in/track/{tracking}" }
+      { key: "bookUrl", label: "Create Shipment / AWB Endpoint (POST)", placeholder: "https://api.partner.in/v1/shipments", requiredInLive: true },
+      { key: "trackUrl", label: "Track AWB API Endpoint ({tracking} supported)", placeholder: "https://api.partner.in/v1/track/{tracking}" },
+      { key: "cancelUrl", label: "Cancel / Intercept AWB Endpoint (POST)", placeholder: "https://api.partner.in/v1/cancel" },
+      { key: "rtoUrl", label: "On-The-Way RTO Endpoint (optional POST, falls back to Cancel URL)", placeholder: "https://api.partner.in/v1/rto" },
+      { key: "authHeader", label: "Authorization Header Value", placeholder: "Bearer sk_live_... or Token xxx", secret: true },
+      { key: "extraHeadersJson", label: "Extra API Headers JSON (optional)", placeholder: "{\"x-api-key\":\"...\"}", secret: true, hint: "Optional JSON object of additional HTTP headers required by this courier API" },
+      { key: "trackingUrlTemplate", label: "Customer Public Track URL Template", placeholder: "https://courier.in/track/{tracking}", hint: "Shown on customer orders & emails ({tracking} replaced with AWB)" }
     ]
   }
 };
+
+export function slugifyProviderId(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
+}
+
+export function resolveAdapterType(id: string, adapterType?: string | null): BuiltinAdapterId {
+  if (adapterType === "shiprocket" || adapterType === "delhivery" || adapterType === "amazon_shipping" || adapterType === "custom") {
+    return adapterType;
+  }
+  if (id === "shiprocket" || id === "delhivery" || id === "amazon_shipping" || id === "custom") {
+    return id;
+  }
+  return "custom";
+}
+
+export function getProviderCatalogMeta(
+  id: string,
+  adapterType?: string | null,
+  customName?: string | null,
+  customTagline?: string | null
+): LogisticsProviderMeta {
+  const adapter = resolveAdapterType(id, adapterType);
+  const base = LOGISTICS_PROVIDER_CATALOG[adapter];
+  return {
+    ...base,
+    id,
+    name: customName?.trim() || base.name,
+    tagline: customTagline?.trim() || base.tagline
+  };
+}
 
 export type DefaultFulfilmentMode = "auto_after_cancel_window" | "manual" | "auto_immediate";
 export type OrderFulfilmentOverride = "inherit" | "manual" | "auto_api";
@@ -137,7 +182,7 @@ export const DEFAULT_LOGISTICS_SETTINGS: LogisticsSettings = {
   packagePaddingCm: 5,
   autoSelectCheapest: true,
   defaultDispatchNotes: "Handle Flat Board Carefully — Writing Board",
-  defaultFulfilmentMode: "auto_after_cancel_window",
+  defaultFulfilmentMode: "manual",
   notifyAdminOnNewOrder: true,
   adminNotifyEmails: "",
   useCancelWindowForAutoDispatch: true,
@@ -157,7 +202,7 @@ export function normalizeLogisticsSettings(raw: unknown): LogisticsSettings {
     const v = Number(r[k]);
     return Number.isFinite(v) && v >= min ? v : fb;
   };
-  const defProv = r.defaultProvider;
+  const defProv = typeof r.defaultProvider === "string" ? r.defaultProvider.trim().toLowerCase() : "";
   const rawMode = r.defaultFulfilmentMode;
   const rawRule = r.autoCourierRule;
   return {
@@ -171,10 +216,9 @@ export function normalizeLogisticsSettings(raw: unknown): LogisticsSettings {
     state: str("state", DEFAULT_LOGISTICS_SETTINGS.state),
     pincode: /^[1-9][0-9]{5}$/.test(String(r.pincode ?? "")) ? String(r.pincode) : DEFAULT_LOGISTICS_SETTINGS.pincode,
     gstin: typeof r.gstin === "string" ? r.gstin.trim().toUpperCase() : "",
-    defaultProvider:
-      defProv === "shiprocket" || defProv === "delhivery" || defProv === "amazon_shipping" || defProv === "custom"
-        ? defProv
-        : DEFAULT_LOGISTICS_SETTINGS.defaultProvider,
+    defaultProvider: /^[a-z0-9][a-z0-9_-]{1,40}$/.test(defProv)
+      ? defProv
+      : DEFAULT_LOGISTICS_SETTINGS.defaultProvider,
     defaultWeightGrams: Math.round(num("defaultWeightGrams", DEFAULT_LOGISTICS_SETTINGS.defaultWeightGrams, 100)),
     defaultLengthCm: num("defaultLengthCm", DEFAULT_LOGISTICS_SETTINGS.defaultLengthCm, 5),
     defaultBreadthCm: num("defaultBreadthCm", DEFAULT_LOGISTICS_SETTINGS.defaultBreadthCm, 5),

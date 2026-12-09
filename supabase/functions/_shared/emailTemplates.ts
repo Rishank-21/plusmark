@@ -186,7 +186,8 @@ export function renderEmail(template: string, payload: any, siteUrl: string): Re
             ? ` Full refund of ${inr(extra.refund_amount)} is queued automatically.`
             : " Your paid amount refund is being reviewed and processed automatically.";
       heading = `Order ${num} cancelled`;
-      intro = `Hi ${esc(first)}, your order is cancelled and void.${extra.note ? " Note: " + esc(extra.note) : ""}${refundNote}`;
+      const rtoNote = extra.rto_requested ? " Courier Return-to-Origin (RTO) has been signalled." : "";
+      intro = `Hi ${esc(first)}, your order is cancelled and void.${extra.note ? " Note: " + esc(extra.note) : ""}${rtoNote}${refundNote}`;
       showItems = true;
       cta = [invoiceUrl, "View Cancelled Bill"];
       break;

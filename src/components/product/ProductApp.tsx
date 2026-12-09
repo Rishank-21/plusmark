@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Copy, MessageCircle, Ruler, Star, Ticket } from "lucide-react";
+import { BoughtTogetherBundle } from "@/components/product/BoughtTogetherBundle";
 import { Gallery } from "@/components/product/Gallery";
 import { MarketplaceChips } from "@/components/product/MarketplaceChips";
 import { Amount, DeliveryLocationLine, PincodeModal, PurchasePanel } from "@/components/product/PurchasePanel";
@@ -15,8 +16,20 @@ import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { Modal } from "@/components/ui/Modal";
 import { Breadcrumbs } from "@/components/ui/Nav";
 import { SizeSelector } from "@/components/commerce/SizeSelector";
+import { fetchRelationsBrowser, type BrowserProductRelations } from "@/lib/backend/browser-catalog";
 import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
-import { bestMatchingVariantForFrame, brand, categories, frameSiblingsFor, getProduct, getSeries, matchingVariantForSize, resolveProductAPlus, skuForVariant } from "@/lib/catalog";
+import {
+  FRAME_TIER_OPTIONS,
+  bestMatchingVariantForFrame,
+  brand,
+  categories,
+  frameSiblingsFor,
+  getProduct,
+  getSeries,
+  matchingVariantForSize,
+  resolveProductAPlus,
+  skuForVariant
+} from "@/lib/catalog";
 import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST, STORAGE_KEYS } from "@/lib/config";
 import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
@@ -157,13 +170,15 @@ function defaultVariantIdFor(product: Product): string | null {
 
 export function ProductApp({
   product: initialProduct,
-  related,
+  related: initialRelated,
+  boughtTogether: initialBoughtTogether = [],
   siblings: initialSiblings = [],
   comparison,
   companions
 }: {
   product: Product;
   related: Product[];
+  boughtTogether?: Product[];
   siblings?: Product[];
   comparison?: ReactNode;
   companions?: ReactNode;
@@ -173,6 +188,40 @@ export function ProductApp({
     () => (rev > 0 ? getProduct(initialProduct.slug) ?? initialProduct : initialProduct),
     [rev, initialProduct]
   );
+  const [liveRelations, setLiveRelations] = useState<BrowserProductRelations | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchRelationsBrowser(product.slug, 5).then((rel) => {
+      if (!cancelled && rel) setLiveRelations(rel);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [product.slug]);
+
+  const related = useMemo(() => {
+    if (liveRelations && liveRelations.alsoBought.length > 0) {
+      const resolved = liveRelations.alsoBought
+        .map((s) => getProduct(s))
+        .filter((p): p is Product => Boolean(p && p.slug !== product.slug));
+      if (resolved.length > 0) return resolved;
+    }
+    return rev > 0
+      ? initialRelated.map((p) => getProduct(p.slug) ?? p)
+      : initialRelated;
+  }, [liveRelations, rev, initialRelated, product.slug]);
+
+  const boughtTogether = useMemo(() => {
+    if (liveRelations && liveRelations.boughtTogether.length > 0) {
+      return liveRelations.boughtTogether
+        .map((s) => getProduct(s))
+        .filter((p): p is Product => Boolean(p && p.slug !== product.slug));
+    }
+    return rev > 0
+      ? initialBoughtTogether.map((p) => getProduct(p.slug) ?? p)
+      : initialBoughtTogether;
+  }, [liveRelations, rev, initialBoughtTogether, product.slug]);
+
   const siblings = useMemo(
     () => (rev > 0 ? frameSiblingsFor(product) : initialSiblings),
     [rev, product, initialSiblings]
@@ -254,13 +303,16 @@ export function ProductApp({
     if (siblings.length <= 1) return [];
     return siblings
       .map((sibling) => {
-        const sibSeries = getSeries(sibling.frameSeries ?? sibling.seriesId);
+        const linkedTier = product.frameLinkTiers?.[sibling.slug];
+        const tierLabel = linkedTier ? FRAME_TIER_OPTIONS.find((t) => t.id === linkedTier)?.label : null;
+        const sibSeries = getSeries(linkedTier || sibling.frameSeries || sibling.seriesId);
         const match = bestMatchingVariantForFrame(sibling, variant?.size.label, variant?.packQty);
         if (!match) return null;
         return {
           sibling,
-          seriesKey: sibling.frameSeries ?? sibling.seriesId ?? "",
+          seriesKey: linkedTier || sibling.frameSeries || sibling.seriesId || "",
           frameTitle:
+            tierLabel ||
             sibling.frameLabel?.trim() ||
             sibSeries?.name ||
             sibling.frame?.trim() ||
@@ -272,7 +324,7 @@ export function ProductApp({
         };
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
-  }, [siblings, variant, product.slug]);
+  }, [siblings, variant, product.slug, product.frameLinkTiers]);
 
   const selectVariant = (next: Variant) => {
     setVariantId(next.id);
@@ -835,6 +887,13 @@ export function ProductApp({
             })}
           </div>
         </section>
+
+        <BoughtTogetherBundle
+          mainProduct={product}
+          mainVariant={variant}
+          mainColour={colour}
+          companions={boughtTogether}
+        />
 
         {hasShowcase && (
           <section aria-label="Product showcase" className="pm-shell scroll-mt-24 pt-6 lg:scroll-mt-32 lg:pt-10">

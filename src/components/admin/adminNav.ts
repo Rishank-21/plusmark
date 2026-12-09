@@ -61,7 +61,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     defaultOpen: true,
     items: [
       { href: "/admin/orders", label: "Orders", icon: ShoppingBag, keywords: "dispatch shipping invoices", badgeKey: "to_ship" },
-      { href: "/admin/logistics", label: "Logistics & 3PL", icon: Truck, keywords: "shiprocket delhivery amazon shipping awb tracking labels" },
+      { href: "/admin/logistics", label: "Shipping", icon: Truck, keywords: "shipping 3pl shiprocket delhivery amazon awb tracking labels ready to dispatch" },
       { href: "/admin/returns", label: "Returns & Refunds", icon: Undo2, keywords: "rmas exchanges", badgeKey: "open_returns" },
       { href: "/admin/payments", label: "Payments", icon: CreditCard, keywords: "razorpay cod settlement", badgeKey: "awaiting_payment" }
     ]
@@ -122,7 +122,7 @@ export const ADMIN_AREA_LABELS: Record<string, string> = {
   navigation: "Header Navigation",
   inventory: "Inventory",
   orders: "Orders",
-  logistics: "Logistics & 3PL",
+  logistics: "Shipping",
   returns: "Returns & Refunds",
   customers: "Customers",
   coupons: "Coupons & Offers",

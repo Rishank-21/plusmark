@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, LayoutTemplate, ListChecks, Sparkles } from "lucide-react";
 import { AdminProductStudio } from "@/components/admin/AdminProductStudio";
@@ -11,7 +11,7 @@ import {
   ProductPickerDrawer
 } from "@/components/admin/CatalogPickerDrawers";
 import { CompareSimilarEditor } from "@/components/admin/CompareSimilarEditor";
-import { FrameSwitcherEditor } from "@/components/admin/FrameSwitcherEditor";
+import { FrameSwitcherEditor, buildUpdatedFrameTags, resolveFourFrameSlots } from "@/components/admin/FrameSwitcherEditor";
 import { SpecBuilder } from "@/components/admin/SpecBuilder";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import { Area, Check, ErrorLine, Input, Loading, Pick, Section } from "@/components/admin/kit";
@@ -41,8 +41,8 @@ import { COMPARE_CURATION_KEY, normalizeCompareCurationMap, type ProductCompareM
 import { PRODUCT_REVIEW_SETTINGS_KEY, isProductReviewsVisible, normalizeProductReviewSettings, toggleSlugInReviewSettings } from "@/lib/storefront-flags";
 import { PRODUCT_SEO_KEY, normalizeProductSeoMap } from "@/lib/seo-meta";
 import { ProductSeoMerchantPanel } from "@/components/admin/ProductSeoMerchantPanel";
-import { getProduct, isInternalFrameTag } from "@/lib/catalog";
 import { calculateDiscountedPrice, computeDiscountPercent } from "@/lib/discount";
+import { type FrameTierId, getProduct, isInternalFrameTag } from "@/lib/catalog";
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { classNames } from "@/lib/format";
@@ -94,6 +94,8 @@ const num = (s: string) => (s.trim() === "" ? null : Number(s));
 export function ProductEditor({ slug }: { slug?: string }) {
   const router = useRouter();
   const toast = useToast();
+  const toastPushRef = useRef(toast.push);
+  toastPushRef.current = toast.push;
   const [editorMode, setEditorMode] = useState<"studio" | "classic">("studio");
   const [loading, setLoading] = useState(Boolean(slug));
   const [error, setError] = useState<string | null>(null);
@@ -111,29 +113,80 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const [presets, setPresets] = useState<AdminProductPresetsConfig>(() => buildDefaultAdminPresets());
   const [compare, setCompare] = useState<string[]>([]);
   const [alsoBought, setAlsoBought] = useState<string[]>([]);
+  const [boughtTogether, setBoughtTogether] = useState<string[]>([]);
   const [compareMeta, setCompareMeta] = useState<ProductCompareMeta>({});
   const [showReviews, setShowReviews] = useState(true);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const syncedByAiRef = useRef(false);
+  const pendingFocusTabRef = useRef<"compare" | "seo" | null>(null);
   const [basePrice, setBasePrice] = useState("");
   const [baseStock, setBaseStock] = useState("0");
   const [bulkDiscount, setBulkDiscount] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadingAPlus, setUploadingAPlus] = useState(false);
   const [fetchingMarketplace, setFetchingMarketplace] = useState<"amazon" | "flipkart" | null>(null);
-  const [pickerDrawer, setPickerDrawer] = useState<"category" | "collection" | "compare" | "also_bought" | null>(null);
+  const [pickerDrawer, setPickerDrawer] = useState<
+    "category" | "collection" | "compare" | "also_bought" | "bought_together" | "frame" | null
+  >(null);
+  const [framePickerState, setFramePickerState] = useState<{
+    tierId: FrameTierId;
+    tierLabel: string;
+    currentLinkedSlug: string | null;
+  } | null>(null);
   const [customSizeLabel, setCustomSizeLabel] = useState("");
   const [customSizePrice, setCustomSizePrice] = useState("");
   const [customSizeStock, setCustomSizeStock] = useState("10");
 
   useEffect(() => {
+    const handleMutationPayload = (payload: { slug?: string; slugs?: string[]; tools?: string[] } | undefined) => {
+      const targetSlugs = Array.isArray(payload?.slugs) && payload.slugs.length > 0
+        ? payload.slugs
+        : payload?.slug
+          ? [payload.slug]
+          : [];
+      const applies = !slug || targetSlugs.length === 0 || targetSlugs.includes(slug);
+      if (!applies) return;
+      syncedByAiRef.current = true;
+      const tools = payload?.tools ?? [];
+      if (tools.includes("set_product_relations") || tools.includes("set_comparison_attributes")) {
+        pendingFocusTabRef.current = "compare";
+      } else if (tools.includes("optimize_product_seo")) {
+        pendingFocusTabRef.current = "seo";
+      }
+      setReloadNonce((n) => n + 1);
+    };
+
     const onMutated = (event: Event) => {
-      const detail = (event as CustomEvent<{ slug?: string } | undefined>).detail;
-      if (!slug || !detail?.slug || detail.slug === slug) {
-        setReloadNonce((n) => n + 1);
+      const detail = (event as CustomEvent<{ slug?: string; slugs?: string[]; tools?: string[] } | undefined>).detail;
+      handleMutationPayload(detail);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== "pm-admin-mutated-ping" || !event.newValue) return;
+      try {
+        handleMutationPayload(JSON.parse(event.newValue) as { slug?: string; slugs?: string[]; tools?: string[] });
+      } catch {
+        /* ignore malformed ping */
       }
     };
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        bc = new BroadcastChannel("pm-admin-mutated");
+        bc.onmessage = (ev) => {
+          handleMutationPayload(ev.data as { slug?: string; slugs?: string[]; tools?: string[] } | undefined);
+        };
+      }
+    } catch {
+      /* BroadcastChannel unavailable */
+    }
+
     window.addEventListener("pm-admin-mutated", onMutated);
-    return () => window.removeEventListener("pm-admin-mutated", onMutated);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("pm-admin-mutated", onMutated);
+      window.removeEventListener("storage", onStorage);
+      bc?.close();
+    };
   }, [slug]);
 
   useEffect(() => {
@@ -366,6 +419,16 @@ export function ProductEditor({ slug }: { slug?: string }) {
         );
         setCompare((rel.data ?? []).filter((r: Json) => r.kind === "compare").map((r: Json) => r.related_product_id));
         setAlsoBought((rel.data ?? []).filter((r: Json) => r.kind === "also_bought").map((r: Json) => r.related_product_id));
+        setBoughtTogether((rel.data ?? []).filter((r: Json) => r.kind === "bought_together").map((r: Json) => r.related_product_id));
+        if (syncedByAiRef.current) {
+          syncedByAiRef.current = false;
+          toastPushRef.current("Updated product form from AI Copilot.", "success");
+          const nextTab = pendingFocusTabRef.current;
+          pendingFocusTabRef.current = null;
+          if (nextTab) {
+            window.dispatchEvent(new CustomEvent("pm-studio-focus-tab", { detail: { tab: nextTab } }));
+          }
+        }
       } catch (e) {
         if (alive) setError((e as Error).message);
       } finally {
@@ -1140,6 +1203,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
 
       await rpc("admin_set_relations", { p_product_id: productId, p_kind: "compare", p_related: compare });
       await rpc("admin_set_relations", { p_product_id: productId, p_kind: "also_bought", p_related: alsoBought });
+      await rpc("admin_set_relations", { p_product_id: productId, p_kind: "bought_together", p_related: boughtTogether });
       void revalidateStorefront("all", payload.slug);
       toast.push("Product saved.", "success");
       if (!slug) router.replace(`/admin/products/${payload.slug}/edit`);
@@ -1257,6 +1321,13 @@ export function ProductEditor({ slug }: { slug?: string }) {
           onOpenCollectionPicker={() => setPickerDrawer("collection")}
           onOpenComparePicker={() => setPickerDrawer("compare")}
           onOpenAlsoBoughtPicker={() => setPickerDrawer("also_bought")}
+          onOpenBoughtTogetherPicker={() => setPickerDrawer("bought_together")}
+          boughtTogether={boughtTogether}
+          setBoughtTogether={setBoughtTogether}
+          onOpenFrameSidebar={(tierId, tierLabel, currentLinkedSlug) => {
+            setFramePickerState({ tierId, tierLabel, currentLinkedSlug });
+            setPickerDrawer("frame");
+          }}
           onAddOption={addOption}
           onPatchOption={patchOption}
           onAddValue={addValue}
@@ -1410,6 +1481,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
                   onChangeTagsText={(next) => set("tags", next)}
                   products={products}
                   seriesList={seriesList}
+                  onOpenFrameSidebar={(tierId, tierLabel, currentLinkedSlug) => {
+                    setFramePickerState({ tierId, tierLabel, currentLinkedSlug });
+                    setPickerDrawer("frame");
+                  }}
                 />
               </div>
 
@@ -1908,10 +1983,13 @@ export function ProductEditor({ slug }: { slug?: string }) {
               setCompare={setCompare}
               alsoBought={alsoBought}
               setAlsoBought={setAlsoBought}
+              boughtTogether={boughtTogether}
+              setBoughtTogether={setBoughtTogether}
               compareMeta={compareMeta}
               setCompareMeta={setCompareMeta}
               onOpenComparePicker={() => setPickerDrawer("compare")}
               onOpenAlsoBoughtPicker={() => setPickerDrawer("also_bought")}
+              onOpenBoughtTogetherPicker={() => setPickerDrawer("bought_together")}
             />
           </Section>
 
@@ -2003,26 +2081,100 @@ export function ProductEditor({ slug }: { slug?: string }) {
       />
 
       <ProductPickerDrawer
-        open={pickerDrawer === "compare" || pickerDrawer === "also_bought"}
+        open={
+          pickerDrawer === "compare" ||
+          pickerDrawer === "also_bought" ||
+          pickerDrawer === "bought_together"
+        }
         onClose={() => setPickerDrawer(null)}
         title={
           pickerDrawer === "compare"
             ? "Pick Compare Similar Products"
-            : "Pick You May Also Like Products"
+            : pickerDrawer === "bought_together"
+              ? "Pick Frequently Bought Together Products"
+              : "Pick You May Also Like Products"
         }
         subtitle={
           pickerDrawer === "compare"
             ? "Choose up to 3 products with photos to compare side-by-side on the website."
-            : "Choose companion products shown in the recommendations shelf."
+            : pickerDrawer === "bought_together"
+              ? "Choose companion products shown in the interactive Frequently Bought Together checklist bundle."
+              : "Choose companion products shown in the recommendations shelf."
         }
         products={products}
         categories={categories}
         seriesList={seriesList}
         currentProductId={id}
         currentCategoryId={form.category_id}
-        selectedIds={pickerDrawer === "compare" ? compare : alsoBought}
-        onChangeSelected={pickerDrawer === "compare" ? setCompare : setAlsoBought}
+        selectedIds={
+          pickerDrawer === "compare"
+            ? compare
+            : pickerDrawer === "bought_together"
+              ? boughtTogether
+              : alsoBought
+        }
+        onChangeSelected={
+          pickerDrawer === "compare"
+            ? setCompare
+            : pickerDrawer === "bought_together"
+              ? setBoughtTogether
+              : setAlsoBought
+        }
         maxCount={pickerDrawer === "compare" ? 3 : 12}
+      />
+
+      <ProductPickerDrawer
+        open={pickerDrawer === "frame" && Boolean(framePickerState)}
+        onClose={() => setPickerDrawer(null)}
+        title={framePickerState ? `Pick Product for ${framePickerState.tierLabel}` : "Pick Frame Product"}
+        subtitle="Choose which product customers see when they click this frame option."
+        products={products}
+        categories={categories}
+        seriesList={seriesList}
+        currentProductId={id}
+        currentCategoryId={form.category_id}
+        selectedIds={
+          framePickerState?.currentLinkedSlug
+            ? products
+                .filter((p) => p.slug.toLowerCase() === framePickerState.currentLinkedSlug)
+                .map((p) => p.id)
+            : []
+        }
+        onChangeSelected={(nextIds) => {
+          if (!framePickerState) return;
+          const resolved = resolveFourFrameSlots({
+            id,
+            slug: form.slug,
+            categoryId: form.category_id,
+            seriesId: form.series_id,
+            boardType: form.board_type,
+            surfaceKind: form.surface_kind,
+            doubleSided: form.double_sided,
+            frame: form.frame,
+            tagsText: form.tags,
+            products
+          });
+          const nextMap = new Map<FrameTierId, string>();
+          for (const slot of resolved.slots) {
+            if (!slot.isCurrent && slot.linkedSlug) {
+              nextMap.set(slot.tierId, slot.linkedSlug);
+            }
+          }
+          const pickedProduct = nextIds[0] ? products.find((p) => p.id === nextIds[0]) : null;
+          if (pickedProduct) {
+            const cleanPickedSlug = pickedProduct.slug.toLowerCase();
+            for (const [k, v] of nextMap.entries()) {
+              if (v === cleanPickedSlug && k !== framePickerState.tierId) {
+                nextMap.delete(k);
+              }
+            }
+            nextMap.set(framePickerState.tierId, cleanPickedSlug);
+          } else {
+            nextMap.delete(framePickerState.tierId);
+          }
+          set("tags", buildUpdatedFrameTags({ tagsText: form.tags, nextMap }));
+        }}
+        maxCount={1}
       />
     </div>
   );

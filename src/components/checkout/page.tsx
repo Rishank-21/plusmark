@@ -18,7 +18,7 @@ import { DEMO_PRICING_LABEL } from "@/lib/config";
 import { formatInr, variantLabel } from "@/lib/format";
 import { orderDetailHref } from "@/lib/order-links";
 import { computeTotals, gstBreakdownByRate, SHIPPING_METHODS } from "@/lib/pricing";
-import { lookupPincode, type PincodePlace } from "@/lib/pincode";
+import { formatPincodeHint, lookupPincode, type PincodePlace } from "@/lib/pincode";
 import { validateEmail, validateName, validatePhone, validatePincode } from "@/lib/validation";
 import { startRazorpayCheckout } from "@/lib/payments/razorpay-checkout";
 import { getOrderByReference, guestTokenFor, saveOrder } from "@/lib/supabase/account";
@@ -269,11 +269,11 @@ export function CheckoutFlow() {
 
   const pinHint =
     pinStatus.state === "checking"
-      ? "Checking this PIN with India Post…"
+      ? "Checking PIN serviceability…"
       : pinStatus.state === "found"
-        ? `${pinStatus.place.district}, ${pinStatus.place.state}. Delivery timing is confirmed with dispatch.`
+        ? formatPincodeHint(pinStatus.place)
         : pinStatus.state === "not_found"
-          ? "No India Post record for this PIN. Check it, or fill city and state manually."
+          ? "No postal record found for this PIN. Check it, or fill city and state manually."
           : pinStatus.state === "unavailable"
             ? "PIN lookup is unavailable right now. City and state remain editable."
             : "City and state fill in from the PIN; you can always edit them.";

@@ -12,7 +12,9 @@ export async function GET(request: Request) {
   const [shipmentsRes, webhooksRes, pendingOrdersRes] = await Promise.all([
     client
       .from("shipments")
-      .select("*, orders!inner(id,order_number,status,payment_method,total_inr,shipping_address,placed_at)")
+      .select(
+        "*, orders!inner(id,order_number,status,payment_method,total_inr,shipping_address,placed_at,fulfilment_mode,auto_dispatch_state,auto_dispatch_eligible_at,auto_dispatch_error)"
+      )
       .order("created_at", { ascending: false })
       .limit(200),
     client
@@ -23,9 +25,9 @@ export async function GET(request: Request) {
     client
       .from("orders")
       .select(
-        "id,order_number,status,payment_method,total_inr,shipping_address,placed_at,fulfilment_mode,auto_dispatch_state,auto_dispatch_eligible_at,auto_dispatch_error"
+        "id,order_number,customer_name,email,phone,status,payment_method,total_inr,shipping_address,placed_at,fulfilment_mode,auto_dispatch_state,auto_dispatch_eligible_at,auto_dispatch_error"
       )
-      .in("status", ["placed", "confirmed", "processing"])
+      .in("status", ["ready_to_dispatch", "processing"])
       .order("placed_at", { ascending: true })
       .limit(100)
   ]);
@@ -34,11 +36,45 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: shipmentsRes.error.message }, { status: 400 });
   }
 
+  const readyOrders = pendingOrdersRes.error ? [] : (pendingOrdersRes.data ?? []);
+  const shipments = shipmentsRes.data ?? [];
+
+  const orderIds = Array.from(
+    new Set([
+      ...readyOrders.map((o: { id: string }) => o.id),
+      ...shipments.map((s: { order_id: string }) => s.order_id)
+    ])
+  ).filter(Boolean);
+
+  const itemsByOrder = new Map<string, unknown[]>();
+  if (orderIds.length > 0) {
+    const { data: orderItems } = await client
+      .from("order_items")
+      .select("id,order_id,product_id,name,slug,sku,variant_label,options,image,quantity")
+      .in("order_id", orderIds)
+      .order("name");
+    for (const item of (orderItems ?? []) as { order_id: string }[]) {
+      const list = itemsByOrder.get(item.order_id) ?? [];
+      list.push(item);
+      itemsByOrder.set(item.order_id, list);
+    }
+  }
+
+  const readyWithItems = readyOrders.map((o: { id: string }) => ({
+    ...o,
+    items: itemsByOrder.get(o.id) ?? []
+  }));
+
+  const shipmentsWithItems = shipments.map((s: { order_id: string }) => ({
+    ...s,
+    items: itemsByOrder.get(s.order_id) ?? []
+  }));
+
   return NextResponse.json(
     {
-      shipments: shipmentsRes.data ?? [],
+      shipments: shipmentsWithItems,
       webhooks: webhooksRes.error ? [] : webhooksRes.data ?? [],
-      readyToShip: pendingOrdersRes.error ? [] : pendingOrdersRes.data ?? []
+      readyToShip: readyWithItems
     },
     { headers: { "Cache-Control": "no-store" } }
   );

@@ -93,9 +93,94 @@ function VisualProductCard({
   );
 }
 
+interface RelationGroupSpec {
+  key: "compare" | "also_bought" | "bought_together";
+  title: string;
+  subtitle: string;
+  maxCount: number;
+  emptyTitle: string;
+  emptySubtitle: string;
+  ids: string[];
+  setIds: (next: string[]) => void;
+  onOpenPicker: () => void;
+  primaryButton?: boolean;
+}
+
+function RelationGroupCard({
+  spec,
+  products,
+  seriesNameById,
+  moveItem
+}: {
+  spec: RelationGroupSpec;
+  products: RelatedProductCandidate[];
+  seriesNameById: Map<string, string>;
+  moveItem: (list: string[], setList: (next: string[]) => void, index: number, delta: -1 | 1) => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-3 rounded-2xl bg-subtle/45 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-body-sm font-bold text-ink">
+            {spec.title} ({spec.ids.length} / {spec.maxCount})
+          </p>
+          <p className="text-caption text-muted">{spec.subtitle}</p>
+        </div>
+        <button
+          type="button"
+          onClick={spec.onOpenPicker}
+          className={classNames(
+            "inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-caption font-semibold transition-colors",
+            spec.primaryButton
+              ? "bg-ink text-page hover:bg-primary"
+              : "bg-surface text-ink shadow-2xs hover:bg-hair"
+          )}
+        >
+          <LayoutGrid className={classNames("size-3.5", !spec.primaryButton && "text-primary")} aria-hidden />
+          Browse in Sidebar
+        </button>
+      </div>
+
+      {spec.ids.length === 0 ? (
+        <button
+          type="button"
+          onClick={spec.onOpenPicker}
+          className="flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface px-4 py-6 text-center transition-colors hover:bg-surface/80"
+        >
+          {spec.primaryButton ? (
+            <Sparkles className="size-5 text-primary" aria-hidden />
+          ) : (
+            <Plus className="size-5 text-muted" aria-hidden />
+          )}
+          <p className="text-body-sm font-semibold text-ink">{spec.emptyTitle}</p>
+          <p className="text-caption text-muted">{spec.emptySubtitle}</p>
+        </button>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {spec.ids.map((pid, idx) => {
+            const p = products.find((x) => x.id === pid);
+            return (
+              <VisualProductCard
+                key={pid}
+                product={p}
+                fallbackId={pid}
+                index={idx}
+                total={spec.ids.length}
+                seriesName={p?.series_id ? seriesNameById.get(p.series_id) : null}
+                onMove={(d) => moveItem(spec.ids, spec.setIds, idx, d)}
+                onRemove={() => spec.setIds(spec.ids.filter((x) => x !== pid))}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Kid-friendly visual editor for Compare Similar, You May Also Like,
- * and comparison attributes — backed by a visual right-hand product sidebar.
+ * Frequently Bought Together, and comparison attributes — backed by a visual right-hand product sidebar.
  */
 export function CompareSimilarEditor({
   productId,
@@ -106,10 +191,13 @@ export function CompareSimilarEditor({
   setCompare,
   alsoBought,
   setAlsoBought,
+  boughtTogether = [],
+  setBoughtTogether,
   compareMeta,
   setCompareMeta,
   onOpenComparePicker,
-  onOpenAlsoBoughtPicker
+  onOpenAlsoBoughtPicker,
+  onOpenBoughtTogetherPicker
 }: {
   productId: string | null;
   currentProduct: {
@@ -128,10 +216,13 @@ export function CompareSimilarEditor({
   setCompare: (ids: string[]) => void;
   alsoBought: string[];
   setAlsoBought: (ids: string[]) => void;
+  boughtTogether?: string[];
+  setBoughtTogether?: (ids: string[]) => void;
   compareMeta: ProductCompareMeta;
   setCompareMeta: (next: ProductCompareMeta) => void;
   onOpenComparePicker: () => void;
   onOpenAlsoBoughtPicker: () => void;
+  onOpenBoughtTogetherPicker?: () => void;
 }) {
   const seriesNameById = new Map(seriesList.map((s) => [s.id, s.name]));
 
@@ -154,6 +245,47 @@ export function CompareSimilarEditor({
     return "Auto from series";
   };
 
+  const relationGroups: RelationGroupSpec[] = [
+    {
+      key: "compare",
+      title: "Compare Side-by-Side",
+      subtitle: 'Shown in the "Compare with similar products" table on the website.',
+      maxCount: 3,
+      emptyTitle: "Showing automatic similar boards on site",
+      emptySubtitle: "Click here to open the right Product Sidebar and pick up to 3 custom boards.",
+      ids: compare,
+      setIds: setCompare,
+      onOpenPicker: onOpenComparePicker,
+      primaryButton: true
+    },
+    ...(setBoughtTogether && onOpenBoughtTogetherPicker
+      ? [
+          {
+            key: "bought_together" as const,
+            title: "Frequently Bought Together",
+            subtitle: "Shown as the checklist bundle right below this product with multi-add to cart.",
+            maxCount: 12,
+            emptyTitle: "No bundle companions picked yet",
+            emptySubtitle: "Click here to open the right Product Sidebar and add compatible boards, stands, or kits.",
+            ids: boughtTogether,
+            setIds: setBoughtTogether,
+            onOpenPicker: onOpenBoughtTogetherPicker
+          }
+        ]
+      : []),
+    {
+      key: "also_bought",
+      title: "You May Also Like",
+      subtitle: "Shown in the horizontal product shelf near the bottom of the page.",
+      maxCount: 12,
+      emptyTitle: "Using automatic suggestions",
+      emptySubtitle: "Click here to open the right Product Sidebar and pick companion boards or stands.",
+      ids: alsoBought,
+      setIds: setAlsoBought,
+      onOpenPicker: onOpenAlsoBoughtPicker
+    }
+  ];
+
   return (
     <div className="flex min-w-0 flex-col gap-5">
       {/* Simple Top Guide */}
@@ -162,125 +294,27 @@ export function CompareSimilarEditor({
           Choose boards with photos from the Product Sidebar — no boring name dropdowns
         </p>
         <p className="text-caption text-muted">
-          Top 3 products in &ldquo;Compare with Similar&rdquo; appear side-by-side with this product. Click{" "}
-          <span className="font-semibold text-ink">Browse Products in Sidebar</span> to search with product photos and prices.
+          Pick items for Compare Similar, Frequently Bought Together bundle, and You May Also Like shelf. Click{" "}
+          <span className="font-semibold text-ink">Browse in Sidebar</span> to search with product photos and prices.
         </p>
       </div>
 
       {!productId ? (
         <div className="rounded-2xl bg-amber-50/80 px-4 py-4 text-body-sm text-amber-950">
           Save this new product once (click <span className="font-semibold">Save</span> at top-right), then click{" "}
-          <span className="font-semibold">Browse Products in Sidebar</span> to pick Compare Similar &amp; You May Also Like items.
+          <span className="font-semibold">Browse in Sidebar</span> to pick Compare Similar, Bought Together &amp; You May Also Like items.
         </div>
       ) : (
-        <div className="grid min-w-0 gap-5 lg:grid-cols-2">
-          {/* Group 1: Compare Similar */}
-          <div className="flex min-w-0 flex-col gap-3 rounded-2xl bg-subtle/45 p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="text-body-sm font-bold text-ink">
-                  Compare Side-by-Side ({compare.length} / 3)
-                </p>
-                <p className="text-caption text-muted">
-                  Shown in the &ldquo;Compare with similar products&rdquo; table on the website.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenComparePicker}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-caption font-semibold text-page transition-colors hover:bg-primary"
-              >
-                <LayoutGrid className="size-3.5" aria-hidden />
-                Browse in Sidebar
-              </button>
-            </div>
-
-            {compare.length === 0 ? (
-              <button
-                type="button"
-                onClick={onOpenComparePicker}
-                className="flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface px-4 py-6 text-center transition-colors hover:bg-surface/80"
-              >
-                <Sparkles className="size-5 text-primary" aria-hidden />
-                <p className="text-body-sm font-semibold text-ink">Showing automatic similar boards on site</p>
-                <p className="text-caption text-muted">
-                  Click here to open the right Product Sidebar and pick up to 3 custom boards.
-                </p>
-              </button>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {compare.map((pid, idx) => {
-                  const p = products.find((x) => x.id === pid);
-                  return (
-                    <VisualProductCard
-                      key={pid}
-                      product={p}
-                      fallbackId={pid}
-                      index={idx}
-                      total={compare.length}
-                      seriesName={p?.series_id ? seriesNameById.get(p.series_id) : null}
-                      onMove={(d) => moveItem(compare, setCompare, idx, d)}
-                      onRemove={() => setCompare(compare.filter((x) => x !== pid))}
-                    />
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Group 2: You May Also Like */}
-          <div className="flex min-w-0 flex-col gap-3 rounded-2xl bg-subtle/45 p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="text-body-sm font-bold text-ink">
-                  You May Also Like ({alsoBought.length} / 12)
-                </p>
-                <p className="text-caption text-muted">
-                  Shown in the horizontal product shelf near the bottom of the page.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenAlsoBoughtPicker}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-3.5 text-caption font-semibold text-ink shadow-2xs transition-colors hover:bg-hair"
-              >
-                <LayoutGrid className="size-3.5 text-primary" aria-hidden />
-                Browse in Sidebar
-              </button>
-            </div>
-
-            {alsoBought.length === 0 ? (
-              <button
-                type="button"
-                onClick={onOpenAlsoBoughtPicker}
-                className="flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface px-4 py-6 text-center transition-colors hover:bg-surface/80"
-              >
-                <Plus className="size-5 text-muted" aria-hidden />
-                <p className="text-body-sm font-semibold text-ink">Using automatic suggestions</p>
-                <p className="text-caption text-muted">
-                  Click here to open the right Product Sidebar and pick companion boards or stands.
-                </p>
-              </button>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {alsoBought.map((pid, idx) => {
-                  const p = products.find((x) => x.id === pid);
-                  return (
-                    <VisualProductCard
-                      key={pid}
-                      product={p}
-                      fallbackId={pid}
-                      index={idx}
-                      total={alsoBought.length}
-                      seriesName={p?.series_id ? seriesNameById.get(p.series_id) : null}
-                      onMove={(d) => moveItem(alsoBought, setAlsoBought, idx, d)}
-                      onRemove={() => setAlsoBought(alsoBought.filter((x) => x !== pid))}
-                    />
-                  );
-                })}
-              </div>
-            )}
-          </div>
+        <div className={classNames("grid min-w-0 gap-5", relationGroups.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+          {relationGroups.map((spec) => (
+            <RelationGroupCard
+              key={spec.key}
+              spec={spec}
+              products={products}
+              seriesNameById={seriesNameById}
+              moveItem={moveItem}
+            />
+          ))}
         </div>
       )}
 

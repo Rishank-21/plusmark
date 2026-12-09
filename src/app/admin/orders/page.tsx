@@ -1,20 +1,40 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
+import { InlineOrderShippingManager } from "@/components/admin/InlineOrderShippingManager";
 import {
   AdminOrderItemsCell,
   type OrderItemLineData,
   type OrderProductMetaData
 } from "@/components/admin/OrderItemSpecs";
-import { Check, ErrorLine, Input, Loading, Pick, Pill, SimpleTable, statusTone } from "@/components/admin/kit";
+import { Check, ErrorLine, Input, Loading, Pick, Pill, statusTone } from "@/components/admin/kit";
 import { describeFulfilmentStatus } from "@/components/admin/FulfilmentAutomationFields";
 import { Button } from "@/components/ui/Button";
 import { db, downloadText, inr, rpc, toCsv, when } from "@/lib/backend/admin";
+import { LOGISTICS_SETTINGS_KEY, normalizeLogisticsSettings, type DefaultFulfilmentMode } from "@/lib/logistics/types";
+import { classNames } from "@/lib/format";
+import { useToast } from "@/state/toast";
 
-const STATUSES = ["placed", "payment_pending", "payment_failed", "confirmed", "processing", "dispatched", "delivered", "cancelled", "return_requested", "refund_processing", "refunded"];
+const STATUSES = [
+  "placed",
+  "payment_pending",
+  "payment_failed",
+  "confirmed",
+  "ready_to_pack",
+  "packed",
+  "ready_to_dispatch",
+  "processing",
+  "dispatched",
+  "delivered",
+  "cancelled",
+  "return_requested",
+  "refund_processing",
+  "refunded"
+];
 const PAGE = 25;
 
 interface Row {
@@ -42,7 +62,27 @@ interface Row {
   shipments: { carrier: string; tracking: string; status: string }[] | null;
 }
 
+function nextPackingSteps(status: string): { target: "ready_to_pack" | "packed" | "ready_to_dispatch"; label: string }[] {
+  if (status === "placed" || status === "confirmed") {
+    return [
+      { target: "ready_to_pack", label: "Ready to pack" },
+      { target: "ready_to_dispatch", label: "Ready to dispatch" }
+    ];
+  }
+  if (status === "ready_to_pack") {
+    return [
+      { target: "packed", label: "Mark Packed" },
+      { target: "ready_to_dispatch", label: "Ready to dispatch" }
+    ];
+  }
+  if (status === "packed" || status === "processing") {
+    return [{ target: "ready_to_dispatch", label: "Ready to dispatch" }];
+  }
+  return [];
+}
+
 function Orders() {
+  const toast = useToast();
   const params = useSearchParams();
   const [f, setF] = useState<Record<string, string>>({
     search: "",
@@ -63,9 +103,14 @@ function Orders() {
   });
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [page, setPage] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState<{ total: number; rows: Row[] } | null>(null);
   const [itemsByOrder, setItemsByOrder] = useState<Map<string, OrderItemLineData[]>>(() => new Map());
   const [metaByProduct, setMetaByProduct] = useState<Map<string, OrderProductMetaData>>(() => new Map());
+  const [carriers, setCarriers] = useState<{ id: string; name: string }[] | undefined>(undefined);
+  const [globalDefaultMode, setGlobalDefaultMode] = useState<DefaultFulfilmentMode | undefined>(undefined);
+  const [expandedShipOrderId, setExpandedShipOrderId] = useState<string | null>(null);
+  const [stageBusyKey, setStageBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -73,7 +118,9 @@ function Orders() {
     (offset: number, limit: number) => {
       const out: Record<string, unknown> = { limit, offset };
       if (f.search.trim()) out.search = f.search.trim();
-      if (f.status) out.status = [f.status];
+      if (f.status) {
+        out.status = f.status.includes(",") ? f.status.split(",").filter(Boolean) : [f.status];
+      }
       if (f.payment_status) out.payment_status = [f.payment_status];
       if (f.payment_method) out.payment_method = f.payment_method;
       if (f.fulfilment_mode) out.fulfilment_mode = f.fulfilment_mode;
@@ -95,6 +142,29 @@ function Orders() {
   useEffect(() => {
     setPage(0);
   }, [f]);
+
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      db().from("carriers").select("id,name").eq("active", true).order("name"),
+      db().from("site_content").select("value").eq("key", LOGISTICS_SETTINGS_KEY).maybeSingle()
+    ])
+      .then(([carRes, cfgRes]) => {
+        if (!alive) return;
+        if (!carRes.error && Array.isArray(carRes.data)) {
+          setCarriers(carRes.data as { id: string; name: string }[]);
+        }
+        if (!cfgRes.error && cfgRes.data) {
+          setGlobalDefaultMode(normalizeLogisticsSettings(cfgRes.data.value).defaultFulfilmentMode);
+        } else {
+          setGlobalDefaultMode("manual");
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const hasWaitingDispatch = (data?.rows ?? []).some((r) => r.auto_dispatch_state === "waiting_window");
   useEffect(() => {
@@ -138,43 +208,75 @@ function Orders() {
             }
             setItemsByOrder(grouped);
 
-            if (prodIds.size > 0) {
+            const idList = Array.from(prodIds);
+            if (idList.length > 0) {
               const [{ data: prods }, { data: sers }] = await Promise.all([
                 client
                   .from("products")
                   .select("id,slug,frame,surface,corners,board_type,magnetic,double_sided,series_id,tags")
-                  .in("id", Array.from(prodIds)),
+                  .in("id", idList),
                 client.from("series").select("id,name")
               ]);
               if (!alive) return;
               const serMap = new Map(((sers ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
-              const pMap = new Map<string, OrderProductMetaData>();
+              const metaMap = new Map<string, OrderProductMetaData>();
               for (const p of (prods ?? []) as unknown as OrderProductMetaData[]) {
-                const enriched = { ...p, series_name: p.series_id ? serMap.get(p.series_id) ?? null : null };
-                pMap.set(p.id, enriched);
-                if (p.slug) pMap.set(p.slug, enriched);
+                const enriched: OrderProductMetaData = {
+                  ...p,
+                  series_name: p.series_id ? serMap.get(p.series_id) ?? null : null
+                };
+                metaMap.set(p.id, enriched);
+                if (p.slug) metaMap.set(p.slug, enriched);
               }
-              setMetaByProduct(pMap);
+              setMetaByProduct(metaMap);
             }
           } catch {
-            /* keep list rows functional even if detail enrichment fails */
+            /* graceful fallback */
           }
         })
-        .catch((e: Error) => alive && setError(e.message))
-        .finally(() => alive && setLoading(false));
-    }, 250);
+        .catch((e: Error) => {
+          if (alive) setError(e.message);
+        })
+        .finally(() => {
+          if (alive) setLoading(false);
+        });
+    }, 150);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [filters, page]);
+  }, [filters, page, reloadKey]);
+
+  const moveOrderStage = async (orderId: string, nextStatus: "ready_to_pack" | "packed" | "ready_to_dispatch") => {
+    const busyId = `${orderId}:${nextStatus}`;
+    setStageBusyKey(busyId);
+    try {
+      await rpc("admin_update_order_status", {
+        p_order_id: orderId,
+        p_status: nextStatus,
+        p_note: null,
+        p_notify: nextStatus === "packed"
+      });
+      toast.push(
+        nextStatus === "ready_to_dispatch"
+          ? "Marked Ready to dispatch — now unlocked for Shipping."
+          : `Order updated to ${nextStatus.replace(/_/g, " ")}.`,
+        "success"
+      );
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "Could not update order status.", "error");
+    } finally {
+      setStageBusyKey(null);
+    }
+  };
 
   const exportCsv = async () => {
     const all: Row[] = [];
-    for (let offset = 0; offset < 5000; offset += 200) {
+    for (let offset = 0; ; offset += 200) {
       const chunk = await rpc<{ rows: Row[]; total: number }>("admin_list_orders", { p_filters: filters(offset, 200) });
       all.push(...chunk.rows);
-      if (all.length >= chunk.total) break;
+      if (all.length >= chunk.total || chunk.rows.length === 0) break;
     }
     downloadText(
       `orders-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -185,36 +287,47 @@ function Orders() {
   const set = (key: string) => (value: string) => setF((cur) => ({ ...cur, [key]: value }));
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE));
 
+  const PACKING_LIST = "placed,confirmed,ready_to_pack,packed";
   const quickTabs = [
-    { id: "all", label: "All orders", status: "", attention: "", mode: "", autoState: "" },
-    { id: "confirmed", label: "Ready to ship", status: "confirmed", attention: "", mode: "", autoState: "" },
-    { id: "waiting_window", label: "Cancel window hold", status: "", attention: "", mode: "", autoState: "waiting_window" },
-    { id: "dispatched", label: "In transit", status: "dispatched", attention: "", mode: "", autoState: "" },
-    { id: "delivered", label: "Delivered", status: "delivered", attention: "", mode: "", autoState: "" },
-    { id: "attention", label: "Needs attention", status: "", attention: "1", mode: "", autoState: "" }
+    { id: "all", label: "All orders", status: "", attention: "" },
+    { id: "packing", label: "To pack", status: PACKING_LIST, attention: "" },
+    { id: "ready_to_dispatch", label: "Ready to dispatch", status: "ready_to_dispatch", attention: "" },
+    { id: "dispatched", label: "In transit", status: "dispatched", attention: "" },
+    { id: "delivered", label: "Delivered", status: "delivered", attention: "" },
+    { id: "attention", label: "Needs attention", status: "", attention: "1" }
   ];
 
-  const activeTab = f.auto_dispatch_state === "waiting_window"
-    ? "waiting_window"
-    : f.attention
-      ? "attention"
-      : f.status || "all";
+  const activeTab = f.attention
+    ? "attention"
+    : f.status === PACKING_LIST
+      ? "packing"
+      : f.status === "ready_to_dispatch"
+        ? "ready_to_dispatch"
+        : f.status || "all";
 
   return (
     <>
       <AdminPageHeader
         title="Orders"
-        lede="Filter by stage with one click, track shipments and export order sheets."
+        lede="Move orders through Ready to pack → Packed → Ready to dispatch, or expand any row to assign Auto-3PL or Manual courier tracking directly."
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Orders" }]}
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            className="rounded-full !border-0 !bg-surface !text-ink shadow-xs ring-1 ring-line hover:!bg-subtle"
-            onClick={() => void exportCsv().catch((e: Error) => setError(e.message))}
-          >
-            Export CSV
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/admin/logistics"
+              className="inline-flex h-9 items-center rounded-full bg-surface px-4 text-caption font-medium text-ink ring-1 ring-line hover:bg-subtle"
+            >
+              Open Shipping Queue →
+            </Link>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="rounded-full !border-0 !bg-surface !text-ink shadow-xs ring-1 ring-line hover:!bg-subtle"
+              onClick={() => void exportCsv().catch((e: Error) => setError(e.message))}
+            >
+              Export CSV
+            </Button>
+          </div>
         }
       />
 
@@ -231,8 +344,8 @@ function Orders() {
                     ...cur,
                     status: tab.status,
                     attention: tab.attention,
-                    fulfilment_mode: tab.mode,
-                    auto_dispatch_state: tab.autoState
+                    fulfilment_mode: "",
+                    auto_dispatch_state: ""
                   }))
                 }
                 className={
@@ -262,7 +375,11 @@ function Orders() {
             label="Status"
             value={f.status}
             onChange={set("status")}
-            options={[["", "Any"], ...STATUSES.map((s) => [s, s.replace(/_/g, " ")] as [string, string])]}
+            options={[
+              ["", "Any"],
+              [PACKING_LIST, "Packing pipeline (All)"],
+              ...STATUSES.map((s) => [s, s.replace(/_/g, " ")] as [string, string])
+            ]}
           />
           <Pick
             label="Payment"
@@ -283,11 +400,11 @@ function Orders() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <details className="flex-1 text-caption">
             <summary className="cursor-pointer select-none font-medium text-muted hover:text-ink">
-              More filters (dates, state, coupon, amount, tracking)
+              More filters (fulfilment mode, dates, state, coupon)
             </summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Pick label="Method" value={f.payment_method} onChange={set("payment_method")} options={[["", "Any"], ["razorpay", "Razorpay"], ["cod", "Cash on delivery"], ["manual", "Manual"]]} />
-              <Pick label="Fulfilment mode" value={f.fulfilment_mode} onChange={set("fulfilment_mode")} options={[["", "Any"], ["inherit", "Global default"], ["manual", "Manual processing"], ["auto_api", "Auto via 3PL API"]]} />
+              <Pick label="Shipping mode" value={f.fulfilment_mode} onChange={set("fulfilment_mode")} options={[["", "Any"], ["inherit", "Global default"], ["manual", "Manual processing"], ["auto_api", "Auto via 3PL API"]]} />
               <Pick label="Auto-3PL status" value={f.auto_dispatch_state} onChange={set("auto_dispatch_state")} options={[["", "Any"], ["waiting_window", "Waiting cancel window"], ["ready", "Ready for 3PL"], ["assigned", "Assigned"], ["skipped_manual", "Manual"], ["failed", "3PL Failed"]]} />
               <Input label="From date" type="date" value={f.date_from} onChange={(e) => set("date_from")(e.target.value)} />
               <Input label="To date" type="date" value={f.date_to} onChange={(e) => set("date_to")(e.target.value)} />
@@ -336,64 +453,176 @@ function Orders() {
       {loading && !data ? (
         <Loading what="Loading orders" />
       ) : (
-        <div className="rounded-2xl border border-line/80 bg-surface p-4">
-          <SimpleTable
-            head={["Order", "Placed", "Customer", "Items", "Total", "Status", "Payment", "Shipment"]}
-            empty="No orders match these filters."
-            rows={(data?.rows ?? []).map((o) => [
-              <div key="n" className="whitespace-nowrap">
-                <Link href={`/admin/orders/${o.id}`} className="font-medium text-primary underline-offset-4 hover:underline">{o.order_number}</Link>
-                {o.needs_attention && <div className="whitespace-normal text-caption text-red-700">⚠ {o.needs_attention}</div>}
-              </div>,
-              <span key="pl" className="whitespace-nowrap text-caption text-ink">{when(o.placed_at)}</span>,
-              <div key="c">
-                {o.customer_name || "—"}
-                <div className="text-caption text-muted">{o.email} · {o.phone}</div>
-                <div className="text-caption text-muted">{o.city}, {o.state}{o.is_guest ? " · guest" : ""}</div>
-              </div>,
-              <div key="i" className="min-w-[17rem] max-w-[26rem]">
-                {itemsByOrder.get(o.id)?.length ? (
-                  <AdminOrderItemsCell
-                    items={itemsByOrder.get(o.id) ?? []}
-                    productMetaByKey={metaByProduct}
-                    orderHref={`/admin/orders/${o.id}`}
-                  />
-                ) : (
-                  <div className="truncate" title={o.items}>{o.items}</div>
-                )}
-                <div className="mt-1 px-1 text-caption text-muted">{o.units} unit{o.units === 1 ? "" : "s"}{o.coupon_code ? ` · Coupon ${o.coupon_code}` : ""}</div>
-              </div>,
-              <span key="t" className="tabular whitespace-nowrap font-medium">{inr(o.total_inr)}</span>,
-              <Pill key="s" tone={statusTone(o.status)}>{o.status.replace(/_/g, " ")}</Pill>,
-              <div key="p">
-                <Pill tone={statusTone(o.payment_status)}>{o.payment_status.replace(/_/g, " ")}</Pill>
-                <div className="text-caption text-muted">{o.payment_method}</div>
-              </div>,
-              <div key="sh" className="flex flex-col items-start gap-1 text-caption">
-                {(() => {
-                  const hasSh = (o.shipments ?? []).some((sh) => sh.status !== "failed");
-                  const fInfo = describeFulfilmentStatus({
-                    fulfilmentMode: o.fulfilment_mode,
-                    autoDispatchState: o.auto_dispatch_state,
-                    autoDispatchEligibleAt: o.auto_dispatch_eligible_at,
-                    orderStatus: o.status,
-                    hasShipment: hasSh,
-                    nowMs
-                  });
-                  return <Pill tone={fInfo.tone}>{fInfo.label}</Pill>;
-                })()}
-                {(o.shipments ?? []).map((s, i) => (
-                  <div key={i} className="text-ink-soft">{s.carrier} {s.tracking}</div>
-                ))}
-              </div>
-            ])}
-          />
-          <div className="flex items-center justify-between gap-3 px-2 pt-3 text-body-sm">
+        <div className="rounded-2xl border border-line/80 bg-surface p-4 sm:p-5">
+          {!(data?.rows ?? []).length ? (
+            <p className="py-8 text-center text-body-sm text-muted">No orders match these filters.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[54rem] border-collapse text-left text-body-sm">
+                <thead>
+                  <tr className="border-b border-line/80 text-[0.6875rem] uppercase tracking-[0.08em] text-muted">
+                    <th className="px-3 py-2.5 font-medium">Order</th>
+                    <th className="px-3 py-2.5 font-medium">Placed</th>
+                    <th className="px-3 py-2.5 font-medium">Customer</th>
+                    <th className="px-3 py-2.5 font-medium">Items</th>
+                    <th className="px-3 py-2.5 font-medium">Total</th>
+                    <th className="px-3 py-2.5 font-medium">Stage &amp; Packing</th>
+                    <th className="px-3 py-2.5 font-medium">Payment</th>
+                    <th className="px-3 py-2.5 font-medium">Shipping &amp; Dispatch</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line/50">
+                  {(data?.rows ?? []).map((o) => {
+                    const orderItems = itemsByOrder.get(o.id) ?? [];
+                    const hasSh = (o.shipments ?? []).some((sh) => sh.status !== "failed");
+                    const fInfo = describeFulfilmentStatus({
+                      fulfilmentMode: o.fulfilment_mode,
+                      autoDispatchState: o.auto_dispatch_state,
+                      autoDispatchEligibleAt: o.auto_dispatch_eligible_at,
+                      orderStatus: o.status,
+                      hasShipment: hasSh,
+                      nowMs
+                    });
+                    const steps = nextPackingSteps(o.status);
+                    const isExpanded = expandedShipOrderId === o.id;
+                    const shipBtnLabel = isExpanded
+                      ? "Close"
+                      : o.status === "ready_to_dispatch" && !hasSh
+                        ? "Assign / Ship"
+                        : hasSh
+                          ? "Track / Edit"
+                          : "Expand Ship";
+
+                    return (
+                      <Fragment key={o.id}>
+                        <tr className="align-top transition-colors hover:bg-subtle/35">
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            <Link href={`/admin/orders/${o.id}`} className="font-semibold text-ink underline-offset-4 hover:underline">
+                              {o.order_number}
+                            </Link>
+                            {o.needs_attention && (
+                              <div className="mt-0.5 max-w-[10rem] whitespace-normal text-caption text-rose-700">⚠ {o.needs_attention}</div>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap text-caption text-ink">{when(o.placed_at)}</td>
+                          <td className="px-3 py-3">
+                            <div>{o.customer_name || "—"}</div>
+                            <div className="text-caption text-muted">{o.email} · {o.phone}</div>
+                            <div className="text-caption text-muted">{o.city}, {o.state}{o.is_guest ? " · guest" : ""}</div>
+                          </td>
+                          <td className="min-w-[16rem] max-w-[24rem] px-3 py-3">
+                            {orderItems.length > 0 ? (
+                              <AdminOrderItemsCell
+                                items={orderItems}
+                                productMetaByKey={metaByProduct}
+                                orderHref={`/admin/orders/${o.id}`}
+                              />
+                            ) : (
+                              <div className="truncate" title={o.items}>{o.items}</div>
+                            )}
+                            <div className="mt-1 px-0.5 text-caption text-muted">
+                              {o.units} unit{o.units === 1 ? "" : "s"}{o.coupon_code ? ` · Coupon ${o.coupon_code}` : ""}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 tabular whitespace-nowrap font-medium">{inr(o.total_inr)}</td>
+                          <td className="px-3 py-3">
+                            <div className="flex flex-col items-start gap-1.5">
+                              <Pill tone={statusTone(o.status)}>{o.status.replace(/_/g, " ")}</Pill>
+                              {steps.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {steps.map((st, idx) => (
+                                    <button
+                                      key={st.target}
+                                      type="button"
+                                      disabled={stageBusyKey !== null}
+                                      onClick={() => void moveOrderStage(o.id, st.target)}
+                                      className={classNames(
+                                        "rounded-full px-2.5 py-0.5 text-[0.6875rem] font-medium transition-colors disabled:opacity-50",
+                                        idx === 0
+                                          ? "bg-ink text-surface hover:opacity-90"
+                                          : "bg-subtle text-ink hover:bg-hair"
+                                      )}
+                                    >
+                                      {stageBusyKey === `${o.id}:${st.target}` ? "Saving…" : st.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3">
+                            <Pill tone={statusTone(o.payment_status)}>{o.payment_status.replace(/_/g, " ")}</Pill>
+                            <div className="mt-0.5 text-caption text-muted">{o.payment_method}</div>
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="flex flex-col items-start gap-1.5 text-caption">
+                              <Pill tone={fInfo.tone}>{fInfo.label}</Pill>
+                              {(o.shipments ?? []).map((s, i) => (
+                                <div key={i} className="text-ink-soft">{s.carrier} {s.tracking}</div>
+                              ))}
+                              {!["payment_pending", "payment_failed", "cancelled"].includes(o.status) && (
+                                <button
+                                  type="button"
+                                  aria-expanded={isExpanded}
+                                  onClick={() => setExpandedShipOrderId((cur) => (cur === o.id ? null : o.id))}
+                                  className={classNames(
+                                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[0.6875rem] font-medium transition-colors",
+                                    isExpanded
+                                      ? "bg-ink text-surface"
+                                      : o.status === "ready_to_dispatch" && !hasSh
+                                        ? "bg-ink text-surface hover:opacity-90"
+                                        : "bg-subtle text-ink hover:bg-hair"
+                                  )}
+                                >
+                                  {isExpanded ? <ChevronUp className="size-3" aria-hidden /> : <ChevronDown className="size-3" aria-hidden />}
+                                  {shipBtnLabel}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr className="bg-subtle/25">
+                            <td colSpan={8} className="p-3 sm:p-4">
+                              <InlineOrderShippingManager
+                                order={{
+                                  id: o.id,
+                                  order_number: o.order_number,
+                                  status: o.status,
+                                  payment_method: o.payment_method,
+                                  total_inr: o.total_inr,
+                                  customer_name: o.customer_name,
+                                  email: o.email,
+                                  phone: o.phone,
+                                  fulfilment_mode: o.fulfilment_mode,
+                                  auto_dispatch_eligible_at: o.auto_dispatch_eligible_at,
+                                  auto_dispatch_state: o.auto_dispatch_state,
+                                  auto_dispatch_error: o.auto_dispatch_error,
+                                  shipping_address: { city: o.city, state: o.state }
+                                }}
+                                items={orderItems}
+                                productMetaByKey={metaByProduct}
+                                carriers={carriers}
+                                globalDefaultMode={globalDefaultMode}
+                                onReload={() => setReloadKey((k) => k + 1)}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-3 border-t border-line/60 px-2 pt-3 text-body-sm">
             <span className="text-muted">{(data?.total ?? 0).toLocaleString("en-IN")} orders</span>
             <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</Button>
+              <Button variant="secondary" size="sm" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</Button>
               <span>Page {page + 1} of {pages}</span>
-              <Button variant="secondary" size="sm" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Next</Button>
+              <Button variant="secondary" size="sm" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Next</Button>
             </div>
           </div>
         </div>

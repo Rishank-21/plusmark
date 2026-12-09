@@ -1,10 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
+  BUILTIN_PROVIDER_IDS,
   DEFAULT_LOGISTICS_SETTINGS,
-  LOGISTICS_PROVIDER_CATALOG,
   LOGISTICS_SETTINGS_KEY,
+  getProviderCatalogMeta,
   maskSecret,
   normalizeLogisticsSettings,
+  resolveAdapterType,
+  type BuiltinAdapterId,
   type LogisticsProviderId,
   type LogisticsSettings,
   type ProviderMode
@@ -27,8 +30,8 @@ export function adminBearerClient(token: string): SupabaseClient {
   });
 }
 
-function envCredsFor(id: LogisticsProviderId): { credentials: Record<string, string>; webhookSecret: string | null } {
-  if (id === "shiprocket") {
+function envCredsFor(adapter: BuiltinAdapterId): { credentials: Record<string, string>; webhookSecret: string | null } {
+  if (adapter === "shiprocket") {
     return {
       credentials: {
         ...(process.env.SHIPROCKET_EMAIL ? { email: process.env.SHIPROCKET_EMAIL.trim() } : {}),
@@ -38,7 +41,7 @@ function envCredsFor(id: LogisticsProviderId): { credentials: Record<string, str
       webhookSecret: process.env.SHIPROCKET_WEBHOOK_SECRET?.trim() || null
     };
   }
-  if (id === "delhivery") {
+  if (adapter === "delhivery") {
     return {
       credentials: {
         ...(process.env.DELHIVERY_API_TOKEN ? { apiToken: process.env.DELHIVERY_API_TOKEN.trim() } : {}),
@@ -47,7 +50,7 @@ function envCredsFor(id: LogisticsProviderId): { credentials: Record<string, str
       webhookSecret: process.env.DELHIVERY_WEBHOOK_SECRET?.trim() || null
     };
   }
-  if (id === "amazon_shipping") {
+  if (adapter === "amazon_shipping") {
     return {
       credentials: {
         ...(process.env.AMAZON_SHIPPING_CLIENT_ID ? { clientId: process.env.AMAZON_SHIPPING_CLIENT_ID.trim() } : {}),
@@ -63,14 +66,16 @@ function envCredsFor(id: LogisticsProviderId): { credentials: Record<string, str
 }
 
 const DEFAULT_PROVIDERS: ProviderConfigRecord[] = [
-  { id: "shiprocket", name: "Shiprocket", enabled: true, mode: "sandbox", priority: 1, credentials: {}, webhook_secret: null },
-  { id: "delhivery", name: "Delhivery", enabled: true, mode: "sandbox", priority: 2, credentials: {}, webhook_secret: null },
-  { id: "amazon_shipping", name: "Amazon Shipping", enabled: true, mode: "sandbox", priority: 3, credentials: {}, webhook_secret: null },
-  { id: "custom", name: "Custom 3PL / Webhook Courier", enabled: false, mode: "sandbox", priority: 4, credentials: {}, webhook_secret: null }
+  { id: "shiprocket", adapterType: "shiprocket", name: "Shiprocket", tagline: null, isCustom: false, enabled: true, mode: "sandbox", priority: 1, credentials: {}, webhook_secret: null },
+  { id: "delhivery", adapterType: "delhivery", name: "Delhivery", tagline: null, isCustom: false, enabled: true, mode: "sandbox", priority: 2, credentials: {}, webhook_secret: null },
+  { id: "amazon_shipping", adapterType: "amazon_shipping", name: "Amazon Shipping", tagline: null, isCustom: false, enabled: true, mode: "sandbox", priority: 3, credentials: {}, webhook_secret: null },
+  { id: "custom", adapterType: "custom", name: "Custom 3PL / Webhook Courier", tagline: null, isCustom: false, enabled: false, mode: "sandbox", priority: 4, credentials: {}, webhook_secret: null }
 ];
 
 export interface PublicProviderView {
   id: LogisticsProviderId;
+  adapterType: BuiltinAdapterId;
+  isCustom: boolean;
   name: string;
   tagline: string;
   enabled: boolean;
@@ -81,6 +86,83 @@ export interface PublicProviderView {
   hasSecretKeys: Record<string, boolean>;
   maskedWebhookSecret: string;
   updatedAt: string | null;
+}
+
+interface DbProviderRow {
+  id: string;
+  adapter_type?: string | null;
+  name: string;
+  tagline?: string | null;
+  enabled: boolean;
+  mode: ProviderMode;
+  priority: number;
+  credentials: Record<string, unknown> | null;
+  webhook_secret: string | null;
+  updated_at?: string | null;
+}
+
+function buildProviderPair(
+  id: string,
+  row: DbProviderRow | undefined,
+  fallback?: ProviderConfigRecord
+): { rec: ProviderConfigRecord; pub: PublicProviderView } {
+  const adapterType = resolveAdapterType(id, row?.adapter_type ?? fallback?.adapterType);
+  const isBuiltin = (BUILTIN_PROVIDER_IDS as readonly string[]).includes(id);
+  const meta = getProviderCatalogMeta(id, adapterType, row?.name || fallback?.name, row?.tagline ?? fallback?.tagline);
+  const env = isBuiltin ? envCredsFor(adapterType) : { credentials: {}, webhookSecret: null };
+
+  const mergedCreds: Record<string, string> = { ...env.credentials };
+  if (row?.credentials && typeof row.credentials === "object") {
+    for (const [k, v] of Object.entries(row.credentials)) {
+      if (typeof v === "string" && v.trim()) {
+        mergedCreds[k] = v.trim();
+      }
+    }
+  }
+
+  const rec: ProviderConfigRecord = {
+    id,
+    adapterType,
+    name: row?.name || meta.name,
+    tagline: row?.tagline ?? null,
+    isCustom: !isBuiltin,
+    enabled: row ? Boolean(row.enabled) : Boolean(fallback?.enabled),
+    mode: row?.mode === "live" ? "live" : "sandbox",
+    priority: row?.priority ?? fallback?.priority ?? 20,
+    credentials: mergedCreds,
+    webhook_secret: row?.webhook_secret || env.webhookSecret
+  };
+
+  const maskedCreds: Record<string, string> = {};
+  const hasSecretKeys: Record<string, boolean> = {};
+  for (const f of meta.fields) {
+    const val = rec.credentials[f.key] ?? "";
+    hasSecretKeys[f.key] = Boolean(val);
+    maskedCreds[f.key] = f.secret && val ? maskSecret(val) : val;
+  }
+
+  const liveReady = meta.fields
+    .filter((f) => f.requiredInLive)
+    .every((f) => Boolean(rec.credentials[f.key]?.trim()));
+
+  return {
+    rec,
+    pub: {
+      id: rec.id,
+      adapterType,
+      isCustom: !isBuiltin,
+      name: rec.name,
+      tagline: meta.tagline,
+      enabled: rec.enabled,
+      mode: rec.mode,
+      priority: rec.priority,
+      liveReady,
+      credentials: maskedCreds,
+      hasSecretKeys,
+      maskedWebhookSecret: rec.webhook_secret ? maskSecret(rec.webhook_secret) : "",
+      updatedAt: row?.updated_at ?? null
+    }
+  };
 }
 
 export async function loadLogisticsState(client: SupabaseClient): Promise<{
@@ -110,75 +192,25 @@ export async function loadLogisticsState(client: SupabaseClient): Promise<{
   }
 
   const tableAvailable = !provRes.error;
-  const dbRows = (provRes.error ? [] : provRes.data ?? []) as {
-    id: LogisticsProviderId;
-    name: string;
-    enabled: boolean;
-    mode: ProviderMode;
-    priority: number;
-    credentials: Record<string, unknown> | null;
-    webhook_secret: string | null;
-    updated_at?: string | null;
-  }[];
-
+  const dbRows = (provRes.error ? [] : provRes.data ?? []) as DbProviderRow[];
   const byId = new Map(dbRows.map((r) => [r.id, r]));
+
   const providers: ProviderConfigRecord[] = [];
   const publicProviders: PublicProviderView[] = [];
+  const seenIds = new Set<string>();
 
   for (const def of DEFAULT_PROVIDERS) {
-    const row = byId.get(def.id);
-    const meta = LOGISTICS_PROVIDER_CATALOG[def.id];
-    const env = envCredsFor(def.id);
-    const mergedCreds: Record<string, string> = { ...env.credentials };
-    if (row?.credentials && typeof row.credentials === "object") {
-      for (const [k, v] of Object.entries(row.credentials)) {
-        if (typeof v === "string" && v.trim()) {
-          mergedCreds[k] = v.trim();
-        }
-      }
-    }
-
-    const rec: ProviderConfigRecord = {
-      id: def.id,
-      name: row?.name || meta.name,
-      enabled: row ? Boolean(row.enabled) : def.enabled,
-      mode: row?.mode === "live" ? "live" : "sandbox",
-      priority: row?.priority ?? def.priority,
-      credentials: mergedCreds,
-      webhook_secret: row?.webhook_secret || env.webhookSecret
-    };
+    const { rec, pub } = buildProviderPair(def.id, byId.get(def.id), def);
     providers.push(rec);
+    publicProviders.push(pub);
+    seenIds.add(def.id);
+  }
 
-    const maskedCreds: Record<string, string> = {};
-    const hasSecretKeys: Record<string, boolean> = {};
-    for (const f of meta.fields) {
-      const val = rec.credentials[f.key] ?? "";
-      if (f.secret) {
-        hasSecretKeys[f.key] = Boolean(val);
-        maskedCreds[f.key] = val ? maskSecret(val) : "";
-      } else {
-        hasSecretKeys[f.key] = Boolean(val);
-        maskedCreds[f.key] = val;
-      }
-    }
-
-    const liveReady = meta.fields
-      .filter((f) => f.requiredInLive)
-      .every((f) => Boolean(rec.credentials[f.key]?.trim()));
-
-    publicProviders.push({
-      id: rec.id,
-      name: rec.name,
-      tagline: meta.tagline,
-      enabled: rec.enabled,
-      mode: rec.mode,
-      priority: rec.priority,
-      liveReady,
-      credentials: maskedCreds,
-      hasSecretKeys,
-      maskedWebhookSecret: rec.webhook_secret ? maskSecret(rec.webhook_secret) : "",
-      updatedAt: row?.updated_at ?? null
-    });
+  for (const row of dbRows) {
+    if (seenIds.has(row.id)) continue;
+    const { rec, pub } = buildProviderPair(row.id, row);
+    providers.push(rec);
+    publicProviders.push(pub);
   }
 
   providers.sort((a, b) => a.priority - b.priority);

@@ -12,7 +12,10 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   payment_pending: "Payment pending",
   payment_failed: "Payment failed",
   confirmed: "Payment confirmed",
+  ready_to_pack: "Ready to pack",
+  packed: "Packed",
   processing: "Processing",
+  ready_to_dispatch: "Ready to dispatch",
   dispatched: "Dispatched",
   delivered: "Delivered",
   cancelled: "Cancelled",
@@ -37,11 +40,14 @@ export const ATTENTION_STATUSES: OrderStatus[] = [
  * separately because it is destructive and sits behind ConfirmDialog.
  */
 export const ORDER_TRANSITIONS: Partial<Record<OrderStatus, OrderStatus[]>> = {
-  placed: ["payment_pending", "confirmed", "cancelled"],
+  placed: ["payment_pending", "confirmed", "ready_to_pack", "packed", "ready_to_dispatch", "cancelled"],
   payment_pending: ["confirmed", "payment_failed", "cancelled"],
   payment_failed: ["payment_pending", "cancelled"],
-  confirmed: ["processing", "cancelled"],
-  processing: ["dispatched", "cancelled"],
+  confirmed: ["ready_to_pack", "packed", "ready_to_dispatch", "cancelled"],
+  ready_to_pack: ["packed", "ready_to_dispatch", "cancelled"],
+  packed: ["ready_to_dispatch", "cancelled"],
+  processing: ["packed", "ready_to_dispatch", "dispatched", "cancelled"],
+  ready_to_dispatch: ["dispatched", "cancelled"],
   dispatched: ["delivered"],
   delivered: ["return_requested"],
   return_requested: ["refund_processing", "delivered"],

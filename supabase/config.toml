@@ -333,3 +333,9 @@ verify_jwt = false
 
 [functions.auto-dispatch]
 verify_jwt = false
+
+[functions.logistics-rto]
+verify_jwt = false
+
+[functions.pincode-lookup]
+verify_jwt = false

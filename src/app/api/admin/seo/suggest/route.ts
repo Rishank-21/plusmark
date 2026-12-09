@@ -3,6 +3,11 @@ import { createClient } from "@supabase/supabase-js";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
 import { consumeRateLimit, requestKey } from "@/lib/server/rate-limit";
 import { detectProviderFromKey, type AiAgentProvider } from "@/lib/server/admin-agent/providers";
+import {
+  createGeminiInteraction,
+  extractInteractionText,
+  normalizeGeminiTextModel
+} from "@/lib/server/gemini-interactions";
 import { buildRuleBasedSeoSuggestion } from "@/lib/seo-meta";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
@@ -54,24 +59,31 @@ function parseJsonResponse(text: string): Partial<SeoSuggestion> | null {
 }
 
 async function generateWithGemini(apiKey: string, model: string, prompt: string): Promise<Partial<SeoSuggestion> | null> {
-  const m = model || "gemini-2.5-flash";
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.4 }
-      })
-    }
-  );
-  if (!res.ok) return null;
-  const json = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-  };
-  const txt = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  return parseJsonResponse(txt);
+  try {
+    const interaction = await createGeminiInteraction(apiKey, {
+      model: normalizeGeminiTextModel(model),
+      input: prompt,
+      store: false,
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: {
+          type: "object",
+          properties: {
+            seoTitle: { type: "string" },
+            seoDescription: { type: "string" },
+            blurb: { type: "string" },
+            keywords: { type: "array", items: { type: "string" } },
+            googleProductCategory: { type: "string" }
+          },
+          required: ["seoTitle", "seoDescription", "blurb", "keywords", "googleProductCategory"]
+        }
+      }
+    });
+    return parseJsonResponse(extractInteractionText(interaction));
+  } catch {
+    return null;
+  }
 }
 
 async function generateWithOpenAi(apiKey: string, model: string, prompt: string): Promise<Partial<SeoSuggestion> | null> {

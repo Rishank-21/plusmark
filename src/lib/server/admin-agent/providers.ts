@@ -5,6 +5,13 @@ import {
   type PendingConfirmation
 } from "@/lib/server/admin-agent/tools-exec";
 import { ADMIN_AGENT_TOOLS, type AgentPropertySchema } from "@/lib/server/admin-agent/tools-schema";
+import {
+  createGeminiInteraction,
+  extractInteractionFunctionCalls,
+  extractInteractionText,
+  normalizeGeminiTextModel,
+  type InteractionStep
+} from "@/lib/server/gemini-interactions";
 
 export type AiAgentProvider = "auto" | "gemini" | "openai" | "anthropic";
 
@@ -44,9 +51,9 @@ export function detectProviderFromKey(apiKey: string, preferred: AiAgentProvider
 }
 
 export function defaultModelForProvider(provider: "gemini" | "openai" | "anthropic", override?: string | null): string {
+  if (provider === "gemini") return normalizeGeminiTextModel(override);
   const clean = override?.trim();
   if (clean) return clean;
-  if (provider === "gemini") return "gemini-2.5-flash";
   if (provider === "anthropic") return "claude-sonnet-4-20250514";
   return "gpt-4o-mini";
 }
@@ -66,25 +73,26 @@ function buildSystemPrompt(pageContext?: { pathname?: string; productSlug?: stri
     "Rules:",
     "1. Language: Match the user's language (English or Hinglish/Hindi) naturally and keep responses crisp and structured.",
     "2. Never invent SKUs, slugs, IDs, prices, GST figures, or counts. Read live records with tools first when needed.",
-    "3. When setting Similar Products ('compare', max 3 on PDP comparison table) or More Like This ('also_bought', recommended strip), inspect the target product + candidate catalogue items first if refs were not explicitly specified, pick relevant peers, and call set_product_relations.",
+    "3. When setting Similar Products ('compare', max 3 on PDP comparison table), More Like This ('also_bought', recommended strip), or Frequently Bought Together ('bought_together', checklist bundle), inspect the target product + candidate catalogue items first if refs were not explicitly specified, pick relevant peers, and call set_product_relations.",
     "4. When setting Comparison Attributes, use set_comparison_attributes (bestFor, usageLevel, lockable, customAttributes, surface/frame/corners/magnetic/double_sided) so they appear immediately in the storefront Compare table.",
     "5. When creating or editing a product, use get_product + list_store_setup (if needed for category/series conventions) and fill/suggest complete SEO details (seo_title, seo_description, focus keywords, google_product_category via optimize_product_seo or upsert_product_details) alongside blurb, description, specs, surface/frame/corners/HSN/GST/comparison attributes.",
     "6. When asked to audit SEO or Google Merchant feed readiness, run audit_catalog_seo and optimize_product_seo.",
     "7. When any tool returns requiresConfirmation, do NOT pretend it executed — explain clearly what awaits confirmation and let the admin click Approve.",
-    "8. Summarize changes clearly after completing tools.",
+    "8. CRITICAL HONESTY RULE: Never reply saying you updated, applied, edited, added, or saved any product field, spec, variant, SEO, comparison attribute, or relation unless you actually invoked the write tool (`upsert_product_details`, `set_product_relations`, `set_comparison_attributes`, `optimize_product_seo`, `bulk_product_action`) in THIS turn and received `ok: true`. When `Active admin route` is editing a product (`Currently open product slug in studio`), apply requested changes directly to that product via the appropriate write tool.",
+    "9. Response formatting: Write clean Markdown with short sections or lists. Put each bullet (`- `) or numbered item (`1. `, `2. `) on its own line, keep language natural (English or Hinglish), and summarize only the exact verified changes.",
     ...ctxLines
   ].join("\n");
 }
 
-function cleanSchemaForGemini(schema: AgentPropertySchema): Record<string, unknown> {
-  const out: Record<string, unknown> = { type: schema.type.toUpperCase() };
+function sanitizeJsonSchema(schema: AgentPropertySchema): Record<string, unknown> {
+  const out: Record<string, unknown> = { type: schema.type.toLowerCase() };
   if (schema.description) out.description = schema.description;
   if (schema.enum) out.enum = schema.enum;
-  if (schema.items) out.items = cleanSchemaForGemini(schema.items);
+  if (schema.items) out.items = sanitizeJsonSchema(schema.items);
   if (schema.properties) {
     const props: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(schema.properties)) {
-      props[k] = cleanSchemaForGemini(v);
+      props[k] = sanitizeJsonSchema(v);
     }
     out.properties = props;
   }
@@ -97,7 +105,7 @@ class ToolCollector {
   mutated = false;
   mutatedSlugs = new Set<string>();
   links = new Map<string, AgentToolLink>();
-  tables: { title: string; rows: Record<string, unknown>[] }[] = [];
+  tables: { title: string; rows: Record<string, unknown>[]; lookupOnly?: boolean }[] = [];
   pendingConfirmations: PendingConfirmation[] = [];
 
   async run(name: string, args: Record<string, unknown>, ctx: AgentCallerContext): Promise<Record<string, unknown>> {
@@ -111,11 +119,13 @@ class ToolCollector {
     });
     if (res.mutated) this.mutated = true;
     if (res.mutatedSlug) this.mutatedSlugs.add(res.mutatedSlug);
+    for (const s of res.mutatedSlugs ?? []) this.mutatedSlugs.add(s);
     for (const l of res.links ?? []) {
       this.links.set(l.href, l);
     }
     if (res.tableRows && res.tableRows.length > 0) {
-      this.tables.push({ title: res.tableTitle || name, rows: res.tableRows });
+      const isLookup = name === "list_products" || name === "list_orders";
+      this.tables.push({ title: res.tableTitle || name, rows: res.tableRows, lookupOnly: isLookup });
     }
     if (res.requiresConfirmation) {
       this.pendingConfirmations.push(res.requiresConfirmation);
@@ -138,6 +148,12 @@ class ToolCollector {
   }
 
   finish(provider: "gemini" | "openai" | "anthropic", model: string, reply: string): AgentRunResult {
+    // When a turn actually modified records, omit intermediate lookup tables (`list_products` / `list_orders`)
+    // so chat shows the confirmed changes cleanly instead of dumping raw UUID candidate tables.
+    const finalTables = (this.mutated ? this.tables.filter((t) => !t.lookupOnly) : this.tables).map(({ title, rows }) => ({
+      title,
+      rows
+    }));
     return {
       reply: reply.trim() || this.actions.map((a) => `${a.ok ? "✓" : "✕"} ${a.summary}`).join("\n") || "Done.",
       provider,
@@ -146,7 +162,7 @@ class ToolCollector {
       mutated: this.mutated,
       mutatedSlugs: [...this.mutatedSlugs],
       links: [...this.links.values()],
-      tables: this.tables,
+      tables: finalTables,
       pendingConfirmations: this.pendingConfirmations
     };
   }
@@ -160,75 +176,68 @@ async function runGeminiAgent(
   ctx: AgentCallerContext,
   collector: ToolCollector
 ): Promise<AgentRunResult> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const contents: Record<string, unknown>[] = history.map((m) => ({
-    role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.content }]
-  }));
-
-  const functionDeclarations = ADMIN_AGENT_TOOLS.map((t) => ({
+  const normalizedModel = normalizeGeminiTextModel(model);
+  const tools = ADMIN_AGENT_TOOLS.map((t) => ({
+    type: "function",
     name: t.name,
     description: t.description,
-    parameters: cleanSchemaForGemini(t.parameters as AgentPropertySchema)
+    parameters: sanitizeJsonSchema(t.parameters as AgentPropertySchema)
   }));
 
+  const initialSteps: InteractionStep[] = history.map((m) => ({
+    type: m.role === "assistant" ? "model_output" : "user_input",
+    content: [{ type: "text", text: m.content }]
+  }));
+
+  let previousInteractionId: string | undefined;
+  let statelessHistory: InteractionStep[] = [...initialSteps];
+  let nextInput: InteractionStep[] = initialSteps;
   let finalText = "";
 
+  const supportsThinkingLevel = /^gemini-(?:3|4)/i.test(normalizedModel);
+
   for (let step = 0; step < MAX_TOOL_STEPS; step += 1) {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        tools: [{ functionDeclarations }],
-        generationConfig: { temperature: 0.2 }
-      }),
-      signal: AbortSignal.timeout(45_000)
+    const interaction = await createGeminiInteraction(apiKey, {
+      model: normalizedModel,
+      system_instruction: systemPrompt,
+      tools,
+      input: nextInput,
+      ...(supportsThinkingLevel ? { generation_config: { thinking_level: "low" } } : {}),
+      ...(previousInteractionId ? { previous_interaction_id: previousInteractionId } : {})
     });
 
-    const json = (await res.json().catch(() => ({}))) as {
-      error?: { message?: string };
-      candidates?: {
-        content?: {
-          role?: string;
-          parts?: Array<{
-            text?: string;
-            functionCall?: { name: string; args?: Record<string, unknown> };
-            [k: string]: unknown;
-          }>;
-        };
-      }[];
-    };
-
-    if (!res.ok) {
-      throw new Error(json.error?.message || `Gemini API returned HTTP ${res.status}.`);
+    if (interaction.id) {
+      previousInteractionId = interaction.id;
+    } else if (Array.isArray(interaction.steps) && interaction.steps.length > 0) {
+      statelessHistory = [...statelessHistory, ...interaction.steps];
     }
 
-    const parts = json.candidates?.[0]?.content?.parts ?? [];
-    contents.push({ role: "model", parts });
+    const replyText = extractInteractionText(interaction);
+    if (replyText) finalText = replyText;
 
-    const calls = parts.filter((p) => Boolean(p.functionCall?.name));
-    const texts = parts.map((p) => p.text).filter((t): t is string => Boolean(t));
-    if (texts.length > 0) finalText = texts.join("\n\n");
-
+    const calls = extractInteractionFunctionCalls(interaction);
     if (calls.length === 0) break;
 
-    const responseParts: Record<string, unknown>[] = [];
-    for (const part of calls) {
-      const fc = part.functionCall!;
-      const outcome = await collector.run(fc.name, fc.args ?? {}, ctx);
-      responseParts.push({
-        functionResponse: {
-          name: fc.name,
-          response: outcome
-        }
+    const resultSteps: InteractionStep[] = [];
+    for (const fc of calls) {
+      const outcome = await collector.run(fc.name, fc.arguments, ctx);
+      resultSteps.push({
+        type: "function_result",
+        call_id: fc.id,
+        name: fc.name,
+        result: [{ type: "text", text: JSON.stringify(outcome) }]
       });
     }
-    contents.push({ role: "user", parts: responseParts });
+
+    if (previousInteractionId) {
+      nextInput = resultSteps;
+    } else {
+      statelessHistory = [...statelessHistory, ...resultSteps];
+      nextInput = statelessHistory;
+    }
   }
 
-  return collector.finish("gemini", model, finalText);
+  return collector.finish("gemini", normalizedModel, finalText);
 }
 
 async function runOpenAiAgent(

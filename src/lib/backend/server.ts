@@ -42,6 +42,8 @@ export interface ProductRelations {
   compare: string[];
   /** Slugs for "You may also like": admin picks first, then what other customers bought together. */
   alsoBought: string[];
+  /** Slugs curated in admin for the "Frequently Bought Together" checklist bundle. */
+  boughtTogether: string[];
 }
 
 const relationsCache = new Map<string, { at: number; data: ProductRelations | null }>();
@@ -69,8 +71,16 @@ export async function fetchRelations(slug: string, limit = 6): Promise<ProductRe
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
       });
       if (!res.ok) return cached?.data ?? null;
-      const body = (await res.json()) as { compare?: string[]; also_bought?: string[] };
-      const data = { compare: body.compare ?? [], alsoBought: body.also_bought ?? [] };
+      const body = (await res.json()) as {
+        compare?: string[];
+        also_bought?: string[];
+        bought_together?: string[];
+      };
+      const data: ProductRelations = {
+        compare: body.compare ?? [],
+        alsoBought: body.also_bought ?? [],
+        boughtTogether: body.bought_together ?? []
+      };
       relationsCache.set(cacheKey, { at: Date.now(), data });
       return data;
     } catch {

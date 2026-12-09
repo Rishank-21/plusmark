@@ -2,41 +2,119 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Settings } from "lucide-react";
+import { AdminRefundDialog, RefundRulesInfoBox, type RefundOrderContext, type RefundRowItem } from "@/components/admin/AdminRefundControls";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { ErrorLine, Loading, Pick, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { Button } from "@/components/ui/Button";
-import { callFunction, db, downloadText, inr, rpc, toCsv, when, type Json } from "@/lib/backend/admin";
+import { callFunction, db, downloadText, inr, toCsv, when, type Json } from "@/lib/backend/admin";
+import { PREPAID_CANCEL_POLICY_KEY, normalizePrepaidCancellationPolicy } from "@/lib/storefront-flags";
 import { useToast } from "@/state/toast";
 
 export default function AdminPaymentsPage() {
   const toast = useToast();
   const [status, setStatus] = useState("");
+  const [dialogTarget, setDialogTarget] = useState<{
+    order: RefundOrderContext;
+    pendingRefund: RefundRowItem;
+    isRazorpayOrder: boolean;
+    pendingTotalInr: number;
+  } | null>(null);
+
   const q = useAdminQuery(async () => {
-    const [pay, ref, evt] = await Promise.all([
-      db().from("payments").select("id,provider,provider_order_id,provider_payment_id,amount_inr,status,method,signature_verified,error_description,created_at,orders(id,order_number,email)").order("created_at", { ascending: false }).limit(500),
-      db().from("refunds").select("id,amount_inr,reason,status,error,created_at,orders(id,order_number,email)").order("created_at", { ascending: false }).limit(200),
-      db().from("payment_events").select("id,event,processed,error,received_at").order("received_at", { ascending: false }).limit(30)
+    const [pay, ref, evt, polRes, storeRes] = await Promise.all([
+      db()
+        .from("payments")
+        .select("id,order_id,provider,provider_order_id,provider_payment_id,amount_inr,status,method,signature_verified,error_description,created_at,orders(id,order_number,email)")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      db()
+        .from("refunds")
+        .select("id,order_id,payment_id,amount_inr,reason,status,error,created_at,orders(id,order_number,email,status,payment_method,payment_status,total_inr,refunded_inr,placed_at,paid_at,cancelled_at,delivered_at)")
+        .order("created_at", { ascending: false })
+        .limit(200),
+      db().from("payment_events").select("id,event,processed,error,received_at").order("received_at", { ascending: false }).limit(30),
+      db().from("site_content").select("value").eq("key", PREPAID_CANCEL_POLICY_KEY).maybeSingle(),
+      db().from("store_settings").select("return_window_days").single()
     ]);
     if (pay.error) throw new Error(pay.error.message);
-    return { pay: (pay.data ?? []) as Json[], ref: (ref.data ?? []) as Json[], evt: (evt.data ?? []) as Json[] };
+    return {
+      pay: (pay.data ?? []) as Json[],
+      ref: (ref.data ?? []) as Json[],
+      evt: (evt.data ?? []) as Json[],
+      cancelPolicy: normalizePrepaidCancellationPolicy(polRes.data?.value),
+      returnWindowDays: Math.max(0, Number(storeRes.data?.return_window_days ?? 7))
+    };
   });
+
   const run = async (label: string, work: () => Promise<unknown>) => {
     try { await work(); toast.push(label, "success"); q.reload(); } catch (e) { toast.push((e as Error).message, "error"); }
   };
   const pays = (q.data?.pay ?? []).filter((p) => !status || p.status === status);
-  const todo = (q.data?.ref ?? []).filter((r) => r.status !== "processed");
+  const allRefs = q.data?.ref ?? [];
+  const todo = allRefs.filter((r) => r.status !== "processed");
+  const cancelPolicy = q.data?.cancelPolicy ?? normalizePrepaidCancellationPolicy(null);
+  const returnWindowDays = q.data?.returnWindowDays ?? 7;
+
+  const openRefundModal = (r: Json) => {
+    const o = r.orders;
+    if (!o) return;
+    const isRzp = pays.some((p) => p.order_id === o.id && p.provider === "razorpay" && p.provider_payment_id);
+    const pendingForOrder = allRefs
+      .filter((x) => x.order_id === o.id && x.status === "pending")
+      .reduce((s, x) => s + Number(x.amount_inr || 0), 0);
+    setDialogTarget({
+      order: {
+        id: o.id,
+        order_number: o.order_number,
+        email: o.email,
+        status: o.status,
+        payment_method: o.payment_method,
+        payment_status: o.payment_status,
+        placed_at: o.placed_at,
+        paid_at: o.paid_at,
+        cancelled_at: o.cancelled_at,
+        delivered_at: o.delivered_at,
+        total_inr: Number(o.total_inr ?? 0),
+        refunded_inr: Number(o.refunded_inr ?? 0),
+        pendingRefundInr: pendingForOrder
+      },
+      pendingRefund: {
+        id: r.id,
+        amount_inr: Number(r.amount_inr ?? 0),
+        reason: String(r.reason ?? ""),
+        status: r.status,
+        error: r.error
+      },
+      isRazorpayOrder: isRzp || o.payment_method === "razorpay",
+      pendingTotalInr: pendingForOrder
+    });
+  };
 
   return (
     <>
       <AdminPageHeader
         title="Payments"
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "Payments" }]}
-        actions={<Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => downloadText("payments.csv", toCsv(pays.map((p) => ({ date: p.created_at, order: p.orders?.order_number, email: p.orders?.email, provider: p.provider, payment_id: p.provider_payment_id, razorpay_order: p.provider_order_id, method: p.method, amount: p.amount_inr, status: p.status }))))}>Export CSV</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/admin/settings?tab=cancel"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface px-3.5 text-caption font-medium text-ink ring-1 ring-line/80 hover:bg-subtle"
+            >
+              <Settings className="size-3.5" aria-hidden />
+              Refund Settings
+            </Link>
+            <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => downloadText("payments.csv", toCsv(pays.map((p) => ({ date: p.created_at, order: p.orders?.order_number, email: p.orders?.email, provider: p.provider, payment_id: p.provider_payment_id, razorpay_order: p.provider_order_id, method: p.method, amount: p.amount_inr, status: p.status }))))}>Export CSV</Button>
+          </div>
+        }
       />
       {q.error && <ErrorLine message={q.error} onRetry={q.reload} />}
       {q.loading && !q.data ? <Loading what="Loading payments" /> : (
         <div className="flex flex-col gap-4">
+          <RefundRulesInfoBox cancelPolicy={cancelPolicy} returnWindowDays={returnWindowDays} compact />
+
           {todo.length > 0 && (
             <Section title={`Pending refunds (${todo.length})`}>
               <SimpleTable
@@ -46,8 +124,8 @@ export default function AdminPaymentsPage() {
                   inr(r.amount_inr), r.reason,
                   <div key="s"><Pill tone={statusTone(r.status)}>{r.status}</Pill>{r.error && <div className="text-caption text-red-700">{r.error}</div>}</div>,
                   <div key="a" className="flex flex-wrap gap-2">
-                    <Button size="sm" className="rounded-full" onClick={() => void run("Refund sent to Razorpay", () => callFunction("admin-refund", { refund_id: r.id }))}>Refund via Razorpay</Button>
-                    <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => { const ref = window.prompt("Reference of the refund you paid (UPI / bank)", "manual"); if (ref !== null) void run("Marked as refunded", () => rpc("admin_mark_refund_done", { p_refund_id: r.id, p_reference: ref })); }}>Paid manually</Button>
+                    <Button size="sm" className="rounded-full" onClick={() => openRefundModal(r)}>Process Refund</Button>
+                    <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => void run("Refund sent to Razorpay", () => callFunction("admin-refund", { refund_id: r.id }))}>Quick Razorpay</Button>
                   </div>
                 ])}
               />
@@ -73,6 +151,22 @@ export default function AdminPaymentsPage() {
           </Section>
         </div>
       )}
+
+      <AdminRefundDialog
+        open={dialogTarget !== null}
+        onClose={() => setDialogTarget(null)}
+        mode="process"
+        order={dialogTarget?.order ?? null}
+        pendingRefund={dialogTarget?.pendingRefund ?? null}
+        pendingTotalInr={dialogTarget?.pendingTotalInr ?? 0}
+        isRazorpayOrder={dialogTarget?.isRazorpayOrder ?? false}
+        cancelPolicy={cancelPolicy}
+        returnWindowDays={returnWindowDays}
+        onSuccess={(msg) => {
+          toast.push(msg, "success");
+          q.reload();
+        }}
+      />
     </>
   );
 }

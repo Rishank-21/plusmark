@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import {
-  LOGISTICS_PROVIDER_CATALOG,
+  BUILTIN_PROVIDER_IDS,
   LOGISTICS_SETTINGS_KEY,
+  getProviderCatalogMeta,
   isMaskedPlaceholder,
   normalizeLogisticsSettings,
+  resolveAdapterType,
+  slugifyProviderId,
+  type BuiltinAdapterId,
   type LogisticsProviderId,
   type ProviderMode
 } from "@/lib/logistics/types";
@@ -13,6 +17,23 @@ import { adminBearerClient, bearerFromRequest, loadLogisticsState } from "@/lib/
 import { SUPABASE_URL } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
+
+function mergeCredentialEdits(
+  existing: Record<string, string>,
+  incoming: Record<string, unknown> | undefined
+): Record<string, string> {
+  const nextCreds: Record<string, string> = { ...existing };
+  if (incoming && typeof incoming === "object") {
+    for (const [k, rawVal] of Object.entries(incoming)) {
+      if (typeof rawVal !== "string") continue;
+      if (isMaskedPlaceholder(rawVal)) continue;
+      const trimmed = rawVal.trim();
+      if (trimmed) nextCreds[k] = trimmed;
+      else delete nextCreds[k];
+    }
+  }
+  return nextCreds;
+}
 
 export async function GET(request: Request) {
   const auth = await verifyCallerAdmin(request);
@@ -39,10 +60,13 @@ export async function POST(request: Request) {
 
   const client = adminBearerClient(bearerFromRequest(request));
   const body = (await request.json().catch(() => ({}))) as {
-    action?: "save_settings" | "save_provider" | "test_provider";
+    action?: "save_settings" | "save_provider" | "create_provider" | "delete_provider" | "test_provider";
     settings?: unknown;
     provider?: {
-      id: LogisticsProviderId;
+      id?: LogisticsProviderId;
+      adapterType?: BuiltinAdapterId;
+      name?: string;
+      tagline?: string;
       enabled?: boolean;
       mode?: ProviderMode;
       priority?: number;
@@ -67,36 +91,113 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, settings: clean });
   }
 
+  if (body.action === "delete_provider") {
+    const id = String(body.provider?.id ?? "").trim().toLowerCase();
+    if (!id || (BUILTIN_PROVIDER_IDS as readonly string[]).includes(id)) {
+      return NextResponse.json({ error: "Built-in providers cannot be deleted (disable them instead)." }, { status: 400 });
+    }
+    const { error } = await client.from("logistics_providers").delete().eq("id", id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "create_provider") {
+    const pInput = body.provider;
+    const rawName = (pInput?.name ?? "").trim();
+    if (!rawName) {
+      return NextResponse.json({ error: "Courier / provider name is required." }, { status: 400 });
+    }
+    const rawId = slugifyProviderId(pInput?.id?.trim() || rawName);
+    if (!/^[a-z0-9][a-z0-9_-]{1,40}$/.test(rawId)) {
+      return NextResponse.json({ error: "Provider ID must be at least 2 characters (letters, numbers, _ or -)." }, { status: 400 });
+    }
+
+    const curState = await loadLogisticsState(client);
+    if (!curState.tableAvailable) {
+      return NextResponse.json({ error: "Logistics tables are not initialized yet." }, { status: 503 });
+    }
+    if (curState.providers.some((x) => x.id === rawId)) {
+      return NextResponse.json({ error: `A provider with ID "${rawId}" already exists.` }, { status: 409 });
+    }
+
+    const adapterType = resolveAdapterType(rawId, pInput?.adapterType);
+    const creds = mergeCredentialEdits({}, pInput?.credentials);
+    if (!creds.displayName && rawName) creds.displayName = rawName;
+    const webhookSecret = pInput?.webhookSecret?.trim() || null;
+    const nextMode: ProviderMode = pInput?.mode === "live" ? "live" : "sandbox";
+    const nextEnabled = pInput?.enabled !== undefined ? Boolean(pInput.enabled) : true;
+    const nextPriority = Number.isFinite(Number(pInput?.priority))
+      ? Number(pInput?.priority)
+      : curState.providers.length + 1;
+
+    const { error } = await client.from("logistics_providers").insert({
+      id: rawId,
+      adapter_type: adapterType,
+      name: rawName,
+      tagline: pInput?.tagline?.trim() || null,
+      enabled: nextEnabled,
+      mode: nextMode,
+      priority: nextPriority,
+      credentials: creds,
+      webhook_secret: webhookSecret,
+      updated_by: auth.userId
+    });
+    if (error) {
+      return NextResponse.json(
+        {
+          error: /constraint|adapter_type|logistics_providers_id_check/i.test(error.message)
+            ? `Database schema update needed: ${error.message}`
+            : error.message
+        },
+        { status: 400 }
+      );
+    }
+
+    // Sync into carriers table so new courier is also available for manual tracking & public tracking URLs
+    const meta = getProviderCatalogMeta(rawId, adapterType, rawName, pInput?.tagline);
+    const trackingTpl = creds.trackingUrlTemplate?.trim() || meta.trackingUrlTemplate || null;
+    await client.from("carriers").upsert(
+      {
+        id: rawId,
+        name: rawName,
+        tracking_url_template: trackingTpl,
+        active: nextEnabled
+      },
+      { onConflict: "id" }
+    );
+
+    const refreshed = await loadLogisticsState(client);
+    return NextResponse.json({
+      ok: true,
+      provider: refreshed.publicProviders.find((x) => x.id === rawId)
+    });
+  }
+
   if (body.action === "save_provider" || body.action === "test_provider") {
     const pInput = body.provider;
-    if (!pInput || !LOGISTICS_PROVIDER_CATALOG[pInput.id]) {
-      return NextResponse.json({ error: "Invalid logistics provider id." }, { status: 400 });
+    const id = String(pInput?.id ?? "").trim().toLowerCase();
+    if (!id) {
+      return NextResponse.json({ error: "Provider ID is required." }, { status: 400 });
     }
     const curState = await loadLogisticsState(client);
-    const existing = curState.providers.find((x) => x.id === pInput.id);
+    const existing = curState.providers.find((x) => x.id === id);
     if (!existing) {
       return NextResponse.json({ error: "Provider not found." }, { status: 404 });
     }
 
-    const nextCreds: Record<string, string> = { ...existing.credentials };
-    if (pInput.credentials && typeof pInput.credentials === "object") {
-      for (const [k, rawVal] of Object.entries(pInput.credentials)) {
-        if (typeof rawVal !== "string") continue;
-        if (isMaskedPlaceholder(rawVal)) continue;
-        const trimmed = rawVal.trim();
-        if (trimmed) nextCreds[k] = trimmed;
-        else delete nextCreds[k];
-      }
-    }
+    const adapterType = resolveAdapterType(id, pInput?.adapterType ?? existing.adapterType);
+    const nextName = pInput?.name?.trim() || existing.name;
+    const nextTagline = pInput?.tagline !== undefined ? pInput.tagline.trim() || null : existing.tagline ?? null;
+    const nextCreds = mergeCredentialEdits(existing.credentials, pInput?.credentials);
 
     let nextWebhookSecret = existing.webhook_secret;
-    if (typeof pInput.webhookSecret === "string" && !isMaskedPlaceholder(pInput.webhookSecret)) {
+    if (typeof pInput?.webhookSecret === "string" && !isMaskedPlaceholder(pInput.webhookSecret)) {
       nextWebhookSecret = pInput.webhookSecret.trim() || null;
     }
 
-    const nextMode: ProviderMode = pInput.mode === "live" ? "live" : "sandbox";
-    const nextEnabled = pInput.enabled !== undefined ? Boolean(pInput.enabled) : existing.enabled;
-    const nextPriority = Number.isFinite(Number(pInput.priority)) ? Number(pInput.priority) : existing.priority;
+    const nextMode: ProviderMode = pInput?.mode === "live" ? "live" : "sandbox";
+    const nextEnabled = pInput?.enabled !== undefined ? Boolean(pInput.enabled) : existing.enabled;
+    const nextPriority = Number.isFinite(Number(pInput?.priority)) ? Number(pInput?.priority) : existing.priority;
 
     if (body.action === "save_provider") {
       if (!curState.tableAvailable) {
@@ -109,8 +210,10 @@ export async function POST(request: Request) {
         .from("logistics_providers")
         .upsert(
           {
-            id: pInput.id,
-            name: LOGISTICS_PROVIDER_CATALOG[pInput.id].name,
+            id,
+            adapter_type: adapterType,
+            name: nextName,
+            tagline: nextTagline,
             enabled: nextEnabled,
             mode: nextMode,
             priority: nextPriority,
@@ -121,10 +224,19 @@ export async function POST(request: Request) {
           { onConflict: "id" }
         );
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+      // Keep carriers row synced cleanly for public tracking URLs
+      const meta = getProviderCatalogMeta(id, adapterType, nextName, nextTagline);
+      const trackingTpl = nextCreds.trackingUrlTemplate?.trim() || meta.trackingUrlTemplate || null;
+      await client.from("carriers").upsert(
+        { id, name: nextName, tracking_url_template: trackingTpl, active: nextEnabled },
+        { onConflict: "id" }
+      );
+
       const refreshed = await loadLogisticsState(client);
       return NextResponse.json({
         ok: true,
-        provider: refreshed.publicProviders.find((x) => x.id === pInput.id)
+        provider: refreshed.publicProviders.find((x) => x.id === id)
       });
     }
 
@@ -132,6 +244,9 @@ export async function POST(request: Request) {
     try {
       const result = await testProviderConnection({
         ...existing,
+        adapterType,
+        name: nextName,
+        tagline: nextTagline,
         enabled: nextEnabled,
         mode: nextMode,
         priority: nextPriority,

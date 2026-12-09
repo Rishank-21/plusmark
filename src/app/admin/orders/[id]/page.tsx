@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Order3plDispatchPanel, type ShipmentRowLite } from "@/components/admin/Order3plDispatchPanel";
 import { OrderFulfilmentModeCard } from "@/components/admin/OrderFulfilmentModeCard";
+import { AdminRefundDialog, RefundRulesInfoBox, type RefundOrderContext, type RefundRowItem } from "@/components/admin/AdminRefundControls";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import { LOGISTICS_SETTINGS_KEY, normalizeLogisticsSettings } from "@/lib/logistics/types";
 import {
@@ -27,12 +28,15 @@ import {
 import { useToast } from "@/state/toast";
 
 const NEXT: Record<string, string[]> = {
-  placed: ["confirmed", "cancelled"],
+  placed: ["confirmed", "ready_to_pack", "packed", "ready_to_dispatch", "cancelled"],
   payment_pending: ["cancelled"],
   payment_failed: ["cancelled"],
-  confirmed: ["processing", "cancelled"],
-  processing: ["cancelled"],
-  dispatched: [],
+  confirmed: ["ready_to_pack", "packed", "ready_to_dispatch", "cancelled"],
+  ready_to_pack: ["packed", "ready_to_dispatch", "cancelled"],
+  packed: ["ready_to_dispatch", "cancelled"],
+  processing: ["packed", "ready_to_dispatch", "dispatched", "cancelled"],
+  ready_to_dispatch: ["cancelled"],
+  dispatched: ["cancelled"],
   delivered: [],
   return_requested: ["delivered"],
   refund_processing: ["delivered"]
@@ -46,15 +50,19 @@ export default function AdminOrderPage() {
   const toast = useToast();
   const q = useAdminQuery(() => rpc<Json>("admin_get_order", { p_order_id: id }));
   const policyAndLogQ = useAdminQuery(async () => {
-    const { data } = await db()
-      .from("site_content")
-      .select("key,value")
-      .in("key", [PREPAID_CANCEL_POLICY_KEY, LOGISTICS_SETTINGS_KEY]);
+    const [{ data }, { data: storeRow }] = await Promise.all([
+      db()
+        .from("site_content")
+        .select("key,value")
+        .in("key", [PREPAID_CANCEL_POLICY_KEY, LOGISTICS_SETTINGS_KEY]),
+      db().from("store_settings").select("return_window_days").single()
+    ]);
     const map = new Map<string, unknown>();
     for (const row of data ?? []) map.set(row.key, row.value);
     return {
       cancelPolicy: normalizePrepaidCancellationPolicy(map.get(PREPAID_CANCEL_POLICY_KEY)),
-      logisticsSettings: normalizeLogisticsSettings(map.get(LOGISTICS_SETTINGS_KEY))
+      logisticsSettings: normalizeLogisticsSettings(map.get(LOGISTICS_SETTINGS_KEY)),
+      returnWindowDays: Math.max(0, Number(storeRow?.return_window_days ?? 7))
     };
   });
   const carriers = useAdminQuery(async () => {
@@ -68,6 +76,7 @@ export default function AdminOrderPage() {
   const [ship, setShip] = useState({ ...blank });
   const [adminNotes, setAdminNotes] = useState("");
   const [refund, setRefund] = useState({ amount: "", reason: "" });
+  const [refundDialog, setRefundDialog] = useState<{ mode: "process" | "create"; pendingRefund?: RefundRowItem | null } | null>(null);
   const [cancelChargeName, setCancelChargeName] = useState("Cancellation & Handling Charge");
   const [cancelDeduction, setCancelDeduction] = useState("0");
   const [cancelDecisionNote, setCancelDecisionNote] = useState("");
@@ -77,7 +86,8 @@ export default function AdminOrderPage() {
   const d = q.data;
   const o = d?.order;
   const cancelPolicy = policyAndLogQ.data?.cancelPolicy ?? normalizePrepaidCancellationPolicy(null);
-  const globalDefaultMode = policyAndLogQ.data?.logisticsSettings.defaultFulfilmentMode ?? "auto_after_cancel_window";
+  const globalDefaultMode = policyAndLogQ.data?.logisticsSettings.defaultFulfilmentMode ?? "manual";
+  const returnWindowDays = policyAndLogQ.data?.returnWindowDays ?? 7;
   useEffect(() => {
     if (o) setAdminNotes(o.admin_notes ?? "");
   }, [o?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -86,11 +96,13 @@ export default function AdminOrderPage() {
     if (!o) return;
     const refundableAmt = Math.max(0, Number(o.total_inr) - Number(o.refunded_inr ?? 0));
     const pendingRef = ((d?.refunds as Json[]) ?? []).find((r) => r.status === "pending" || r.status === "failed");
+    const hasPriorRto = ((d?.shipments as Json[]) ?? []).some((s) => Boolean(s.rto_requested_at) || s.status === "returned");
     const quote = computePrepaidCancellationQuote(cancelPolicy, {
       paidAt: o.paid_at,
       placedAt: o.placed_at,
       cancelledAt: o.cancelled_at,
-      paidAmountInr: refundableAmt
+      paidAmountInr: refundableAmt,
+      orderStatus: o.status === "cancelled" && hasPriorRto ? "dispatched" : o.status
     });
     setCancelChargeName(cancelPolicy.chargeName);
     if (pendingRef && Number(pendingRef.amount_inr) >= 0 && Number(pendingRef.amount_inr) <= refundableAmt) {
@@ -151,14 +163,39 @@ export default function AdminOrderPage() {
 
   const nextStatuses = NEXT[o.status] ?? [];
   const paid = ["paid", "partially_refunded"].includes(o.payment_status);
-  const refundable = Number(o.total_inr) - Number(o.refunded_inr);
+  const refundable = Math.max(0, Math.round((Number(o.total_inr) - Number(o.refunded_inr)) * 100) / 100);
+  const allRefunds = (d.refunds as Json[]) ?? [];
+  const pendingRefundTotal = Math.round(
+    allRefunds.filter((r) => r.status === "pending").reduce((s, r) => s + Number(r.amount_inr || 0), 0) * 100
+  ) / 100;
+  const availableToCreate = Math.max(0, Math.round((refundable - pendingRefundTotal) * 100) / 100);
   const isRazorpayOrder = ((d.payments as Json[]) ?? []).some((p) => p.provider === "razorpay" && p.provider_payment_id);
-  const pendingOrFailedRefund = ((d.refunds as Json[]) ?? []).find((r) => r.status === "pending" || r.status === "failed") ?? null;
+  const pendingOrFailedRefund = allRefunds.find((r) => r.status === "pending" || r.status === "failed") ?? null;
+  const refundOrderCtx: RefundOrderContext = {
+    id: o.id,
+    order_number: o.order_number,
+    email: o.email,
+    status: o.status,
+    payment_method: o.payment_method,
+    payment_status: o.payment_status,
+    placed_at: o.placed_at,
+    paid_at: o.paid_at,
+    cancelled_at: o.cancelled_at,
+    delivered_at: o.delivered_at,
+    total_inr: Number(o.total_inr),
+    refunded_inr: Number(o.refunded_inr ?? 0),
+    pendingRefundInr: pendingRefundTotal
+  };
+  const hasRtoShipment = ((d.shipments as Json[]) ?? []).some((s) => Boolean(s.rto_requested_at) || s.status === "returned");
+  const activeShipmentsList = ((d.shipments as Json[]) ?? []).filter(
+    (s) => !["delivered", "failed", "returned"].includes(String(s.status ?? ""))
+  );
   const policyQuote = computePrepaidCancellationQuote(cancelPolicy, {
     paidAt: o.paid_at,
     placedAt: o.placed_at,
     cancelledAt: o.cancelled_at,
-    paidAmountInr: refundable
+    paidAmountInr: refundable,
+    orderStatus: o.status === "cancelled" && hasRtoShipment ? "dispatched" : o.status
   });
   const parsedDeduction = Math.min(refundable, Math.max(0, Math.round((Number(cancelDeduction) || 0) * 100) / 100));
   const netRefundInr = Math.max(0, Math.round((refundable - parsedDeduction) * 100) / 100);
@@ -218,12 +255,56 @@ export default function AdminOrderPage() {
           </>
         }
       />
-      {o.needs_attention && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-body-sm text-amber-900">
-          <span>⚠ {o.needs_attention}</span>
-          <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink" disabled={busy} onClick={() => void run("Marked as handled", () => rpc("admin_resolve_attention", { p_order_id: o.id }))}>
-            Mark handled
-          </Button>
+      {(o.needs_attention || (o.status === "cancelled" && (!o.stock_released || activeShipmentsList.length > 0))) && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-body-sm text-amber-900">
+          <span>
+            ⚠ {o.needs_attention || "Cancelled in transit — send RTO signal to courier & restock once parcel returns."}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {o.status === "cancelled" && activeShipmentsList.length > 0 && (
+              <Button
+                size="sm"
+                className="rounded-full"
+                disabled={busy}
+                onClick={() =>
+                  void run("RTO signal sent to courier", async () => {
+                    await callFunction("logistics-rto", {
+                      order_id: o.id,
+                      reason: "Admin cancelled on the way — RTO requested"
+                    });
+                  })
+                }
+              >
+                Send RTO Signal to Courier
+              </Button>
+            )}
+            {o.status === "cancelled" && !o.stock_released && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="rounded-full !border-0 !bg-surface !text-ink"
+                disabled={busy}
+                onClick={() =>
+                  void run("RTO parcel marked returned & inventory restocked", () =>
+                    rpc("admin_confirm_rto_restock", { p_order_id: o.id, p_note: "Verified at warehouse" })
+                  )
+                }
+              >
+                Confirm RTO Returned &amp; Restock
+              </Button>
+            )}
+            {o.needs_attention && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="rounded-full !border-0 !bg-surface !text-ink"
+                disabled={busy}
+                onClick={() => void run("Marked as handled", () => rpc("admin_resolve_attention", { p_order_id: o.id }))}
+              >
+                Mark handled
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
@@ -315,13 +396,14 @@ export default function AdminOrderPage() {
                 (o.fulfilment_mode === "inherit" && globalDefaultMode === "manual")
                   ? "manual"
                   : "auto_api";
-              const canEditManualForm = Boolean(ship.id) || (effectiveMode === "manual" && !["cancelled", "delivered", "return_requested", "returned"].includes(o.status));
+              const canEditManualForm =
+                Boolean(ship.id) ||
+                (effectiveMode === "manual" && ["ready_to_dispatch", "processing", "dispatched"].includes(o.status));
               return (
                 <>
                   <OrderFulfilmentModeCard
                     orderId={o.id}
                     orderStatus={o.status}
-                    paymentMethod={o.payment_method}
                     fulfilmentMode={o.fulfilment_mode}
                     autoDispatchState={o.auto_dispatch_state}
                     autoDispatchEligibleAt={o.auto_dispatch_eligible_at}
@@ -360,14 +442,6 @@ export default function AdminOrderPage() {
                       onSubmit={(e) => {
                         e.preventDefault();
                         void run(ship.id ? "Shipment updated" : "Shipment added and customer emailed", async () => {
-                          if (o.status === "placed") {
-                            await rpc("admin_set_order_status", {
-                              p_order_id: o.id,
-                              p_status: "confirmed",
-                              p_note: "Confirmed for manual dispatch",
-                              p_notify: false
-                            });
-                          }
                           await rpc("admin_set_shipment", {
                             p_order_id: o.id,
                             p_carrier_id: ship.carrier_id || null,
@@ -416,13 +490,34 @@ export default function AdminOrderPage() {
             <Section title="Returns">
               <div className="flex flex-col gap-4">
                 {(d.returns as Json[]).map((r) => (
-                  <ReturnCard key={r.return.id} data={r} busy={busy} run={run} />
+                  <ReturnCard key={r.return.id} data={r} returnWindowDays={returnWindowDays} busy={busy} run={run} />
                 ))}
               </div>
             </Section>
           )}
 
           <Section title="Payments and refunds">
+            <div className="mb-4">
+              <RefundRulesInfoBox
+                cancelPolicy={cancelPolicy}
+                returnWindowDays={returnWindowDays}
+                orderContext={refundOrderCtx}
+                compact
+                actionSlot={
+                  paid && availableToCreate > 0 ? (
+                    <Button
+                      size="sm"
+                      className="h-8 rounded-full px-3.5 text-caption"
+                      disabled={busy}
+                      onClick={() => setRefundDialog({ mode: "create", pendingRefund: null })}
+                    >
+                      Issue Refund
+                    </Button>
+                  ) : null
+                }
+              />
+            </div>
+
             <SimpleTable
               head={["When", "Provider", "Reference", "Method", "Amount", "Status"]}
               empty="No payment attempts yet."
@@ -447,8 +542,36 @@ export default function AdminOrderPage() {
                     <div key="s"><Pill tone={statusTone(r.status)}>{r.status}</Pill>{r.error && <div className="text-caption text-red-700">{r.error}</div>}</div>,
                     r.status !== "processed" ? (
                       <div key="a" className="flex flex-wrap gap-2">
-                        <Button size="sm" className="rounded-full" disabled={busy} onClick={() => void run("Refund sent to Razorpay", () => callFunction("admin-refund", { refund_id: r.id }))}>Refund via Razorpay</Button>
-                        <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={busy} onClick={() => { const ref = window.prompt("Reference of the refund you paid (UPI / bank)", "manual"); if (ref !== null) void run("Refund marked as done", () => rpc("admin_mark_refund_done", { p_refund_id: r.id, p_reference: ref })); }}>Paid manually</Button>
+                        <Button
+                          size="sm"
+                          className="rounded-full"
+                          disabled={busy}
+                          onClick={() =>
+                            setRefundDialog({
+                              mode: "process",
+                              pendingRefund: {
+                                id: r.id,
+                                amount_inr: Number(r.amount_inr),
+                                reason: String(r.reason ?? ""),
+                                status: r.status,
+                                error: r.error
+                              }
+                            })
+                          }
+                        >
+                          Process Refund
+                        </Button>
+                        {isRazorpayOrder && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
+                            disabled={busy}
+                            onClick={() => void run("Refund sent to Razorpay", () => callFunction("admin-refund", { refund_id: r.id }))}
+                          >
+                            Quick Razorpay
+                          </Button>
+                        )}
                       </div>
                     ) : null
                   ])}
@@ -461,7 +584,9 @@ export default function AdminOrderPage() {
                   <div>
                     <h3 className="text-body-sm font-bold text-ink">Prepaid Cancellation Refund Decision</h3>
                     <p className="text-caption text-muted">
-                      Paid {inr(o.total_inr)} · Cancelled after {formatWindowDuration(policyQuote.elapsedMinutes)}
+                      Paid {inr(o.total_inr)}
+                      {Number(o.refunded_inr ?? 0) > 0 ? ` · Already refunded ${inr(o.refunded_inr)}` : ""}
+                      {" · "}Cancelled after {formatWindowDuration(policyQuote.elapsedMinutes)}
                       {cancelPolicy.freeWindowMinutes > 0
                         ? ` (free window: ${formatWindowDuration(cancelPolicy.freeWindowMinutes)})`
                         : ""}
@@ -551,18 +676,22 @@ export default function AdminOrderPage() {
                         variant="secondary"
                         className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair"
                         disabled={busy}
-                        onClick={() => {
-                          const ref = window.prompt("Reference of the refund you paid manually (UPI / bank)", "manual");
-                          if (ref === null) return;
-                          void run(`Manual refund of ${inr(netRefundInr)} recorded`, async () => {
-                            const saved = await saveRefundDecision();
-                            const targetRefundId = saved.refund_id ?? pendingOrFailedRefund?.id;
-                            if (!targetRefundId) throw new Error("Refund record could not be created.");
-                            await rpc("admin_mark_refund_done", { p_refund_id: targetRefundId, p_reference: ref });
-                          });
-                        }}
+                        onClick={() =>
+                          setRefundDialog({
+                            mode: pendingOrFailedRefund ? "process" : "create",
+                            pendingRefund: pendingOrFailedRefund
+                              ? {
+                                  id: pendingOrFailedRefund.id,
+                                  amount_inr: netRefundInr,
+                                  reason: decisionReason,
+                                  status: pendingOrFailedRefund.status,
+                                  error: pendingOrFailedRefund.error
+                                }
+                              : null
+                          })
+                        }
                       >
-                        Save &amp; Mark Paid Manually
+                        Open Refund Dialog
                       </Button>
                     )}
                     {isRazorpayOrder && netRefundInr > 0 && (
@@ -595,9 +724,17 @@ export default function AdminOrderPage() {
                     )}
                   </div>
                 </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-caption">
+                  <span className="text-muted">
+                    Default policy: {cancelPolicy.enabled && cancelPolicy.chargeInr > 0 ? `${inr(cancelPolicy.chargeInr)} fee after ${formatWindowDuration(cancelPolicy.freeWindowMinutes)}` : "100% full refund"}.
+                  </span>
+                  <Link href="/admin/settings?tab=cancel" className="font-medium text-ink underline underline-offset-4 hover:opacity-80">
+                    Edit Refund &amp; Cancel Rules in Settings →
+                  </Link>
+                </div>
               </div>
             )}
-            {paid && refundable > 0 && o.status !== "cancelled" && (
+            {paid && availableToCreate > 0 && o.status !== "cancelled" && (
               <form
                 className="mt-4 grid gap-3 rounded-2xl bg-surface p-4 sm:grid-cols-[10rem_1fr_auto]"
                 onSubmit={(e) => {
@@ -608,9 +745,18 @@ export default function AdminOrderPage() {
                   });
                 }}
               >
-                <Input label={`Refund amount (max ${inr(refundable)})`} type="number" step="0.01" min="0.01" value={refund.amount} onChange={(e) => setRefund({ ...refund, amount: e.target.value })} required />
+                <Input label={`Refund amount (max ${inr(availableToCreate)})`} type="number" step="0.01" min="0.01" max={availableToCreate} value={refund.amount} onChange={(e) => setRefund({ ...refund, amount: e.target.value })} required />
                 <Input label="Reason" value={refund.reason} onChange={(e) => setRefund({ ...refund, reason: e.target.value })} required />
-                <div className="flex items-end"><Button type="submit" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={busy}>Create refund</Button></div>
+                <div className="flex items-end gap-2">
+                  <Button type="submit" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={busy}>Create refund</Button>
+                  <Button type="button" className="rounded-full" disabled={busy} onClick={() => setRefundDialog({ mode: "create", pendingRefund: null })}>Open dialog</Button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-caption sm:col-span-3">
+                  <span className="text-muted">Refunds deduct from {inr(availableToCreate)} remaining balance; gateway refunds settle in 5–7 working days.</span>
+                  <Link href="/admin/settings?tab=cancel" className="font-medium text-ink underline underline-offset-4 hover:opacity-80">
+                    Refund Settings →
+                  </Link>
+                </div>
               </form>
             )}
             {!paid && o.payment_status !== "refunded" && (
@@ -658,23 +804,35 @@ export default function AdminOrderPage() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!status) return;
-                  void run(`Order moved to ${status.replace(/_/g, " ")}`, async () => {
-                    await rpc("admin_update_order_status", { p_order_id: o.id, p_status: status, p_note: note || null, p_notify: notify });
-                    setStatus("");
-                    setNote("");
-                  });
+                  void run(
+                    status === "cancelled" && activeShipmentsList.length > 0
+                      ? "Order cancelled & RTO signal sent to courier"
+                      : `Order moved to ${status.replace(/_/g, " ")}`,
+                    async () => {
+                      await rpc("admin_update_order_status", { p_order_id: o.id, p_status: status, p_note: note || null, p_notify: notify });
+                      if (status === "cancelled" && activeShipmentsList.length > 0) {
+                        await callFunction("logistics-rto", {
+                          order_id: o.id,
+                          mode: o.status === "dispatched" ? "rto" : "cancel",
+                          reason: note || "Admin cancelled order"
+                        }).catch(() => null);
+                      }
+                      setStatus("");
+                      setNote("");
+                    }
+                  );
                 }}
               >
                 <Pick label="Move to" value={status} onChange={setStatus} options={[["", "Choose…"], ...nextStatuses.map((s) => [s, s.replace(/_/g, " ")] as [string, string])]} />
                 <Input label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
                 <Check label="Email the customer" checked={notify} onChange={setNotify} />
-                {status === "cancelled" && paid && (
+                {status === "cancelled" && (paid || activeShipmentsList.length > 0) && (
                   <p className="text-caption text-amber-800">
-                    {policyQuote.withinFreeWindow
-                      ? `Within ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free window — full refund (${inr(refundable)}) will be queued. You can adjust the charge anytime before processing.`
-                      : cancelPolicy.enabled && cancelPolicy.chargeInr > 0
-                        ? `After free window — default ${cancelPolicy.chargeName} (${inr(Math.min(refundable, cancelPolicy.chargeInr))}) will be deducted (${inr(policyQuote.refundInr)} net refund). You can override or waive it.`
-                        : "A full refund will be queued automatically (you can also set a deduction charge in Payments & Refunds before issuing)."}
+                    {activeShipmentsList.length > 0 ? "Active shipment detected — courier RTO / Cancel API will be signalled automatically. " : ""}
+                    {paid &&
+                      (policyQuote.chargeApplied
+                        ? `${policyQuote.isPostDispatch ? "Post-dispatch / RTO fee" : "Late cancel fee"}: ${policyQuote.chargeName} (${inr(policyQuote.deductionInr)}) will be deducted (${inr(policyQuote.refundInr)} net refund).`
+                        : `Full refund (${inr(refundable)}) will be queued. You can adjust the charge anytime before processing.`)}
                   </p>
                 )}
                 <Button type="submit" disabled={busy || !status} className="rounded-full">Update</Button>
@@ -702,6 +860,22 @@ export default function AdminOrderPage() {
           </Section>
         </div>
       </div>
+
+      <AdminRefundDialog
+        open={refundDialog !== null}
+        onClose={() => setRefundDialog(null)}
+        mode={refundDialog?.mode ?? "process"}
+        order={refundOrderCtx}
+        pendingRefund={refundDialog?.pendingRefund ?? null}
+        pendingTotalInr={pendingRefundTotal}
+        isRazorpayOrder={isRazorpayOrder}
+        cancelPolicy={cancelPolicy}
+        returnWindowDays={returnWindowDays}
+        onSuccess={(msg) => {
+          toast.push(msg, "success");
+          q.reload();
+        }}
+      />
     </>
   );
 }
@@ -720,10 +894,22 @@ function addressLines(a: Json): string {
   ].filter(Boolean).join("\n");
 }
 
-function ReturnCard({ data, busy, run }: { data: Json; busy: boolean; run: (label: string, work: () => Promise<unknown>) => Promise<void> }) {
+function ReturnCard({
+  data,
+  returnWindowDays,
+  busy,
+  run
+}: {
+  data: Json;
+  returnWindowDays: number;
+  busy: boolean;
+  run: (label: string, work: () => Promise<unknown>) => Promise<void>;
+}) {
   const r = data.return;
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState("");
+  const [retAwb, setRetAwb] = useState(r.return_tracking_number ?? "");
+  const [retUrl, setRetUrl] = useState(r.return_tracking_url ?? "");
   const act = (action: string, extra: Record<string, unknown> = {}) =>
     void run(`Return ${action}`, () => rpc("admin_decide_return", { p_return_id: r.id, p_action: action, p_note: note || null, ...extra }));
   return (
@@ -732,18 +918,68 @@ function ReturnCard({ data, busy, run }: { data: Json; busy: boolean; run: (labe
         <span className="font-semibold">{r.return_number}</span>
         <Pill tone={statusTone(r.status)}>{r.status.replace(/_/g, " ")}</Pill>
         <span className="text-caption text-muted">{r.resolution} · {when(r.created_at)}</span>
+        {r.return_tracking_number && (
+          <span className="text-caption font-mono text-ink">
+            Reverse AWB:{" "}
+            {r.return_tracking_url ? (
+              <a href={r.return_tracking_url} target="_blank" rel="noopener noreferrer" className="underline">
+                {r.return_tracking_number}
+              </a>
+            ) : (
+              r.return_tracking_number
+            )}
+          </span>
+        )}
       </div>
       <p className="py-1 text-body-sm">{r.reason}</p>
       <p className="text-caption text-muted">{(data.items ?? []).map((i: Json) => `${i.quantity} × item`).join(", ")}</p>
       {!["refunded", "closed", "rejected"].includes(r.status) && (
-        <div className="mt-2 flex flex-col gap-2">
+        <div className="mt-2 flex flex-col gap-2.5">
           <Input label="Note to customer" value={note} onChange={(e) => setNote(e.target.value)} />
-          {r.status === "received" && <Input label="Refund amount (blank = item value)" type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />}
+          {["approved", "pickup_scheduled"].includes(r.status) && (
+            <div className="grid gap-2 rounded-xl bg-subtle/40 p-3 sm:grid-cols-[1fr_1.4fr_auto]">
+              <Input
+                label="Reverse Pickup AWB"
+                value={retAwb}
+                onChange={(e) => setRetAwb(e.target.value)}
+                placeholder="e.g. REV123456"
+              />
+              <Input
+                label="Tracking URL (optional)"
+                value={retUrl}
+                onChange={(e) => setRetUrl(e.target.value)}
+                placeholder="https://courier.in/track/..."
+              />
+              <div className="flex items-end">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="rounded-full"
+                  disabled={busy || !retAwb.trim()}
+                  onClick={() =>
+                    act("schedule_pickup", {
+                      p_tracking_number: retAwb.trim(),
+                      p_tracking_url: retUrl.trim() || null
+                    })
+                  }
+                >
+                  Save Reverse Pickup
+                </Button>
+              </div>
+            </div>
+          )}
+          {r.status === "received" && <Input label="Refund amount (blank = prorated item total)" type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />}
           <div className="flex flex-wrap gap-2">
             {r.status === "requested" && (<><Button size="sm" className="rounded-full" disabled={busy} onClick={() => act("approve")}>Approve</Button><Button size="sm" variant="danger" className="rounded-full" disabled={busy} onClick={() => act("reject")}>Reject</Button></>)}
-            {["approved", "pickup_scheduled"].includes(r.status) && (<Button size="sm" className="rounded-full" disabled={busy} onClick={() => act("receive")}>Received & restock</Button>)}
+            {["approved", "pickup_scheduled"].includes(r.status) && (<Button size="sm" className="rounded-full" disabled={busy} onClick={() => act("receive")}>Received &amp; restock</Button>)}
             {r.status === "received" && r.resolution === "refund" && (<Button size="sm" className="rounded-full" disabled={busy} onClick={() => act("refund", amount ? { p_refund_inr: Number(amount) } : {})}>Create refund</Button>)}
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => act("close")}>Close</Button>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2 text-caption">
+            <span className="text-muted">Return window: {returnWindowDays}d post-delivery · Creates pending refund in Payments &amp; Refunds.</span>
+            <Link href="/admin/settings?tab=cancel" className="font-medium text-ink underline underline-offset-4 hover:opacity-80">
+              Refund Settings →
+            </Link>
           </div>
         </div>
       )}

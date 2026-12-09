@@ -85,6 +85,8 @@ export interface Product {
   frameSeries?: string | null;
   /** Explicit product slugs linked into this product's Frame Switcher via Admin. */
   frameLinks?: string[];
+  /** Optional tier ID (`metallic-premium`, `eco-premium`, etc.) mapped to each linked slug. */
+  frameLinkTiers?: Record<string, string>;
   /** Custom label shown on this product's Frame Switcher pill (e.g. "Aluminum 45mm"). */
   frameLabel?: string | null;
   subcategoryIds: string[];
@@ -248,7 +250,10 @@ export type OrderStatus =
   | "payment_pending"
   | "payment_failed"
   | "confirmed"
+  | "ready_to_pack"
+  | "packed"
   | "processing"
+  | "ready_to_dispatch"
   | "dispatched"
   | "delivered"
   | "cancelled"
@@ -290,6 +295,7 @@ export interface Order {
   email: string;
   placedAt: IsoDate;
   paidAt?: IsoDate | null;
+  deliveredAt?: IsoDate | null;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   paymentMethod: "razorpay" | "cod_placeholder" | "quotation_invoice";

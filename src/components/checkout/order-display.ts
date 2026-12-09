@@ -21,7 +21,7 @@ export interface TimelineStep {
 const FLOW: { status: OrderStatus; label: string; detail: string }[] = [
   { status: "placed", label: "Order placed", detail: "Received by the Plusmark order desk in Ahmedabad." },
   { status: "confirmed", label: "Confirmed", detail: "Specification and invoice confirmed after payment or advance." },
-  { status: "processing", label: "Made and packed", detail: "Framing, surfacing and packing at the Narolgam works." },
+  { status: "ready_to_dispatch", label: "Packed & Ready to dispatch", detail: "Board framed, packed and cleared for courier dispatch." },
   { status: "dispatched", label: "Dispatched", detail: "Handed to the logistics partner for surface transit." },
   { status: "delivered", label: "Delivered", detail: "Signed for at the delivery address." }
 ];
@@ -59,7 +59,10 @@ const FLOW_RANK: Record<OrderStatus, number> = {
   payment_pending: 0,
   payment_failed: 0,
   confirmed: 1,
+  ready_to_pack: 1,
+  packed: 2,
   processing: 2,
+  ready_to_dispatch: 2,
   dispatched: 3,
   delivered: 4,
   cancelled: 0,
@@ -73,7 +76,10 @@ export const STATUS_ICON_NAME: Record<OrderStatus, string> = {
   payment_pending: "clock",
   payment_failed: "alert",
   confirmed: "check",
+  ready_to_pack: "package",
+  packed: "package",
   processing: "package",
+  ready_to_dispatch: "package",
   dispatched: "truck",
   delivered: "home",
   cancelled: "ban",
@@ -93,11 +99,26 @@ export function buildTimeline(order: Order): TimelineStep[] {
   );
   const reachedRank = FLOW_RANK[order.status];
   const branch = BRANCHES[order.status];
-  const isForwardFlow = FLOW.some((s) => s.status === order.status);
+  const isForwardFlow =
+    FLOW.some((s) => s.status === order.status) ||
+    order.status === "ready_to_pack" ||
+    order.status === "packed" ||
+    order.status === "processing";
 
   const steps: TimelineStep[] = FLOW.map((stage, index) => {
-    const event = [...events].reverse().find((e) => e.status === stage.status);
-    const isCurrent = isForwardFlow && order.status === stage.status;
+    const event = [...events].reverse().find((e) =>
+      stage.status === "ready_to_dispatch"
+        ? e.status === "ready_to_dispatch" || e.status === "packed" || e.status === "ready_to_pack" || e.status === "processing"
+        : e.status === stage.status
+    );
+    const isPackingStage = ["ready_to_pack", "packed", "processing", "ready_to_dispatch"].includes(order.status);
+    const isCurrent = isForwardFlow && (stage.status === "ready_to_dispatch" ? isPackingStage : order.status === stage.status);
+    const packingLabel =
+      stage.status === "ready_to_dispatch" && order.status === "ready_to_pack"
+        ? "Ready to pack"
+        : stage.status === "ready_to_dispatch" && order.status === "packed"
+          ? "Packed"
+          : stage.label;
     const completeByStatus = isForwardFlow && reachedRank > index;
     const state: StepState = event
       ? isCurrent
@@ -115,7 +136,7 @@ export function buildTimeline(order: Order): TimelineStep[] {
 
     return {
       key: stage.status,
-      label: stage.label,
+      label: packingLabel,
       detail: event?.note ?? stage.detail,
       state,
       at: event?.at ?? (stage.status === "placed" ? order.placedAt : null),
@@ -185,7 +206,9 @@ export const FILTERABLE_STATUSES: OrderStatus[] = [
   "payment_pending",
   "payment_failed",
   "confirmed",
-  "processing",
+  "ready_to_pack",
+  "packed",
+  "ready_to_dispatch",
   "dispatched",
   "delivered",
   "cancelled",
@@ -199,7 +222,10 @@ export const STATUS_GROUP: Record<OrderStatus, "open" | "moving" | "closed" | "e
   payment_pending: "exception",
   payment_failed: "exception",
   confirmed: "open",
+  ready_to_pack: "moving",
+  packed: "moving",
   processing: "moving",
+  ready_to_dispatch: "moving",
   dispatched: "moving",
   delivered: "closed",
   cancelled: "exception",

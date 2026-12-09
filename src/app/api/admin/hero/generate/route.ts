@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
 import { consumeRateLimit, requestKey } from "@/lib/server/rate-limit";
+import {
+  GEMINI_DEFAULT_IMAGE_MODEL,
+  createGeminiInteraction,
+  extractInteractionImage
+} from "@/lib/server/gemini-interactions";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,54 +23,27 @@ interface Body {
 }
 
 async function generateWithGemini(prompt: string, aspectRatio: string, apiKey: string) {
-  // Try Imagen 3 endpoint first, falling back cleanly to Gemini native image generation.
-  const imagenUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(imagenUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      instances: [{ prompt }],
-      parameters: { sampleCount: 1, aspectRatio }
-    }),
-    signal: AbortSignal.timeout(45_000)
-  });
+  // Primary path: Gemini 3.1 Flash Lite Image (Nano Banana 2 Lite) via the Interactions API.
+  const interaction = await createGeminiInteraction(
+    apiKey,
+    {
+      model: GEMINI_DEFAULT_IMAGE_MODEL,
+      input: [{ type: "text", text: `${prompt} (Composition aspect ratio ${aspectRatio})` }],
+      response_format: {
+        type: "image",
+        mime_type: "image/png",
+        aspect_ratio: aspectRatio
+      },
+      store: false
+    },
+    60_000
+  );
 
-  if (res.ok) {
-    const json = (await res.json()) as {
-      predictions?: { bytesBase64Encoded?: string; mimeType?: string }[];
-    };
-    const hit = json.predictions?.[0];
-    if (hit?.bytesBase64Encoded) {
-      return { base64: hit.bytesBase64Encoded, mimeType: hit.mimeType || "image/png", model: "imagen-3.0-generate-002" };
-    }
-  }
-
-  const flashUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const flashRes = await fetch(flashUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: `${prompt} (Composition aspect ratio ${aspectRatio})` }] }],
-      generationConfig: {
-        responseModalities: ["IMAGE"],
-        imageConfig: { aspectRatio }
-      }
-    }),
-    signal: AbortSignal.timeout(45_000)
-  });
-
-  const flashJson = (await flashRes.json().catch(() => ({}))) as {
-    error?: { message?: string };
-    candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[];
-  };
-  if (!flashRes.ok) {
-    throw new Error(flashJson.error?.message || `Gemini image API returned HTTP ${flashRes.status}.`);
-  }
-  const inline = flashJson.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-  if (!inline?.data) {
+  const img = extractInteractionImage(interaction);
+  if (!img?.data) {
     throw new Error("Gemini did not return an image payload.");
   }
-  return { base64: inline.data, mimeType: inline.mimeType || "image/png", model: "gemini-2.5-flash-image" };
+  return { base64: img.data, mimeType: img.mimeType, model: GEMINI_DEFAULT_IMAGE_MODEL };
 }
 
 async function generateWithOpenAi(prompt: string, size: string, apiKey: string) {

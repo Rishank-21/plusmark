@@ -691,19 +691,62 @@ export function parseFrameTag(tags?: string[] | null): string | null | undefined
   return rawVal;
 }
 
-export function parseFrameLinksTag(tags?: string[] | null): string[] {
+export const FRAME_TIER_OPTIONS = [
+  { id: "metallic-premium", label: "Metallic Premium" },
+  { id: "eco-premium", label: "Eco Premium" },
+  { id: "deluxe-standard", label: "Deluxe Standard" },
+  { id: "eco-regular", label: "Eco Regular" }
+] as const;
+
+export type FrameTierId = (typeof FRAME_TIER_OPTIONS)[number]["id"];
+
+export interface FrameLinkEntry {
+  tier: FrameTierId | null;
+  slug: string;
+}
+
+const VALID_FRAME_TIER_IDS = new Set<string>(FRAME_TIER_OPTIONS.map((t) => t.id));
+
+export function parseFrameLinkEntries(tags?: string[] | null): FrameLinkEntry[] {
   if (!Array.isArray(tags)) return [];
   const hit = tags.find((t) => String(t).trim().toLowerCase().startsWith(FRAME_LINKS_PREFIX));
   if (!hit) return [];
   const raw = hit.trim().slice(FRAME_LINKS_PREFIX.length);
-  return Array.from(
-    new Set(
-      raw
-        .split(/[|;]+/)
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean)
-    )
-  );
+  const out: FrameLinkEntry[] = [];
+  const seen = new Set<string>();
+  for (const part of raw.split(/[|;]+/)) {
+    const clean = part.trim().toLowerCase();
+    if (!clean) continue;
+    const eqIdx = clean.indexOf("=");
+    let tier: FrameTierId | null = null;
+    let slug = clean;
+    if (eqIdx > 0) {
+      const maybeTier = clean.slice(0, eqIdx).trim();
+      const maybeSlug = clean.slice(eqIdx + 1).trim();
+      if (maybeSlug) {
+        slug = maybeSlug;
+        if (VALID_FRAME_TIER_IDS.has(maybeTier)) {
+          tier = maybeTier as FrameTierId;
+        }
+      }
+    }
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push({ tier, slug });
+  }
+  return out;
+}
+
+export function parseFrameLinksTag(tags?: string[] | null): string[] {
+  return parseFrameLinkEntries(tags).map((e) => e.slug);
+}
+
+export function parseFrameLinkTierMap(tags?: string[] | null): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const entry of parseFrameLinkEntries(tags)) {
+    if (entry.tier) map[entry.slug] = entry.tier;
+  }
+  return map;
 }
 
 export function parseFrameLabelTag(tags?: string[] | null): string | null {
@@ -1099,6 +1142,7 @@ function productFromRow(row: LiveRow): Product {
   const { media, aPlusMedia } = splitRowMedia(row, subject);
   const colours = extractColoursFromLiveRow(row);
   const frameLinks = parseFrameLinksTag(row.tags);
+  const frameLinkTiers = parseFrameLinkTierMap(row.tags);
   const frameLabel = parseFrameLabelTag(row.tags);
   const frameGroupKey = deriveFrameGroupKey({
     slug: row.slug,
@@ -1119,6 +1163,7 @@ function productFromRow(row: LiveRow): Product {
     frameGroupKey,
     frameSeries: canonicalFrameSeries(row.series_id, row.slug, row.frame),
     ...(frameLinks.length > 0 ? { frameLinks } : {}),
+    ...(Object.keys(frameLinkTiers).length > 0 ? { frameLinkTiers } : {}),
     ...(frameLabel ? { frameLabel } : {}),
     subcategoryIds: row.subcategory_ids ?? [],
     surface: row.surface,
@@ -1465,7 +1510,9 @@ export function applyLiveCatalog(live: LiveCatalog | null): void {
       product.tags = entry.tags;
       product.keywords = entry.tags.filter((t) => !isInternalFrameTag(t));
       const links = parseFrameLinksTag(entry.tags);
+      const linkTiers = parseFrameLinkTierMap(entry.tags);
       product.frameLinks = links.length > 0 ? links : undefined;
+      product.frameLinkTiers = Object.keys(linkTiers).length > 0 ? linkTiers : undefined;
       product.frameLabel = parseFrameLabelTag(entry.tags);
     }
     if (entry.colours && entry.colours.length > 0) product.colours = entry.colours;

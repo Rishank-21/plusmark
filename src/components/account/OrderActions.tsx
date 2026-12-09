@@ -13,18 +13,20 @@ import { formatInr } from "@/lib/format";
 import { startRazorpayCheckout } from "@/lib/payments/razorpay-checkout";
 import {
   computePrepaidCancellationQuote,
+  computeReturnWindowStatus,
   evaluateCustomerCancelWindow,
   formatWindowDuration,
-  getLivePrepaidCancelPolicy
+  getLivePrepaidCancelPolicy,
+  isPostDispatchCancelStatus
 } from "@/lib/storefront-flags";
-import { cancelOwnOrder, getOrderByReference, openInvoicePdf, requestOrderReturn } from "@/lib/supabase/account";
+import { cancelOwnOrder, getOrderByReference, getPublicReturnWindowDays, openInvoicePdf, requestOrderReturn } from "@/lib/supabase/account";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useCart } from "@/state/cart";
 import { useSession } from "@/state/session";
 import { useToast } from "@/state/toast";
 import type { Order, OrderStatus } from "@/types";
 
-const CANCELLABLE: OrderStatus[] = ["placed", "payment_pending", "payment_failed", "confirmed"];
+const PRE_DISPATCH_CANCELLABLE: OrderStatus[] = ["placed", "payment_pending", "payment_failed", "confirmed", "ready_to_pack"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function message(reason: unknown, fallback: string) {
@@ -108,6 +110,7 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"cancel" | "return" | "pay" | "status" | null>(null);
   const [cancelPolicy, setCancelPolicy] = useState(() => getLivePrepaidCancelPolicy());
+  const [returnWindowDays, setReturnWindowDays] = useState(7);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -116,6 +119,11 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
     void fetchLiveCatalogBrowser().then(() => {
       if (alive) setCancelPolicy(getLivePrepaidCancelPolicy());
     });
+    if (order.status === "delivered" && isSupabaseConfigured) {
+      void getPublicReturnWindowDays().then((days) => {
+        if (alive) setReturnWindowDays(days);
+      });
+    }
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
       setCancelPolicy(getLivePrepaidCancelPolicy());
@@ -124,13 +132,23 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
       alive = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [order.status]);
 
   const storedOnServer = UUID.test(order.id);
-  const isCancellableStatus = CANCELLABLE.includes(order.status);
-  const cancelWindow = evaluateCustomerCancelWindow(cancelPolicy, { placedAt: order.placedAt, nowMs });
+  const isPostDispatch = isPostDispatchCancelStatus(order.status);
+  const isCancellableStatus = PRE_DISPATCH_CANCELLABLE.includes(order.status) || isPostDispatch;
+  const cancelWindow = evaluateCustomerCancelWindow(cancelPolicy, {
+    placedAt: order.placedAt,
+    status: order.status,
+    nowMs
+  });
   const canCancel = isCancellableStatus && cancelWindow.allowed;
-  const canReturn = order.status === "delivered";
+  const returnCheck = order.status === "delivered"
+    ? order.deliveredAt
+      ? computeReturnWindowStatus(order.deliveredAt, returnWindowDays, nowMs)
+      : { eligible: returnWindowDays > 0, windowDays: returnWindowDays, closesAtIso: null, remainingDays: returnWindowDays }
+    : null;
+  const canReturn = order.status === "delivered" && Boolean(returnCheck?.eligible);
   const canPay =
     storedOnServer && order.paymentMethod === "razorpay" && (order.paymentStatus === "pending" || order.paymentStatus === "failed") && order.status !== "cancelled";
   const canCheckStatus = storedOnServer && order.paymentMethod === "razorpay" && order.paymentStatus === "pending" && order.status !== "cancelled";
@@ -160,20 +178,27 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
           paidAt: order.paidAt,
           placedAt: order.placedAt,
           nowMs,
-          paidAmountInr: order.totals.totalInr ?? 0
+          paidAmountInr: order.totals.totalInr ?? 0,
+          orderStatus: order.status
         })
       : null;
 
   const confirmCancelBody = (() => {
-    const base = storedOnServer
-      ? "The order will be cancelled, reserved stock will be released, and these items will be moved back to your cart."
-      : "This order will be cancelled on this device and its items will be moved back to your cart.";
+    const isTransit = order.status === "dispatched" || Boolean(order.shipment?.awb);
+    const base = isTransit
+      ? "Because this order is already packed / with the courier, cancelling sends an immediate RTO (Return to Origin) signal to the courier."
+      : storedOnServer
+        ? "The order will be cancelled, reserved stock will be released, and these items will be moved back to your cart."
+        : "This order will be cancelled on this device and its items will be moved back to your cart.";
     if (!prepaidQuote) return base;
-    if (cancelPolicy.enabled && cancelPolicy.chargeInr > 0) {
-      if (prepaidQuote.withinFreeWindow) {
-        return `Cancelled within our ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free cancellation window — eligible for a full refund (${formatInr(prepaidQuote.paidAmountInr)}). ${base}`;
+    if (prepaidQuote.chargeApplied) {
+      if (isPostDispatch) {
+        return `Since this order is packed or dispatched, ${formatInr(prepaidQuote.deductionInr)} (${prepaidQuote.chargeName}) applies and est. ${formatInr(prepaidQuote.refundInr)} will be refunded after review. ${base}`;
       }
-      return `The ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free cancellation window has passed. Up to ${formatInr(prepaidQuote.deductionInr)} (${prepaidQuote.chargeName}) may be deducted, with est. ${formatInr(prepaidQuote.refundInr)} refunded once reviewed by our team. ${base}`;
+      return `The ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free cancellation window has passed. ${formatInr(prepaidQuote.deductionInr)} (${prepaidQuote.chargeName}) will be deducted, with est. ${formatInr(prepaidQuote.refundInr)} refunded after review. ${base}`;
+    }
+    if (prepaidQuote.withinFreeWindow) {
+      return `Cancelled within our ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free cancellation window — eligible for a full refund (${formatInr(prepaidQuote.paidAmountInr)}). ${base}`;
     }
     return `Paid amount (${formatInr(prepaidQuote.paidAmountInr)}) is eligible for refund review. ${base}`;
   })();
@@ -294,7 +319,19 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
         <span className="inline-flex items-center gap-1.5 text-caption text-muted">
           {cancelWindow.reason === "disabled"
             ? "Online cancellation closed."
-            : `${formatWindowDuration(cancelWindow.windowMinutes)} cancellation window ended.`}{" "}
+            : cancelWindow.reason === "dispatched"
+              ? "Order is already packed / on the way."
+              : `${formatWindowDuration(cancelWindow.windowMinutes)} cancellation window ended.`}{" "}
+          <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
+            Contact support
+          </Link>
+        </span>
+      )}
+      {order.status === "delivered" && !canReturn && returnCheck && (
+        <span className="inline-flex items-center gap-1.5 text-caption text-muted">
+          {returnCheck.windowDays > 0
+            ? `${returnCheck.windowDays}-day return window closed.`
+            : "Online returns are currently closed."}{" "}
           <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
             Contact support
           </Link>
@@ -313,19 +350,26 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
         </Button>
       )}
       {canReturn && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair"
-          disabled={busy !== null}
-          onClick={() => {
-            setReasonError(null);
-            setReturnOpen(true);
-          }}
-        >
-          <RotateCcw className="size-4" aria-hidden />
-          Request a return
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair"
+            disabled={busy !== null}
+            onClick={() => {
+              setReasonError(null);
+              setReturnOpen(true);
+            }}
+          >
+            <RotateCcw className="size-4" aria-hidden />
+            Request a return
+          </Button>
+          {returnCheck?.remainingDays !== null && returnCheck?.remainingDays !== undefined && (
+            <span className="text-[0.6875rem] font-medium text-muted">
+              {returnCheck.remainingDays}d left to return
+            </span>
+          )}
+        </div>
       )}
 
       <ConfirmDialog

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, RefreshCw, Zap } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Lock, RefreshCw, Zap } from "lucide-react";
 import { adminFetchJson } from "@/components/admin/logistics-client";
 import { describeFulfilmentStatus } from "@/components/admin/FulfilmentAutomationFields";
 import { Pill } from "@/components/admin/kit";
@@ -14,7 +14,6 @@ import { useToast } from "@/state/toast";
 interface OrderFulfilmentModeCardProps {
   orderId: string;
   orderStatus: string;
-  paymentMethod?: string | null;
   fulfilmentMode?: string | null;
   autoDispatchState?: string | null;
   autoDispatchEligibleAt?: string | null;
@@ -24,14 +23,24 @@ interface OrderFulfilmentModeCardProps {
   onReload: () => void;
 }
 
+const PACKING_FLOW_STEPS = [
+  { key: "ready_to_pack", label: "Ready to pack" },
+  { key: "packed", label: "Packed" },
+  { key: "ready_to_dispatch", label: "Ready to dispatch" }
+] as const;
+
+export function isReadyToDispatchStatus(status: string): boolean {
+  return ["ready_to_dispatch", "processing", "dispatched"].includes(status);
+}
+
 /**
- * Clean 2-choice shipping mode selector (Auto 3PL vs Manual) with live
- * cancel-window countdown and plain-language dispatch status.
+ * Displays the pre-dispatch packing stage gate (Ready to pack -> Packed -> Ready to dispatch)
+ * and a clean 2-choice shipping mode selector (Auto 3PL vs Manual). Courier booking
+ * and in-transit updates stay locked until the order reaches Ready to dispatch.
  */
 export function OrderFulfilmentModeCard({
   orderId,
   orderStatus,
-  paymentMethod,
   fulfilmentMode,
   autoDispatchState,
   autoDispatchEligibleAt,
@@ -42,11 +51,13 @@ export function OrderFulfilmentModeCard({
 }: OrderFulfilmentModeCardProps) {
   const toast = useToast();
   const [busyMode, setBusyMode] = useState<string | null>(null);
+  const [busyStage, setBusyStage] = useState<string | null>(null);
   const [assigningNow, setAssigningNow] = useState(false);
-  const [confirmingCod, setConfirmingCod] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const isClosed = ["cancelled", "delivered", "return_requested", "returned"].includes(orderStatus);
+  const isClosed = ["cancelled", "delivered", "return_requested", "returned", "refund_processing", "refunded"].includes(orderStatus);
+  const isPaidBlocked = ["payment_pending", "payment_failed"].includes(orderStatus);
+  const dispatchUnlocked = isReadyToDispatchStatus(orderStatus);
 
   useEffect(() => {
     if (autoDispatchState !== "waiting_window" || !autoDispatchEligibleAt || isClosed) return;
@@ -64,6 +75,24 @@ export function OrderFulfilmentModeCard({
   });
 
   const currentOverride = (fulfilmentMode || "inherit") as OrderFulfilmentOverride;
+
+  const moveStage = async (nextStatus: "ready_to_pack" | "packed" | "ready_to_dispatch") => {
+    setBusyStage(nextStatus);
+    try {
+      await rpc("admin_update_order_status", {
+        p_order_id: orderId,
+        p_status: nextStatus,
+        p_note: null,
+        p_notify: nextStatus === "packed"
+      });
+      toast.push(`Order moved to ${nextStatus.replace(/_/g, " ")}.`, "success");
+      onReload();
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "Could not update order stage.", "error");
+    } finally {
+      setBusyStage(null);
+    }
+  };
 
   const switchMode = async (mode: OrderFulfilmentOverride) => {
     setBusyMode(mode);
@@ -90,6 +119,10 @@ export function OrderFulfilmentModeCard({
   };
 
   const assign3plNow = async () => {
+    if (!dispatchUnlocked) {
+      toast.push("Mark order as Ready to dispatch first before assigning a courier.", "error");
+      return;
+    }
     setAssigningNow(true);
     try {
       if (currentOverride === "manual" || effectiveMode === "manual") {
@@ -122,38 +155,78 @@ export function OrderFulfilmentModeCard({
     }
   };
 
-  const confirmPlacedCod = async () => {
-    setConfirmingCod(true);
-    try {
-      await rpc("admin_set_order_status", {
-        p_order_id: orderId,
-        p_status: "confirmed",
-        p_note: "Confirmed for manual shipping",
-        p_notify: false
-      });
-      toast.push("Order confirmed.", "success");
-      onReload();
-    } catch (e) {
-      toast.push(e instanceof Error ? e.message : "Could not confirm order.", "error");
-    } finally {
-      setConfirmingCod(false);
-    }
-  };
-
   const headlineCopy = hasActiveShipment
     ? "Shipment details are recorded below."
     : orderStatus === "cancelled"
       ? "Order was cancelled — no courier will be booked."
-      : effectiveMode === "manual"
-        ? "Enter courier name and tracking number manually below."
-        : autoDispatchState === "waiting_window" && autoDispatchEligibleAt
-          ? statusInfo.countdownText
-            ? `Waiting for customer cancel window. Auto-assigns at ${when(autoDispatchEligibleAt)} IST (${statusInfo.countdownText} left).`
-            : `Cancel window finished at ${when(autoDispatchEligibleAt)} IST — ready to book courier.`
-          : "Ready to assign via connected 3PL courier API.";
+      : !dispatchUnlocked
+        ? isPaidBlocked
+          ? "Waiting for payment completion before packing can begin."
+          : "Complete packing steps or mark Ready to dispatch to unlock courier assignment."
+        : effectiveMode === "manual"
+          ? "Ready to dispatch — enter courier name and tracking number manually below."
+          : autoDispatchState === "waiting_window" && autoDispatchEligibleAt
+            ? statusInfo.countdownText
+              ? `Ready to dispatch · Waiting for cancel window. Auto-books courier at ${when(autoDispatchEligibleAt)} IST (${statusInfo.countdownText} left).`
+              : `Ready to dispatch · Cancel window ended — ready to book courier automatically.`
+            : "Ready to dispatch — assign a 3PL courier now or switch to Manual.";
+
+  const canReachPack = ["placed", "confirmed"].includes(orderStatus);
+  const canReachPacked = ["placed", "confirmed", "ready_to_pack"].includes(orderStatus);
+  const canReachReadyToDispatch = ["placed", "confirmed", "ready_to_pack", "packed", "processing"].includes(orderStatus);
 
   return (
-    <div className="mb-4 rounded-2xl bg-subtle/45 p-4">
+    <div className="mb-4 flex flex-col gap-3 rounded-2xl bg-subtle/45 p-4">
+      {!isClosed && !isPaidBlocked && !hasActiveShipment && orderStatus !== "dispatched" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {PACKING_FLOW_STEPS.map((step, idx) => {
+              const stepIdx = PACKING_FLOW_STEPS.findIndex((s) => s.key === orderStatus);
+              const isCurrent = orderStatus === step.key;
+              const isDone = (stepIdx >= 0 && idx < stepIdx) || (orderStatus === "processing" && idx < 2);
+              const enabled =
+                step.key === "ready_to_pack"
+                  ? canReachPack
+                  : step.key === "packed"
+                    ? canReachPacked
+                    : canReachReadyToDispatch;
+
+              return (
+                <button
+                  key={step.key}
+                  type="button"
+                  disabled={!enabled || busyStage !== null}
+                  onClick={() => void moveStage(step.key)}
+                  className={classNames(
+                    "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-caption font-medium transition-colors",
+                    isCurrent
+                      ? "bg-ink text-surface"
+                      : isDone
+                        ? "bg-emerald-50 text-emerald-800"
+                        : enabled
+                          ? "bg-surface text-ink ring-1 ring-line/80 hover:bg-subtle"
+                          : "bg-surface/60 text-muted opacity-70"
+                  )}
+                >
+                  {busyStage === step.key ? (
+                    <RefreshCw className="size-3 animate-spin" aria-hidden />
+                  ) : isDone || isCurrent ? (
+                    <CheckCircle2 className="size-3" aria-hidden />
+                  ) : null}
+                  <span>{step.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {!dispatchUnlocked && (
+            <span className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-amber-800">
+              <Lock className="size-3" aria-hidden />
+              Dispatch locked until Ready to dispatch
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -172,7 +245,7 @@ export function OrderFulfilmentModeCard({
           <p className="mt-1.5 text-body-sm text-ink-soft">{headlineCopy}</p>
         </div>
 
-        {!isClosed && !hasActiveShipment && (
+        {!isClosed && !hasActiveShipment && !isPaidBlocked && (
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-full bg-surface p-1 ring-1 ring-line/80" role="group" aria-label="Shipping method">
               {(
@@ -200,20 +273,7 @@ export function OrderFulfilmentModeCard({
               })}
             </div>
 
-            {effectiveMode === "manual" && orderStatus === "placed" && (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                loading={confirmingCod}
-                onClick={() => void confirmPlacedCod()}
-                className="h-9 rounded-full"
-              >
-                Confirm {paymentMethod === "cod" ? "COD" : ""} Order
-              </Button>
-            )}
-
-            {effectiveMode === "auto_api" && (
+            {effectiveMode === "auto_api" && dispatchUnlocked && (
               <Button
                 type="button"
                 size="sm"
@@ -230,7 +290,7 @@ export function OrderFulfilmentModeCard({
       </div>
 
       {autoDispatchState === "failed" && autoDispatchError && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-caption text-rose-900">
+        <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-caption text-rose-900">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <div>
             <span className="font-semibold">Auto-booking failed:</span> {autoDispatchError} — Fix credentials or switch to{" "}

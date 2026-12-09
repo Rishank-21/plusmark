@@ -517,6 +517,7 @@ export function orderFromPayload(payload: Row): Order {
     email: o.email,
     placedAt: o.placed_at,
     paidAt: o.paid_at ?? null,
+    deliveredAt: o.delivered_at ?? null,
     status: o.status,
     paymentStatus: mapPaymentStatus(o.payment_status),
     paymentMethod: o.payment_method === "razorpay" ? "razorpay" : "cod_placeholder",
@@ -607,16 +608,38 @@ export async function saveOrder(order: Order, options?: { captchaToken?: string 
 
 export async function cancelOwnOrder(orderId: string): Promise<Order> {
   const supabase = client();
+  const token = guestTokenFor(orderId);
   const { data, error } = await supabase.rpc("cancel_own_order" as never, {
     p_order_id: orderId,
-    p_guest_token: guestTokenFor(orderId)
+    p_guest_token: token
   } as never);
   if (error) throw failure(error, "The order could not be cancelled.");
   const result = data as unknown as Row;
   if (!result?.ok) throw new AccountError((result?.message as string | undefined) ?? "The order could not be cancelled.");
+
+  // If a shipment/AWB already exists on this order, trigger the courier Cancel / RTO Edge Function best-effort
+  if (result.has_active_shipment) {
+    await callBackendFunction<Row>("logistics-rto", {
+      order_id: orderId,
+      guest_token: token,
+      reason: "Customer cancelled order on the way — RTO requested"
+    }).catch(() => null);
+  }
+
   const saved = await findOrderById(orderId);
   if (!saved) throw new AccountError("The cancellation was saved but could not be read back.");
   return saved;
+}
+
+export async function getPublicReturnWindowDays(): Promise<number> {
+  try {
+    const supabase = client();
+    const { data } = await supabase.rpc("get_public_settings" as never);
+    const days = Number((data as { return_window_days?: unknown } | null)?.return_window_days ?? 7);
+    return Number.isFinite(days) && days >= 0 ? Math.round(days) : 7;
+  } catch {
+    return 7;
+  }
 }
 
 export async function requestOrderReturn(orderId: string, reason: string): Promise<Order> {

@@ -49,6 +49,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     .map((s) => getProduct(s))
     .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.slug !== product.slug);
   const related = pickedRelated.length > 0 ? pickedRelated : relatedProducts(product, 5);
+  const boughtTogether = (relations?.boughtTogether ?? [])
+    .map((s) => getProduct(s))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.slug !== product.slug);
   // A stand is a factual companion for a wall board, not a sales suggestion:
   // Plusmark publishes no basket data, so this pairing is by product type only.
   const companions = ["white-boards", "chalk-boards", "notice-boards", "display-boards", "ceramic-boards"].includes(
@@ -124,6 +127,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         product={product}
         siblings={frameSiblings}
         related={related}
+        boughtTogether={boughtTogether}
         comparison={showComparison ? <ProductComparison slug={product.slug} pickedSlugs={relations?.compare} embedded /> : null}
         companions={
           companions.length > 0 ? (

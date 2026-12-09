@@ -102,10 +102,10 @@ export function Pill({ tone = "grey", children }: { tone?: keyof typeof TONES | 
 }
 
 export function statusTone(status: string): string {
-  if (["delivered", "paid", "confirmed", "published", "captured", "processed", "sent", "refunded", "approved", "received"].includes(status)) return "green";
+  if (["delivered", "paid", "confirmed", "ready_to_dispatch", "published", "captured", "processed", "sent", "refunded", "approved", "received"].includes(status)) return "green";
   if (["cancelled", "failed", "payment_failed", "rejected", "returned"].includes(status)) return "red";
   if (["payment_pending", "pending", "requested", "return_requested", "refund_processing", "partially_refunded", "needs_attention"].includes(status)) return "amber";
-  if (["dispatched", "processing", "in_transit", "out_for_delivery", "pickup_scheduled"].includes(status)) return "blue";
+  if (["dispatched", "processing", "ready_to_pack", "packed", "in_transit", "out_for_delivery", "pickup_scheduled"].includes(status)) return "blue";
   return "grey";
 }
 

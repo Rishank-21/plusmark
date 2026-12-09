@@ -171,3 +171,64 @@ export async function fetchLiveCatalogBrowser(force = false): Promise<LiveCatalo
 
   return inflight;
 }
+
+export interface BrowserProductRelations {
+  compare: string[];
+  alsoBought: string[];
+  boughtTogether: string[];
+}
+
+const relationsBrowserCache = new Map<string, { at: number; data: BrowserProductRelations }>();
+const relationsBrowserInflight = new Map<string, Promise<BrowserProductRelations | null>>();
+
+/**
+ * Fetches live product relations (`compare`, `alsoBought`, `boughtTogether`) directly
+ * from Supabase RPC in the browser so static PDP builds stay synced with admin edits.
+ */
+export async function fetchRelationsBrowser(
+  slug: string,
+  limit = 6
+): Promise<BrowserProductRelations | null> {
+  if (typeof window === "undefined" || !isSupabaseConfigured || !SUPABASE_URL || !SUPABASE_ANON_KEY || !slug) {
+    return null;
+  }
+  const cacheKey = `${slug}:${limit}`;
+  const cached = relationsBrowserCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return cached.data;
+  }
+  const active = relationsBrowserInflight.get(cacheKey);
+  if (active) return active;
+
+  const task = (async () => {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_product_relations`, {
+        method: "POST",
+        headers: {
+          ...headers(),
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ p_slug: slug, p_limit: limit })
+      }).catch(() => null);
+      if (!res || !res.ok) return cached?.data ?? null;
+      const body = (await res.json().catch(() => null)) as {
+        compare?: string[];
+        also_bought?: string[];
+        bought_together?: string[];
+      } | null;
+      if (!body) return cached?.data ?? null;
+      const data: BrowserProductRelations = {
+        compare: Array.isArray(body.compare) ? body.compare : [],
+        alsoBought: Array.isArray(body.also_bought) ? body.also_bought : [],
+        boughtTogether: Array.isArray(body.bought_together) ? body.bought_together : []
+      };
+      relationsBrowserCache.set(cacheKey, { at: Date.now(), data });
+      return data;
+    } finally {
+      relationsBrowserInflight.delete(cacheKey);
+    }
+  })();
+
+  relationsBrowserInflight.set(cacheKey, task);
+  return task;
+}
