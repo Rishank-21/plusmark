@@ -2,8 +2,8 @@
 
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, FileSpreadsheet, LayoutGrid, List, Pencil, Plus, RefreshCw, Sparkles } from "lucide-react";
-import { AdminPriceImportModal, type ExportSkuRow } from "@/components/admin/AdminPriceImportModal";
+import { ChevronDown, ChevronRight, Download, FileSpreadsheet, LayoutGrid, List, Pencil, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { AdminPriceImportModal, downloadArrangedCatalogXlsx, type ExportSkuRow } from "@/components/admin/AdminPriceImportModal";
 import { AdminProductCard, type AdminCardVariant, type AdminListingProduct } from "@/components/admin/AdminProductCard";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { ErrorLine, Input, Loading, Pick, Pill } from "@/components/admin/kit";
@@ -51,7 +51,24 @@ export default function AdminProductsPage() {
   const [discountPctInput, setDiscountPctInput] = useState("");
   const [savingDiscount, setSavingDiscount] = useState(false);
   const [syncingMp, setSyncingMp] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+
+  const exportCatalogExcel = async () => {
+    setExportingExcel(true);
+    try {
+      const filename = await downloadArrangedCatalogXlsx({
+        category: category || undefined,
+        status: show,
+        search: search || undefined
+      });
+      toast.push(`Exported ${filename}`, "success");
+    } catch (e) {
+      toast.push((e as Error).message, "error");
+    } finally {
+      setExportingExcel(false);
+    }
+  };
 
   const syncMarketplacePrices = async () => {
     setSyncingMp(true);
@@ -368,11 +385,23 @@ export default function AdminProductsPage() {
               type="button"
               size="sm"
               variant="secondary"
+              loading={exportingExcel}
+              disabled={exportingExcel}
+              onClick={() => void exportCatalogExcel()}
+              className="rounded-full !border-0 !bg-surface !text-ink ring-1 ring-line hover:!bg-subtle"
+            >
+              <Download className="size-3.5" aria-hidden />
+              Export Excel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
               onClick={() => setImportOpen(true)}
               className="rounded-full !border-0 !bg-surface !text-ink ring-1 ring-line hover:!bg-subtle"
             >
               <FileSpreadsheet className="size-3.5" aria-hidden />
-              Bulk prices
+              Import Excel
             </Button>
             <Button
               type="button"
@@ -913,6 +942,7 @@ export default function AdminProductsPage() {
         onClose={() => setImportOpen(false)}
         onApplied={q.reload}
         exportRows={exportSkuRows}
+        activeFilters={{ category, status: show, search }}
       />
     </>
   );

@@ -33,7 +33,7 @@ function buildUniqueHeaders(cells: string[]): string[] {
 }
 
 function findHeaderRowIndex(matrix: string[][]): number {
-  const hint = /(sku|price|mrp|frame|board|size|weight|image\s*name)/i;
+  const hint = /(sku|price|mrp|series|category|product\s*name|frame|board|size|weight|image\s*name)/i;
   for (let i = 0; i < Math.min(matrix.length - 1, 6); i++) {
     const row = matrix[i];
     if (row.filter(Boolean).length >= 2 && row.some((c) => hint.test(c))) return i;
@@ -176,11 +176,11 @@ function parseWorksheetMatrix(xml: string, shared: string[]): string[][] {
   let rm: RegExpExecArray | null;
   while ((rm = rowRe.exec(xml)) !== null) {
     const rowCells: string[] = [];
-    const cellRe = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
+    const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
     let cm: RegExpExecArray | null;
     while ((cm = cellRe.exec(rm[1])) !== null) {
       const attrs = cm[1];
-      const body = cm[2];
+      const body = cm[2] ?? "";
       const refMatch = /\br="([A-Z]+\d+)"/i.exec(attrs);
       const colIdx = refMatch ? columnLettersToIndex(refMatch[1]) : rowCells.length;
       const typeMatch = /\bt="([^"]+)"/i.exec(attrs);

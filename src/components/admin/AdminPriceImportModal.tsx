@@ -8,7 +8,14 @@ import { db, inr } from "@/lib/backend/admin";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { useToast } from "@/state/toast";
 
-interface DiffPreviewRow {
+interface ProductUpdatePreview {
+  productId: string;
+  productSlug: string;
+  productName: string;
+  changedFields: string[];
+}
+
+interface VariantUpdatePreview {
   variantId: string;
   productId: string;
   productSlug: string;
@@ -16,25 +23,50 @@ interface DiffPreviewRow {
   sku: string;
   variantTitle: string;
   sheetRow: number;
-  matchedBy: "sku" | "frame+board+size";
   oldPriceInr: number | null;
   newPriceInr: number | null;
   oldMrpInr: number | null;
   newMrpInr: number | null;
+  oldStock: number;
+  newStock: number;
   oldWeightG: number | null;
   newWeightG: number | null;
 }
 
-interface ImportPreviewResponse {
+interface NewVariantPreview {
+  productSlug: string;
+  productName: string;
+  sku: string;
+  size: string;
+  priceInr: number | null;
+  stock: number;
+}
+
+interface NewProductPreview {
+  slug: string;
+  name: string;
+  categoryId: string;
+  seriesId: string | null;
+  variantCount: number;
+}
+
+interface CatalogImportPreviewResponse {
   ok: boolean;
+  format?: "full-catalog" | "pricing-only";
   sheetName?: string;
   totalRows?: number;
-  matchedCount?: number;
+  productUpdateCount?: number;
+  variantUpdateCount?: number;
+  newVariantCount?: number;
+  newProductCount?: number;
   unchangedCount?: number;
   skippedPackRows?: number;
-  unmatchedCount?: number;
-  unmatchedPreview?: { row: number; reason: string; preview: string }[];
-  changes?: DiffPreviewRow[];
+  warningCount?: number;
+  warningsPreview?: { row: number; reason: string; preview: string }[];
+  productUpdates?: ProductUpdatePreview[];
+  variantUpdates?: VariantUpdatePreview[];
+  newVariants?: NewVariantPreview[];
+  newProducts?: NewProductPreview[];
   error?: string;
 }
 
@@ -48,32 +80,94 @@ export interface ExportSkuRow {
   mrpInr: number | null;
 }
 
+export interface CatalogExportFilterParams {
+  category?: string;
+  status?: string;
+  search?: string;
+}
+
 function csvEscape(val: string | number | null | undefined): string {
   const s = val === null || val === undefined ? "" : String(val);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export async function downloadArrangedCatalogXlsx(filters?: CatalogExportFilterParams): Promise<string> {
+  const { data: sess } = await db().auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) throw new Error("Sign in as an administrator first.");
+
+  const qs = new URLSearchParams();
+  if (filters?.category) qs.set("category", filters.category);
+  if (filters?.status && filters.status !== "active" && filters.status !== "archived") {
+    qs.set("status", filters.status);
+  }
+  if (filters?.search?.trim()) qs.set("q", filters.search.trim());
+
+  const query = qs.toString();
+  const res = await fetch(`/api/admin/export-catalog${query ? `?${query}` : ""}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) {
+    const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errJson.error ?? "Could not export catalog Excel file.");
+  }
+
+  const blob = await res.blob();
+  const disp = res.headers.get("Content-Disposition") ?? "";
+  const match = /filename="([^"]+)"/i.exec(disp);
+  const filename = match?.[1] ?? `plusmark-catalog-${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+  return filename;
 }
 
 export function AdminPriceImportModal({
   open,
   onClose,
   onApplied,
-  exportRows
+  exportRows,
+  activeFilters
 }: {
   open: boolean;
   onClose: () => void;
   onApplied: () => void;
   exportRows: ExportSkuRow[];
+  activeFilters?: CatalogExportFilterParams;
 }) {
   const toast = useToast();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
-  const [busy, setBusy] = useState<"preview" | "apply" | null>(null);
+  const [preview, setPreview] = useState<CatalogImportPreviewResponse | null>(null);
+  const [busy, setBusy] = useState<"preview" | "apply" | "export" | null>(null);
+
+  const hasFilter = Boolean(
+    activeFilters?.category ||
+      (activeFilters?.status && activeFilters.status !== "active") ||
+      activeFilters?.search?.trim()
+  );
 
   const resetAndClose = () => {
     if (busy) return;
     setSelectedFile(null);
     setPreview(null);
     onClose();
+  };
+
+  const handleExportXlsx = async (filtered: boolean) => {
+    setBusy("export");
+    try {
+      const fname = await downloadArrangedCatalogXlsx(filtered ? activeFilters : undefined);
+      toast.push(`Exported ${fname}`, "success");
+    } catch (e) {
+      toast.push((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
   };
 
   const downloadTemplateCsv = () => {
@@ -107,12 +201,12 @@ export function AdminPriceImportModal({
       const fd = new FormData();
       fd.set("file", file);
       fd.set("mode", mode);
-      const res = await fetch("/api/admin/import-prices", {
+      const res = await fetch("/api/admin/import-catalog", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: fd
       });
-      const json = (await res.json().catch(() => ({}))) as ImportPreviewResponse;
+      const json = (await res.json().catch(() => ({}))) as CatalogImportPreviewResponse;
       if (!res.ok || !json.ok) {
         toast.push(json.error ?? "Could not process spreadsheet.", "error");
         if (mode === "preview") setPreview(null);
@@ -120,7 +214,12 @@ export function AdminPriceImportModal({
       }
       setPreview(json);
       if (mode === "apply") {
-        toast.push(`Updated ${json.matchedCount ?? 0} SKU prices in store.`, "success");
+        const appliedTotal =
+          (json.productUpdateCount ?? 0) +
+          (json.variantUpdateCount ?? 0) +
+          (json.newVariantCount ?? 0) +
+          (json.newProductCount ?? 0);
+        toast.push(`Applied ${appliedTotal} catalog updates cleanly.`, "success");
         onApplied();
         resetAndClose();
       }
@@ -137,46 +236,83 @@ export function AdminPriceImportModal({
     void runImportRequest(file, "preview");
   };
 
+  const totalPendingChanges = preview
+    ? (preview.productUpdateCount ?? 0) +
+      (preview.variantUpdateCount ?? 0) +
+      (preview.newVariantCount ?? 0) +
+      (preview.newProductCount ?? 0)
+    : 0;
+
   return (
     <Modal
       open={open}
       onClose={resetAndClose}
-      title="Import Excel / CSV Pricing"
-      description="Upload client Excel (.xlsx/.xlsm) sheets or SKU CSVs to preview and update selling prices (incl. GST), MRPs, and shipping weights."
+      title="Catalog & Pricing Excel Import / Export"
+      description="Export your color-coded, filterable Catalog (.xlsx) grouped by Series -> Category -> Size -> Product & Attributes, edit anything in Excel, and upload to preview and apply changes."
       size="lg"
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-subtle/55 p-3.5">
-          <div className="flex items-center gap-2.5 text-caption text-ink-soft">
-            <FileSpreadsheet className="size-4 shrink-0 text-primary" aria-hidden />
-            <span>
-              Supports client sheets (<strong>Frame · Board Type · Size · price with gst · mrp</strong>) and CSV SKU sheets.
-            </span>
+        <div className="flex flex-col gap-2.5 rounded-2xl bg-subtle/55 p-3.5">
+          <div className="flex items-start gap-2.5 text-caption text-ink-soft">
+            <FileSpreadsheet className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            <div>
+              <p className="font-semibold text-ink">
+                Structured Catalog Workbook (.xlsx with AutoFilter &amp; Colour Bands)
+              </p>
+              <p className="text-muted">
+                Grouped by Series &rarr; Category &rarr; Size &rarr; Product Name with all attributes, filterable features, and Notice/Pin-Up Board colour rows highlighted in their exact cloth colour.
+              </p>
+            </div>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={exportRows.length === 0}
-            onClick={downloadTemplateCsv}
-            className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair"
-          >
-            <Download className="size-3.5" aria-hidden />
-            Download Current SKUs CSV
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 pl-6">
+            <Button
+              type="button"
+              size="sm"
+              loading={busy === "export"}
+              disabled={Boolean(busy)}
+              onClick={() => void handleExportXlsx(false)}
+              className="rounded-full"
+            >
+              <Download className="size-3.5" aria-hidden />
+              Export Full Catalog (.xlsx)
+            </Button>
+            {hasFilter && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={Boolean(busy)}
+                onClick={() => void handleExportXlsx(true)}
+                className="rounded-full !border-0 !bg-surface !text-ink ring-1 ring-line hover:!bg-hair"
+              >
+                <Download className="size-3.5" aria-hidden />
+                Export Filtered View (.xlsx)
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={exportRows.length === 0 || Boolean(busy)}
+              onClick={downloadTemplateCsv}
+              className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair"
+            >
+              Simple SKU CSV
+            </Button>
+          </div>
         </div>
 
         <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong bg-subtle/30 p-6 text-center transition-colors hover:bg-subtle/50">
           <UploadCloud className="size-6 text-primary" aria-hidden />
           <span className="text-body-sm font-semibold text-ink">
             {busy === "preview"
-              ? "Scanning spreadsheet…"
+              ? "Analyzing spreadsheet…"
               : selectedFile
                 ? selectedFile.name
-                : "Choose Excel (.xlsx, .xlsm) or CSV file"}
+                : "Choose edited Excel (.xlsx, .xlsm) or CSV file to import"}
           </span>
           <span className="text-caption text-muted">
-            Prices are checked &amp; previewed before anything changes in the store
+            Supports exported Catalog workbooks, factory pricing sheets, and CSVs — everything is previewed before saving
           </span>
           <input
             type="file"
@@ -189,12 +325,33 @@ export function AdminPriceImportModal({
         {preview && preview.ok && (
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2 text-caption">
-              <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">
-                {preview.matchedCount ?? 0} SKU updates ready
+              <span className="rounded-full bg-subtle px-3 py-1 font-medium text-ink-soft">
+                {preview.format === "full-catalog" ? "Full Catalog Sheet" : "Pricing Sheet"} &middot;{" "}
+                {preview.sheetName}
               </span>
+              {Boolean(preview.productUpdateCount) && (
+                <span className="rounded-full bg-blue-50 px-3 py-1 font-semibold text-blue-800">
+                  {preview.productUpdateCount} product updates
+                </span>
+              )}
+              {Boolean(preview.variantUpdateCount) && (
+                <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">
+                  {preview.variantUpdateCount} price / stock updates
+                </span>
+              )}
+              {Boolean(preview.newVariantCount) && (
+                <span className="rounded-full bg-violet-50 px-3 py-1 font-semibold text-violet-800">
+                  +{preview.newVariantCount} new sizes
+                </span>
+              )}
+              {Boolean(preview.newProductCount) && (
+                <span className="rounded-full bg-indigo-50 px-3 py-1 font-semibold text-indigo-800">
+                  +{preview.newProductCount} new products
+                </span>
+              )}
               {Boolean(preview.unchangedCount) && (
                 <span className="rounded-full bg-subtle px-3 py-1 text-muted">
-                  {preview.unchangedCount} already matching
+                  {preview.unchangedCount} matching already
                 </span>
               )}
               {Boolean(preview.skippedPackRows) && (
@@ -202,30 +359,69 @@ export function AdminPriceImportModal({
                   {preview.skippedPackRows} multi-pack rows skipped
                 </span>
               )}
-              {Boolean(preview.unmatchedCount) && (
+              {Boolean(preview.warningCount) && (
                 <span className="rounded-full bg-amber-50 px-3 py-1 font-medium text-amber-900">
-                  {preview.unmatchedCount} unmatched
+                  {preview.warningCount} notes / skipped
                 </span>
               )}
             </div>
 
-            {preview.changes && preview.changes.length > 0 ? (
-              <div className="max-h-72 overflow-auto rounded-2xl bg-surface p-2">
-                <table className="w-full min-w-[36rem] border-collapse text-caption">
+            {preview.productUpdates && preview.productUpdates.length > 0 && (
+              <div className="max-h-48 overflow-auto rounded-2xl border border-line/60 bg-surface p-2">
+                <p className="px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">
+                  Product Attribute / Series / Category / Feature Changes ({preview.productUpdateCount})
+                </p>
+                <table className="w-full min-w-[30rem] border-collapse text-caption">
                   <thead>
                     <tr className="text-left text-[0.6875rem] uppercase text-muted">
-                      <th className="px-2 py-1.5 font-medium">Product &amp; Size</th>
-                      <th className="px-2 py-1.5 font-medium">SKU</th>
-                      <th className="px-2 py-1.5 font-medium">
-                        Price ({PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})
-                      </th>
-                      <th className="px-2 py-1.5 font-medium">MRP</th>
-                      <th className="px-2 py-1.5 font-medium">Weight</th>
+                      <th className="px-2 py-1 font-medium">Product</th>
+                      <th className="px-2 py-1 font-medium">Updated Fields</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {preview.changes.map((c) => (
-                      <tr key={c.variantId} className="hover:bg-subtle/40">
+                    {preview.productUpdates.map((p) => (
+                      <tr key={p.productId} className="border-t border-line/40 hover:bg-subtle/40">
+                        <td className="px-2 py-1.5 font-medium text-ink">{p.productName}</td>
+                        <td className="px-2 py-1.5">
+                          <div className="flex flex-wrap gap-1">
+                            {p.changedFields.map((f) => (
+                              <span
+                                key={f}
+                                className="rounded-full bg-blue-50 px-2 py-0.5 text-[0.6875rem] font-medium text-blue-800"
+                              >
+                                {f}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {preview.variantUpdates && preview.variantUpdates.length > 0 && (
+              <div className="max-h-56 overflow-auto rounded-2xl border border-line/60 bg-surface p-2">
+                <p className="px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">
+                  Size / SKU Price, Stock &amp; Weight Updates ({preview.variantUpdateCount})
+                </p>
+                <table className="w-full min-w-[36rem] border-collapse text-caption">
+                  <thead>
+                    <tr className="text-left text-[0.6875rem] uppercase text-muted">
+                      <th className="px-2 py-1 font-medium">Product &amp; Size</th>
+                      <th className="px-2 py-1 font-medium">SKU</th>
+                      <th className="px-2 py-1 font-medium">
+                        Price ({PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})
+                      </th>
+                      <th className="px-2 py-1 font-medium">MRP</th>
+                      <th className="px-2 py-1 font-medium">Stock</th>
+                      <th className="px-2 py-1 font-medium">Weight</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.variantUpdates.map((c) => (
+                      <tr key={c.variantId} className="border-t border-line/40 hover:bg-subtle/40">
                         <td className="px-2 py-1.5">
                           <p className="font-medium text-ink">{c.productName}</p>
                           <p className="text-[0.6875rem] text-muted">{c.variantTitle}</p>
@@ -236,11 +432,21 @@ export function AdminPriceImportModal({
                             {c.oldPriceInr !== null ? inr(c.oldPriceInr) : "On req"}
                           </span>{" "}
                           <span className="font-semibold text-ink">
-                            → {c.newPriceInr !== null ? inr(c.newPriceInr) : "On req"}
+                            &rarr; {c.newPriceInr !== null ? inr(c.newPriceInr) : "On req"}
                           </span>
                         </td>
                         <td className="px-2 py-1.5 tabular-nums text-muted">
                           {c.newMrpInr !== null ? inr(c.newMrpInr) : "—"}
+                        </td>
+                        <td className="px-2 py-1.5 tabular-nums">
+                          {c.oldStock !== c.newStock ? (
+                            <span>
+                              <span className="text-muted line-through">{c.oldStock}</span> &rarr;{" "}
+                              <strong className="text-ink">{c.newStock}</strong>
+                            </span>
+                          ) : (
+                            <span className="text-muted">{c.newStock}</span>
+                          )}
                         </td>
                         <td className="px-2 py-1.5 tabular-nums text-muted">
                           {c.newWeightG !== null ? `${c.newWeightG} g` : "—"}
@@ -250,21 +456,46 @@ export function AdminPriceImportModal({
                   </tbody>
                 </table>
               </div>
-            ) : (
+            )}
+
+            {((preview.newVariants && preview.newVariants.length > 0) ||
+              (preview.newProducts && preview.newProducts.length > 0)) && (
+              <div className="max-h-40 overflow-auto rounded-2xl border border-line/60 bg-surface p-3 text-caption">
+                <p className="mb-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted">
+                  New Items to Create
+                </p>
+                <ul className="space-y-1 text-ink-soft">
+                  {preview.newProducts?.map((np) => (
+                    <li key={np.slug}>
+                      <strong className="text-ink">New Product:</strong> {np.name} ({np.categoryId} &middot;{" "}
+                      {np.variantCount} sizes)
+                    </li>
+                  ))}
+                  {preview.newVariants?.map((nv) => (
+                    <li key={nv.sku}>
+                      <strong className="text-ink">New Size:</strong> {nv.productName} &mdash; {nv.size}{" "}
+                      <span className="font-mono text-[0.6875rem]">({nv.sku})</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {totalPendingChanges === 0 && (
               <p className="rounded-2xl bg-subtle/45 p-4 text-caption text-muted">
-                All matched SKUs in &ldquo;{preview.sheetName}&rdquo; already match your live prices.
+                All products and variants in &ldquo;{preview.sheetName}&rdquo; already match your live catalog.
               </p>
             )}
 
-            {preview.unmatchedPreview && preview.unmatchedPreview.length > 0 && (
+            {preview.warningsPreview && preview.warningsPreview.length > 0 && (
               <details className="rounded-xl bg-amber-50/70 p-3 text-caption text-amber-950">
                 <summary className="cursor-pointer font-semibold">
-                  View unmatched rows ({preview.unmatchedCount})
+                  View import notes / unmatched rows ({preview.warningCount})
                 </summary>
                 <ul className="mt-2 space-y-1 text-[0.6875rem]">
-                  {preview.unmatchedPreview.map((u) => (
-                    <li key={u.row}>
-                      Row {u.row}: <strong>{u.preview}</strong> — {u.reason}
+                  {preview.warningsPreview.map((u, idx) => (
+                    <li key={`${u.row}-${idx}`}>
+                      Row {u.row}: <strong>{u.preview}</strong> &mdash; {u.reason}
                     </li>
                   ))}
                 </ul>
@@ -277,14 +508,14 @@ export function AdminPriceImportModal({
           <Button type="button" variant="secondary" disabled={Boolean(busy)} onClick={resetAndClose}>
             Close
           </Button>
-          {selectedFile && preview?.ok && (preview.matchedCount ?? 0) > 0 && (
+          {selectedFile && preview?.ok && totalPendingChanges > 0 && (
             <Button
               type="button"
               loading={busy === "apply"}
               disabled={Boolean(busy)}
               onClick={() => void runImportRequest(selectedFile, "apply")}
             >
-              Apply {preview.matchedCount} price updates
+              Apply {totalPendingChanges} catalog updates
             </Button>
           )}
         </div>
@@ -292,4 +523,3 @@ export function AdminPriceImportModal({
     </Modal>
   );
 }
-
