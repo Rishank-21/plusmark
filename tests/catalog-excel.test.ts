@@ -240,7 +240,10 @@ describe("Catalog Excel Export & Round-Trip Import", () => {
     const wbXml = extractXmlFromZip(xlsxBuf, "xl/workbook.xml");
 
     expect(sheet1Xml).toContain('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
-    expect(sheet1Xml).toMatch(/<autoFilter ref="A1:[A-Z]+7"\/>/);
+    // 1 header + 6 data rows + 2 blank separator rows (White->Chalk, Metallic->Eco) = 9 rows
+    expect(sheet1Xml).toMatch(/<autoFilter ref="A1:[A-Z]+9"\/>/);
+    expect(sheet1Xml).toContain('<row r="4" ht="11"');
+    expect(sheet1Xml).toContain('<row r="6" ht="15"');
     expect(wbXml).toContain("_xlnm._FilterDatabase");
     expect(wbXml).toContain("officeDocument/2006/relationships");
     expect(stylesXml).toContain('rgb="FF2563EB"'); // Notice Board Blue

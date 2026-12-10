@@ -16,6 +16,7 @@ export interface CellStyleSpec {
   topBorderHex?: string;
   bottomBorder?: "none" | "thin" | "medium";
   bottomBorderHex?: string;
+  noBorders?: boolean;
 }
 
 export interface StyledCell {
@@ -98,6 +99,7 @@ interface FillDef {
 
 interface BorderDef {
   key: string;
+  noBorders: boolean;
   topStyle: "thin" | "medium";
   topArgb: string;
   bottomStyle: "thin" | "medium";
@@ -143,7 +145,7 @@ class StyleRegistry {
     this.fillIdx.set("__gray125__", 1);
 
     this.getFontId({ bold: false, italic: false, size: 10, argb: "FF0F172A" });
-    this.getBorderId({ topStyle: "thin", topArgb: "FFE2E8F0", bottomStyle: "thin", bottomArgb: "FFE2E8F0" });
+    this.getBorderId({ noBorders: false, topStyle: "thin", topArgb: "FFE2E8F0", bottomStyle: "thin", bottomArgb: "FFE2E8F0" });
     this.register({});
   }
 
@@ -168,12 +170,15 @@ class StyleRegistry {
   }
 
   private getBorderId(spec: {
+    noBorders: boolean;
     topStyle: "thin" | "medium";
     topArgb: string;
     bottomStyle: "thin" | "medium";
     bottomArgb: string;
   }): number {
-    const key = `${spec.topStyle}:${spec.topArgb}|${spec.bottomStyle}:${spec.bottomArgb}`;
+    const key = spec.noBorders
+      ? "none"
+      : `${spec.topStyle}:${spec.topArgb}|${spec.bottomStyle}:${spec.bottomArgb}`;
     const existing = this.borderIdx.get(key);
     if (existing !== undefined) return existing;
     const id = this.borders.length;
@@ -193,6 +198,7 @@ class StyleRegistry {
     const fillArgb = s.fillHex ? normalizeArgb(s.fillHex) : null;
     const fillId = this.getFillId(fillArgb);
     const borderId = this.getBorderId({
+      noBorders: Boolean(s.noBorders),
       topStyle: s.topBorder === "medium" ? "medium" : "thin",
       topArgb: normalizeArgb(s.topBorderHex, s.topBorder === "medium" ? "FF475569" : "FFE2E8F0"),
       bottomStyle: s.bottomBorder === "medium" ? "medium" : "thin",
@@ -230,9 +236,10 @@ class StyleRegistry {
       .join("")}</fills>`;
 
     const bordersXml = `<borders count="${this.borders.length}">${this.borders
-      .map(
-        (b) =>
-          `<border><left style="thin"><color rgb="FFE2E8F0"/></left><right style="thin"><color rgb="FFE2E8F0"/></right><top style="${b.topStyle}"><color rgb="${b.topArgb}"/></top><bottom style="${b.bottomStyle}"><color rgb="${b.bottomArgb}"/></bottom><diagonal/></border>`
+      .map((b) =>
+        b.noBorders
+          ? `<border><left/><right/><top/><bottom/><diagonal/></border>`
+          : `<border><left style="thin"><color rgb="FFE2E8F0"/></left><right style="thin"><color rgb="FFE2E8F0"/></right><top style="${b.topStyle}"><color rgb="${b.topArgb}"/></top><bottom style="${b.bottomStyle}"><color rgb="${b.bottomArgb}"/></bottom><diagonal/></border>`
       )
       .join("")}</borders>`;
 

@@ -474,17 +474,45 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
 
   let prevSeriesKey = "";
   let prevGroupKey = "";
+  let prevProdKey = "";
+  let prevColouredSizeKey = "";
+
+  const blankBreakStyle: CellStyleSpec = {
+    fillHex: "#FFFFFF",
+    noBorders: true
+  };
 
   for (const r of rows) {
     const seriesKey = r.seriesName;
     const groupKey = `${r.seriesName}|${r.categoryId}|${r.boardType}`;
+    const prodKey = `${groupKey}|${r.productSlug}`;
+    const colouredSizeKey = r.colour ? `${prodKey}|${r.size}` : "";
+
     const seriesChanged = Boolean(prevSeriesKey) && prevSeriesKey !== seriesKey;
     const categoryChanged = !seriesChanged && Boolean(prevGroupKey) && prevGroupKey !== groupKey;
+    const productChanged = !seriesChanged && !categoryChanged && Boolean(prevProdKey) && prevProdKey !== prodKey;
+    const colouredSizeChanged =
+      !seriesChanged &&
+      !categoryChanged &&
+      !productChanged &&
+      Boolean(colouredSizeKey) &&
+      Boolean(prevColouredSizeKey) &&
+      prevColouredSizeKey !== colouredSizeKey;
+
+    if (seriesChanged || categoryChanged || productChanged || colouredSizeChanged) {
+      sheetRows.push({
+        height: seriesChanged ? 15 : 11,
+        cells: headers.map(() => ({ value: "", style: blankBreakStyle }))
+      });
+    }
+
     prevSeriesKey = seriesKey;
     prevGroupKey = groupKey;
+    prevProdKey = prodKey;
+    prevColouredSizeKey = colouredSizeKey;
 
-    const topBorder: CellStyleSpec["topBorder"] = seriesChanged || categoryChanged ? "medium" : "thin";
-    const topBorderHex = seriesChanged ? "#1E293B" : categoryChanged ? "#64748B" : "#E2E8F0";
+    const topBorder: CellStyleSpec["topBorder"] = seriesChanged || categoryChanged || productChanged ? "medium" : "thin";
+    const topBorderHex = seriesChanged ? "#1E293B" : categoryChanged ? "#64748B" : productChanged ? "#94A3B8" : "#E2E8F0";
 
     const sBadge = seriesBadgeColors(r.seriesId || null);
     const hasColour = Boolean(r.colour && r.colourHex);
