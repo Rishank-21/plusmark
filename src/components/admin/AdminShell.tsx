@@ -8,6 +8,8 @@ import {
   ExternalLink,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   ShieldAlert,
   Sparkles,
@@ -32,8 +34,16 @@ import {
 
 const HEAD_VAR = "--pm-admin-head";
 const COLLAPSED_STORAGE_KEY = "pm_admin_sidebar_groups_v1";
+const RAIL_COLLAPSED_STORAGE_KEY = "pm_admin_sidebar_rail_collapsed_v1";
 
 type NavBadges = Partial<Record<AdminBadgeKey, number>>;
+
+type RailHoverTooltip = {
+  label: string;
+  sectionTitle: string;
+  badge: number;
+  top: number;
+};
 
 function isItemActive(pathname: string, href: string): boolean {
   return href === "/admin" ? pathname === "/admin" : pathname === itemHrefClean(href) || pathname.startsWith(`${itemHrefClean(href)}/`);
@@ -49,6 +59,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [focusSearchOnExpand, setFocusSearchOnExpand] = useState(false);
+  const [railHover, setRailHover] = useState<RailHoverTooltip | null>(null);
   const [badges, setBadges] = useState<NavBadges>({});
   const drawerPanel = useRef<HTMLDivElement>(null);
   const copilotPanel = useRef<HTMLDivElement>(null);
@@ -63,7 +76,32 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setDrawerOpen(false);
+    setRailHover(null);
   }, [pathname]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(RAIL_COLLAPSED_STORAGE_KEY);
+      if (saved === "false") setSidebarCollapsed(false);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const setRailCollapsed = useCallback((collapsed: boolean) => {
+    setSidebarCollapsed(collapsed);
+    setRailHover(null);
+    if (collapsed) setFocusSearchOnExpand(false);
+    try {
+      window.localStorage.setItem(RAIL_COLLAPSED_STORAGE_KEY, String(collapsed));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setRailCollapsed(!sidebarCollapsed);
+  }, [setRailCollapsed, sidebarCollapsed]);
 
   // Lightweight live queue counts for the left sidebar badges
   useEffect(() => {
@@ -185,6 +223,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <Menu className="size-4" aria-hidden />
           </button>
 
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            aria-label={sidebarCollapsed ? "Expand main sidebar" : "Collapse main sidebar to icons"}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="pm-admin-desktop-sidebar"
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar (icons only)"}
+            className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-subtle text-ink transition-colors hover:bg-hair lg:inline-flex"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="size-4" aria-hidden /> : <PanelLeftClose className="size-4" aria-hidden />}
+          </button>
+
           <Link href="/admin" className="flex min-w-0 items-center gap-2">
             <span className="font-display text-h4 font-extrabold tracking-tight text-ink">Plusmark</span>
             <span className="hidden rounded-full bg-subtle px-2.5 py-0.5 text-[0.6875rem] font-medium text-muted sm:inline-flex">
@@ -237,15 +287,55 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <aside
-        className="fixed bottom-0 left-0 top-0 hidden w-[15rem] border-r border-dashed border-[var(--pm-paper-border)]/80 bg-surface pt-[var(--pm-admin-head)] lg:block"
+        id="pm-admin-desktop-sidebar"
+        className={classNames(
+          "fixed bottom-0 left-0 top-0 hidden border-r border-dashed border-[var(--pm-paper-border)]/80 bg-surface pt-[var(--pm-admin-head)] transition-[width] duration-200 ease-out lg:block",
+          sidebarCollapsed ? "w-[4.25rem]" : "w-[15rem]"
+        )}
         aria-label="Admin sections"
       >
-        <div className="h-full overflow-y-auto pb-10">
-          <SidebarNav badges={badges} />
+        <div className="h-full overflow-y-auto overflow-x-hidden pb-10">
+          <SidebarNav
+            badges={badges}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={toggleSidebarCollapsed}
+            onExpandForSearch={() => {
+              setFocusSearchOnExpand(true);
+              setRailCollapsed(false);
+            }}
+            focusSearchOnExpand={focusSearchOnExpand}
+            onSearchFocused={() => setFocusSearchOnExpand(false)}
+            onHoverTooltip={setRailHover}
+          />
         </div>
       </aside>
 
-      <div className="lg:pl-[15rem]">
+      {sidebarCollapsed && railHover && (
+        <div
+          role="tooltip"
+          style={{ top: railHover.top }}
+          className="pointer-events-none fixed left-[4.65rem] z-[60] hidden -translate-y-1/2 items-center gap-2 rounded-xl border border-[var(--pm-paper-border)] bg-surface px-3 py-1.5 shadow-lg lg:flex"
+        >
+          <div>
+            <p className="text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-muted">
+              {railHover.sectionTitle}
+            </p>
+            <p className="whitespace-nowrap text-caption font-semibold text-ink">{railHover.label}</p>
+          </div>
+          {railHover.badge > 0 && (
+            <span className="tabular rounded-full bg-amber-100 px-1.5 py-0.5 text-[0.625rem] font-bold text-amber-900">
+              {railHover.badge}
+            </span>
+          )}
+        </div>
+      )}
+
+      <div
+        className={classNames(
+          "transition-[padding] duration-200 ease-out",
+          sidebarCollapsed ? "lg:pl-[4.25rem]" : "lg:pl-[15rem]"
+        )}
+      >
         <main id="main" className="mx-auto w-full max-w-[88rem] px-4 py-6 sm:px-8 sm:py-8">
           {children}
         </main>
@@ -297,9 +387,26 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SidebarNav({ badges }: { badges: NavBadges }) {
+function SidebarNav({
+  badges,
+  collapsed = false,
+  onToggleCollapse,
+  onExpandForSearch,
+  focusSearchOnExpand = false,
+  onSearchFocused,
+  onHoverTooltip
+}: {
+  badges: NavBadges;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+  onExpandForSearch?: () => void;
+  focusSearchOnExpand?: boolean;
+  onSearchFocused?: () => void;
+  onHoverTooltip?: (tip: RailHoverTooltip | null) => void;
+}) {
   const pathname = usePathname();
   const [query, setQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const section of ADMIN_NAV) {
@@ -329,6 +436,16 @@ function SidebarNav({ badges }: { badges: NavBadges }) {
       setOpenMap((prev) => (prev[activeSection.id] ? prev : { ...prev, [activeSection.id]: true }));
     }
   }, [pathname]);
+
+  useEffect(() => {
+    if (!collapsed && focusSearchOnExpand) {
+      const id = window.setTimeout(() => {
+        searchInputRef.current?.focus();
+        onSearchFocused?.();
+      }, 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [collapsed, focusSearchOnExpand, onSearchFocused]);
 
   const toggleGroup = (id: string) => {
     setOpenMap((prev) => {
@@ -362,11 +479,129 @@ function SidebarNav({ badges }: { badges: NavBadges }) {
   const sectionAlertCount = (items: AdminNavItem[]) =>
     items.reduce((sum, item) => sum + (item.badgeKey ? badges[item.badgeKey] ?? 0 : 0), 0);
 
+  const showRailTip = (el: HTMLElement, label: string, sectionTitle: string, badge = 0) => {
+    const rect = el.getBoundingClientRect();
+    onHoverTooltip?.({ label, sectionTitle, badge, top: rect.top + rect.height / 2 });
+  };
+
+  if (collapsed) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-2 pt-4 pb-3">
+        <div className="flex w-full flex-col items-center gap-1.5 border-b border-dashed border-[var(--pm-paper-border)]/75 pb-3">
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              onMouseEnter={(e) => showRailTip(e.currentTarget, "Expand sidebar", "Admin Menu")}
+              onMouseLeave={() => onHoverTooltip?.(null)}
+              onFocus={(e) => showRailTip(e.currentTarget, "Expand sidebar", "Admin Menu")}
+              onBlur={() => onHoverTooltip?.(null)}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="flex size-9 items-center justify-center rounded-xl border border-[var(--pm-paper-border)] bg-[var(--pm-paper-soft)] text-ink transition-colors hover:bg-subtle"
+            >
+              <PanelLeftOpen className="size-4" aria-hidden />
+            </button>
+          )}
+          {onExpandForSearch && (
+            <button
+              type="button"
+              onClick={onExpandForSearch}
+              onMouseEnter={(e) => showRailTip(e.currentTarget, "Search menu…", "Quick Jump")}
+              onMouseLeave={() => onHoverTooltip?.(null)}
+              onFocus={(e) => showRailTip(e.currentTarget, "Search menu…", "Quick Jump")}
+              onBlur={() => onHoverTooltip?.(null)}
+              aria-label="Expand sidebar and search menu"
+              title="Search menu…"
+              className="flex size-9 items-center justify-center rounded-xl text-ink-soft transition-colors hover:bg-subtle hover:text-ink"
+            >
+              <Search className="size-4" aria-hidden />
+            </button>
+          )}
+        </div>
+
+        <nav aria-label="Admin" className="flex w-full flex-col items-center gap-2">
+          {ADMIN_NAV.map((section, sectionIdx) => (
+            <div
+              key={section.id}
+              className={classNames(
+                "flex w-full flex-col items-center gap-1",
+                sectionIdx > 0 && "border-t border-dashed border-[var(--pm-paper-border)]/70 pt-2"
+              )}
+            >
+              <ul className="flex flex-col items-center gap-1">
+                {section.items.map((item) => {
+                  const active = isItemActive(pathname, item.href);
+                  const Icon = item.icon;
+                  const badge = item.badgeKey ? badges[item.badgeKey] ?? 0 : 0;
+
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        aria-label={badge > 0 ? `${item.label} (${badge})` : item.label}
+                        title={badge > 0 ? `${item.label} (${badge})` : item.label}
+                        onMouseEnter={(e) => showRailTip(e.currentTarget, item.label, section.title, badge)}
+                        onMouseLeave={() => onHoverTooltip?.(null)}
+                        onFocus={(e) => showRailTip(e.currentTarget, item.label, section.title, badge)}
+                        onBlur={() => onHoverTooltip?.(null)}
+                        className={classNames(
+                          "relative flex size-9 items-center justify-center rounded-xl transition-colors",
+                          active
+                            ? "bg-ink text-surface shadow-xs"
+                            : "text-ink-soft hover:bg-subtle/85 hover:text-ink"
+                        )}
+                      >
+                        <Icon className="size-[1.0625rem] shrink-0" aria-hidden />
+                        {badge > 0 && (
+                          <span
+                            className={classNames(
+                              "tabular pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.5625rem] font-bold leading-none ring-2 ring-surface",
+                              item.badgeKey === "low_stock" || item.badgeKey === "open_returns"
+                                ? "bg-amber-200 text-amber-950"
+                                : "bg-ink text-surface"
+                            )}
+                          >
+                            {badge > 99 ? "99+" : badge}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4 px-3 py-4">
+      {onToggleCollapse && (
+        <div className="flex items-center justify-between gap-2 px-1">
+          <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+            Navigation
+          </span>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Collapse sidebar to icons"
+            title="Collapse to icons"
+            className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--pm-paper-border)] bg-[var(--pm-paper-soft)] px-2 text-[0.6875rem] font-medium text-ink transition-colors hover:bg-subtle"
+          >
+            <PanelLeftClose className="size-3.5" aria-hidden />
+            Icons only
+          </button>
+        </div>
+      )}
+
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted" aria-hidden />
         <input
+          ref={searchInputRef}
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
