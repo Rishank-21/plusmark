@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  FileText,
   KeyRound,
   Plus,
   Printer,
@@ -27,7 +28,7 @@ import { FulfilmentAutomationFields, describeFulfilmentStatus } from "@/componen
 import { InlineOrderShippingManager } from "@/components/admin/InlineOrderShippingManager";
 import { type OrderItemLineData, type OrderProductMetaData } from "@/components/admin/OrderItemSpecs";
 import { type ShipmentRowLite } from "@/components/admin/Order3plDispatchPanel";
-import { adminFetchJson, openShipmentLabelAsAdmin } from "@/components/admin/logistics-client";
+import { adminFetchJson, openShipmentDocumentAsAdmin } from "@/components/admin/logistics-client";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Check as ToggleCheck, ErrorLine, Input, Loading, Pick, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
@@ -912,17 +913,30 @@ export default function AdminShippingPage() {
                                 </Button>
                               )}
                               {s.provider && s.provider !== "manual" && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  className="h-8 rounded-full px-3 text-caption"
-                                  onClick={() =>
-                                    void openShipmentLabelAsAdmin(s.id).catch((e: Error) => toast.push(e.message, "error"))
-                                  }
-                                >
-                                  <Printer className="size-3" aria-hidden />
-                                  Label
-                                </Button>
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="h-8 rounded-full px-3 text-caption"
+                                    onClick={() =>
+                                      void openShipmentDocumentAsAdmin(s.id, "label").catch((e: Error) => toast.push(e.message, "error"))
+                                    }
+                                  >
+                                    <Printer className="size-3" aria-hidden />
+                                    Label PDF
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="h-8 rounded-full px-3 text-caption"
+                                    onClick={() =>
+                                      void openShipmentDocumentAsAdmin(s.id, "invoice").catch((e: Error) => toast.push(e.message, "error"))
+                                    }
+                                  >
+                                    <FileText className="size-3" aria-hidden />
+                                    Invoice PDF
+                                  </Button>
+                                </>
                               )}
                               {ord && (
                                 <Link

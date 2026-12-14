@@ -12,6 +12,7 @@ import {
   bookWithProvider,
   cancelWithProvider,
   fetchProviderRates,
+  fetchShiprocketDocumentUrl,
   shiprocketPostcodeLookup,
   shouldBookRealProviderShipment,
   shouldUseRealProviderApi,
@@ -268,6 +269,11 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
       if (url.endsWith("/courier/generate/label")) {
         return new Response(JSON.stringify({ label_url: "https://shiprocket.co/labels/777001.pdf" }), { status: 200 });
       }
+      if (url.endsWith("/orders/print/invoice")) {
+        return new Response(JSON.stringify({ is_invoice_created: true, invoice_url: "https://shiprocket.co/invoices/888001.pdf" }), {
+          status: 200
+        });
+      }
       if (url.endsWith("/manifests/generate")) {
         return new Response(JSON.stringify({ manifest_url: "https://shiprocket.co/manifests/777001.pdf" }), {
           status: 200
@@ -396,8 +402,23 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
     );
     expect(booked.awb).toBe("190488812345");
     expect(booked.labelUrl).toBe("https://shiprocket.co/labels/777001.pdf");
+    expect(booked.invoiceUrl).toBe("https://shiprocket.co/invoices/888001.pdf");
+    expect((booked.raw as { invoice_url?: string }).invoice_url).toBe("https://shiprocket.co/invoices/888001.pdf");
     expect(booked.manifestUrl).toBe("https://shiprocket.co/manifests/777001.pdf");
     expect(booked.pickupToken).toBe("PK-9921");
+
+    expect(
+      await fetchShiprocketDocumentUrl(srLiveBookCfg, {
+        docType: "invoice",
+        providerOrderId: booked.providerOrderId
+      })
+    ).toBe("https://shiprocket.co/invoices/888001.pdf");
+    expect(
+      await fetchShiprocketDocumentUrl(srCfg, {
+        docType: "invoice",
+        providerOrderId: booked.providerOrderId
+      })
+    ).toBeNull();
 
     const track = await trackWithProvider(srLiveBookCfg, booked.awb);
     expect(track.status).toBe("in_transit");

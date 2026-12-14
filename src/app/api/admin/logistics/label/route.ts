@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { resolveAdapterType } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
+import { fetchShiprocketDocumentUrl, shouldBookRealProviderShipment } from "@/lib/server/logistics/providers";
 import { adminBearerClient, bearerFromRequest, loadLogisticsState } from "@/lib/server/logistics/store";
 
 export const dynamic = "force-dynamic";
@@ -122,10 +124,16 @@ export async function POST(request: Request) {
   const auth = await verifyCallerAdmin(request);
   if (!auth.ok) return auth.response;
 
-  const body = (await request.json().catch(() => ({}))) as { shipmentId?: string };
+  const body = (await request.json().catch(() => ({}))) as {
+    shipmentId?: string;
+    docType?: "label" | "invoice" | "manifest";
+    download?: boolean;
+  };
   if (!body.shipmentId) {
     return NextResponse.json({ error: "shipmentId is required." }, { status: 400 });
   }
+  const docType: "label" | "invoice" | "manifest" =
+    body.docType === "invoice" || body.docType === "manifest" ? body.docType : "label";
 
   const client = adminBearerClient(bearerFromRequest(request));
   const [{ data: sh, error: shErr }, state] = await Promise.all([
@@ -140,19 +148,89 @@ export async function POST(request: Request) {
   const row = sh as {
     id: string;
     order_id: string;
+    provider: string | null;
+    provider_order_id: string | null;
+    provider_shipment_id: string | null;
     carrier_name: string | null;
     service_name: string | null;
     tracking_number: string | null;
     label_url: string | null;
+    manifest_url: string | null;
     pickup_token: string | null;
     weight_grams: number | null;
     length_cm: number | null;
     breadth_cm: number | null;
     height_cm: number | null;
+    provider_payload: Record<string, unknown> | null;
   };
 
-  if (row.label_url && (row.label_url.startsWith("http") || row.label_url.startsWith("data:"))) {
-    return NextResponse.json({ kind: "url", url: row.label_url });
+  const payload = row.provider_payload && typeof row.provider_payload === "object" ? row.provider_payload : {};
+  const isSandbox = payload.sandbox === true || /\(sandbox\)/i.test(row.carrier_name ?? "");
+
+  let resolvedUrl: string | null = null;
+  if (docType === "label") {
+    resolvedUrl = row.label_url || (typeof payload.label_url === "string" ? payload.label_url : null);
+  } else if (docType === "invoice") {
+    resolvedUrl = typeof payload.invoice_url === "string" ? payload.invoice_url : null;
+  } else if (docType === "manifest") {
+    resolvedUrl = row.manifest_url || (typeof payload.manifest_url === "string" ? payload.manifest_url : null);
+  }
+
+  if (!resolvedUrl && !isSandbox && row.provider && row.provider !== "manual") {
+    const provCfg = state.providers.find((p) => p.id === row.provider);
+    if (provCfg && resolveAdapterType(provCfg.id, provCfg.adapterType) === "shiprocket" && shouldBookRealProviderShipment(provCfg)) {
+      const fetchedUrl = await fetchShiprocketDocumentUrl(provCfg, {
+        docType,
+        providerOrderId: row.provider_order_id,
+        providerShipmentId: row.provider_shipment_id
+      }).catch(() => null);
+      if (fetchedUrl) {
+        resolvedUrl = fetchedUrl;
+        const patch: Record<string, unknown> = {
+          provider_payload: { ...payload, [`${docType}_url`]: fetchedUrl }
+        };
+        if (docType === "label") patch.label_url = fetchedUrl;
+        if (docType === "manifest") patch.manifest_url = fetchedUrl;
+        await client.from("shipments").update(patch).eq("id", row.id);
+      }
+    }
+  }
+
+  if (resolvedUrl && (resolvedUrl.startsWith("http") || resolvedUrl.startsWith("data:"))) {
+    const awbSlug = (row.tracking_number || row.order_id.slice(0, 8)).replace(/[^a-zA-Z0-9_-]/g, "");
+    const safeFilename = `${row.provider || "courier"}-${docType}-${awbSlug}.pdf`;
+    if (body.download !== false && resolvedUrl.startsWith("http")) {
+      const pdfRes = await fetch(resolvedUrl).catch(() => null);
+      if (pdfRes?.ok) {
+        const buf = await pdfRes.arrayBuffer();
+        const ct = pdfRes.headers.get("content-type") || "application/pdf";
+        return new NextResponse(buf, {
+          status: 200,
+          headers: {
+            "Content-Type": ct.includes("pdf") ? "application/pdf" : ct,
+            "Content-Disposition": `attachment; filename="${safeFilename}"`,
+            "X-Document-Url": resolvedUrl,
+            "Cache-Control": "no-store"
+          }
+        });
+      }
+    }
+    return NextResponse.json({ kind: "url", url: resolvedUrl, filename: safeFilename });
+  }
+
+  if (docType === "invoice") {
+    return NextResponse.json({
+      kind: "store_invoice",
+      orderId: row.order_id,
+      sandbox: isSandbox
+    });
+  }
+
+  if (docType === "manifest") {
+    return NextResponse.json(
+      { error: "No carrier manifest PDF available for this shipment (only generated on real Live 3PL orders)." },
+      { status: 400 }
+    );
   }
 
   const { data: orderData } = await client.rpc("admin_get_order", { p_order_id: row.order_id });

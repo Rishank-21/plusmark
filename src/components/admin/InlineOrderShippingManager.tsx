@@ -310,7 +310,7 @@ export function InlineOrderShippingManager({
             orderStatus={liveOrder.status}
             deliveryPincode={addr?.pincode}
             shipments={shipments}
-            showRatePicker={effectiveMode === "auto_api" && !hasActiveShipment && !ship.id}
+            showRatePicker={!hasActiveShipment && !ship.id}
             onEditShipment={(s) =>
               setShip({
                 id: s.id,

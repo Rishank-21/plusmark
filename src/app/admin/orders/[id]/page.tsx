@@ -417,7 +417,7 @@ export default function AdminOrderPage() {
                     orderStatus={o.status}
                     deliveryPincode={o.shipping_address?.pincode}
                     shipments={shipmentsList as ShipmentRowLite[]}
-                    showRatePicker={effectiveMode === "auto_api" && !hasActiveShipment && !ship.id}
+                    showRatePicker={!hasActiveShipment && !ship.id}
                     onEditShipment={(s) =>
                       setShip({
                         id: s.id,

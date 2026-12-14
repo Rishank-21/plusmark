@@ -9,6 +9,8 @@ import {
   Calculator,
   CheckCircle2,
   ExternalLink,
+  FileText,
+  Printer,
   RefreshCw,
   Search,
   Settings,
@@ -34,7 +36,7 @@ import {
 } from "@/components/admin/LogisticsProviderUi";
 import { AdminPageHeader, MetricsTable, StatStrip } from "@/components/admin/Metrics";
 import { ErrorLine, Input, Loading, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
-import { adminFetchJson } from "@/components/admin/logistics-client";
+import { adminFetchJson, openShipmentDocumentAsAdmin, type ShipmentDocType } from "@/components/admin/logistics-client";
 import { type ShipmentRowLite } from "@/components/admin/Order3plDispatchPanel";
 import { Button } from "@/components/ui/Button";
 import { inr, when } from "@/lib/backend/admin";
@@ -107,6 +109,7 @@ export default function AdminLogisticsProviderPage() {
   const [filter, setFilter] = useState<ShipmentFilter>("all");
   const [search, setSearch] = useState("");
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [downloadingDoc, setDownloadingDoc] = useState<string | null>(null);
 
   // Scoped quick rate / serviceability check
   const [ratePin, setRatePin] = useState("400001");
@@ -291,6 +294,22 @@ export default function AdminLogisticsProviderPage() {
       toast.push(e instanceof Error ? e.message : "Tracking sync failed.", "error");
     } finally {
       setSyncingId(null);
+    }
+  };
+
+  const downloadShipmentDoc = async (shipmentId: string, docType: ShipmentDocType) => {
+    setDownloadingDoc(`${shipmentId}:${docType}`);
+    try {
+      const res = await openShipmentDocumentAsAdmin(shipmentId, docType);
+      if (res.kind === "pdf" && res.filename) {
+        toast.push(`Downloaded ${res.filename}`, "success");
+      } else if (res.kind === "store_invoice") {
+        toast.push("Opened Plusmark GST invoice (sandbox shipment).", "info");
+      }
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "Could not download document.", "error");
+    } finally {
+      setDownloadingDoc(null);
     }
   };
 
@@ -790,20 +809,41 @@ export default function AdminLogisticsProviderPage() {
               s.shipping_cost_inr ? inr(Number(s.shipping_cost_inr)) : "—",
               <Pill key="st" tone={statusTone(s.status)}>{s.status.replace(/_/g, " ")}</Pill>,
               when(s.created_at),
-              s.tracking_number ? (
+              <div key="act" className="flex flex-wrap items-center gap-1">
+                {s.tracking_number && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={syncingId === s.id}
+                    onClick={() => void syncShipmentTracking(s.id)}
+                    className="h-7 rounded-full px-2.5 text-[0.7rem]"
+                  >
+                    Sync
+                  </Button>
+                )}
                 <Button
-                  key="act"
                   size="sm"
                   variant="secondary"
-                  loading={syncingId === s.id}
-                  onClick={() => void syncShipmentTracking(s.id)}
+                  loading={downloadingDoc === `${s.id}:label`}
+                  disabled={Boolean(downloadingDoc)}
+                  onClick={() => void downloadShipmentDoc(s.id, "label")}
                   className="h-7 rounded-full px-2.5 text-[0.7rem]"
                 >
-                  Sync
+                  <Printer className="size-3" aria-hidden />
+                  Label
                 </Button>
-              ) : (
-                "—"
-              )
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={downloadingDoc === `${s.id}:invoice`}
+                  disabled={Boolean(downloadingDoc)}
+                  onClick={() => void downloadShipmentDoc(s.id, "invoice")}
+                  className="h-7 rounded-full px-2.5 text-[0.7rem]"
+                >
+                  <FileText className="size-3" aria-hidden />
+                  Invoice
+                </Button>
+              </div>
             ];
           })}
         />

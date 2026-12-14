@@ -74,6 +74,7 @@ export interface BookedShipmentOutput {
   providerOrderId: string | null;
   providerShipmentId: string | null;
   labelUrl: string | null;
+  invoiceUrl?: string | null;
   manifestUrl: string | null;
   pickupToken: string | null;
   shippingCostInr: number | null;
@@ -760,12 +761,19 @@ async function shiprocketBook(
     }
   }
 
-  const [lblRes, manRes] = await Promise.all([
+  const [lblRes, invRes, manRes] = await Promise.all([
     fetch(`${base}/courier/generate/label`, {
       method: "POST",
       headers,
       body: JSON.stringify({ shipment_id: [created.shipment_id] })
     }).catch(() => null),
+    created.order_id
+      ? fetch(`${base}/orders/print/invoice`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ ids: [Number(created.order_id) || created.order_id] })
+        }).catch(() => null)
+      : Promise.resolve(null),
     fetch(`${base}/manifests/generate`, {
       method: "POST",
       headers,
@@ -777,6 +785,12 @@ async function shiprocketBook(
   if (lblRes?.ok) {
     const lblJson = (await lblRes.json().catch(() => ({}))) as { label_url?: string };
     labelUrl = lblJson.label_url ?? null;
+  }
+
+  let invoiceUrl: string | null = null;
+  if (invRes?.ok) {
+    const invJson = (await invRes.json().catch(() => ({}))) as { invoice_url?: string };
+    invoiceUrl = invJson.invoice_url ?? null;
   }
 
   let manifestUrl: string | null = null;
@@ -797,13 +811,87 @@ async function shiprocketBook(
     providerOrderId: String(created.order_id ?? input.orderNumber),
     providerShipmentId: String(created.shipment_id),
     labelUrl,
+    invoiceUrl,
     manifestUrl,
     pickupToken,
     shippingCostInr: awbJson.response?.data?.freight_charges ?? null,
     etaFrom: null,
     etaTo: null,
-    raw: { created, awb: awbJson }
+    raw: { created, awb: awbJson, invoice_url: invoiceUrl, label_url: labelUrl, manifest_url: manifestUrl }
   };
+}
+
+/**
+ * Fetches or regenerates a real PDF document URL directly from Shiprocket
+ * (`label`, `invoice`, or `manifest`) when downloading for a live shipment.
+ */
+export async function fetchShiprocketDocumentUrl(
+  cfg: ProviderConfigRecord,
+  opts: {
+    docType: "label" | "invoice" | "manifest";
+    providerOrderId?: string | null;
+    providerShipmentId?: string | null;
+  }
+): Promise<string | null> {
+  if (!shouldBookRealProviderShipment(cfg)) return null;
+  const token = await shiprocketToken(cfg.credentials);
+  const base = shiprocketBaseUrl(cfg.credentials);
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+
+  if (opts.docType === "invoice") {
+    const rawOrderId = (opts.providerOrderId ?? "").trim();
+    if (!rawOrderId) return null;
+    const numericId = Number(rawOrderId);
+    const idVal = Number.isFinite(numericId) && numericId > 0 ? numericId : rawOrderId;
+    const res = await fetch(`${base}/orders/print/invoice`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ids: [idVal] })
+    });
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => ({}))) as { invoice_url?: string };
+    return json.invoice_url?.trim() || null;
+  }
+
+  const rawShipId = (opts.providerShipmentId ?? "").trim();
+  if (!rawShipId) return null;
+  const numericShipId = Number(rawShipId);
+  const shipIdVal = Number.isFinite(numericShipId) && numericShipId > 0 ? numericShipId : rawShipId;
+
+  if (opts.docType === "label") {
+    const res = await fetch(`${base}/courier/generate/label`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shipment_id: [shipIdVal] })
+    });
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => ({}))) as { label_url?: string };
+    return json.label_url?.trim() || null;
+  }
+
+  const genRes = await fetch(`${base}/manifests/generate`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ shipment_id: [shipIdVal] })
+  });
+  if (genRes.ok) {
+    const genJson = (await genRes.json().catch(() => ({}))) as { manifest_url?: string };
+    if (genJson.manifest_url?.trim()) return genJson.manifest_url.trim();
+  }
+  const rawOrderId = (opts.providerOrderId ?? "").trim();
+  if (rawOrderId) {
+    const numericOrderId = Number(rawOrderId);
+    const printRes = await fetch(`${base}/manifests/print`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ order_ids: [Number.isFinite(numericOrderId) && numericOrderId > 0 ? numericOrderId : rawOrderId] })
+    }).catch(() => null);
+    if (printRes?.ok) {
+      const printJson = (await printRes.json().catch(() => ({}))) as { manifest_url?: string };
+      if (printJson.manifest_url?.trim()) return printJson.manifest_url.trim();
+    }
+  }
+  return null;
 }
 
 async function shiprocketTrack(cfg: ProviderConfigRecord, awb: string): Promise<LiveTrackingOutput> {

@@ -198,6 +198,25 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
       }).catch(() => null);
     }
 
+    const [lblRes, invRes] = await Promise.all([
+      fetch("https://apiv2.shiprocket.in/v1/external/courier/generate/label", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ shipment_id: [created.shipment_id] })
+      }).catch(() => null),
+      created.order_id
+        ? fetch("https://apiv2.shiprocket.in/v1/external/orders/print/invoice", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ ids: [Number(created.order_id) || created.order_id] })
+          }).catch(() => null)
+        : Promise.resolve(null)
+    ]);
+    const lblJson = lblRes?.ok ? await lblRes.json().catch(() => ({})) : {};
+    const invJson = invRes?.ok ? await invRes.json().catch(() => ({})) : {};
+    const labelUrl = typeof lblJson?.label_url === "string" ? lblJson.label_url : null;
+    const invoiceUrl = typeof invJson?.invoice_url === "string" ? invJson.invoice_url : null;
+
     return {
       provider: prov.id,
       carrierId: prov.id,
@@ -207,13 +226,13 @@ async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: 
       trackingUrl: `https://shiprocket.co/tracking/${awb}`,
       providerOrderId: String(created.order_id ?? o.order_number),
       providerShipmentId: String(created.shipment_id),
-      labelUrl: null,
+      labelUrl,
       pickupToken: schedulePickup ? "SCHEDULED" : null,
       shippingCostInr: awbJson.response.data.freight_charges ?? null,
       parcel,
       etaFrom: null,
       etaTo: null,
-      raw: awbJson
+      raw: { created, awb: awbJson, label_url: labelUrl, invoice_url: invoiceUrl }
     };
   }
 

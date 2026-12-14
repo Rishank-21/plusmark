@@ -1,9 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Edit3, PackagePlus, Printer, RefreshCw, Trash2, Truck, XCircle } from "lucide-react";
-import { adminFetchJson, openShipmentLabelAsAdmin } from "@/components/admin/logistics-client";
+import {
+  Check,
+  ChevronDown,
+  Edit3,
+  FileText,
+  PackagePlus,
+  Printer,
+  RefreshCw,
+  ScrollText,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  Truck,
+  XCircle
+} from "lucide-react";
+import { adminFetchJson, openShipmentDocumentAsAdmin, type ShipmentDocType } from "@/components/admin/logistics-client";
 import { Pill, statusTone } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
 import { inr, when } from "@/lib/backend/admin";
@@ -23,8 +37,12 @@ export interface ShipmentRowLite {
   carrier_name?: string | null;
   service_name?: string | null;
   provider?: string | null;
+  provider_order_id?: string | null;
+  provider_shipment_id?: string | null;
   tracking_number?: string | null;
   tracking_url?: string | null;
+  label_url?: string | null;
+  manifest_url?: string | null;
   status: string;
   shipped_at?: string | null;
   eta_from?: string | null;
@@ -41,11 +59,14 @@ export interface ShipmentRowLite {
   rto_reason?: string | null;
   rto_provider_status?: string | null;
   tracking_events?: TrackingCheckpoint[] | null;
+  provider_payload?: Record<string, unknown> | null;
 }
+
+type QuoteSortMode = "cheapest" | "fastest" | "rating";
 
 /**
  * Single unified view of all shipments on an order (manual + 3PL), plus an
- * optional collapsible rate comparison & courier picker when booking in Auto-3PL mode.
+ * interactive Shiprocket / 3PL courier partner selector and real PDF label/invoice actions.
  */
 export function Order3plDispatchPanel({
   orderId,
@@ -79,8 +100,14 @@ export function Order3plDispatchPanel({
   const [bookingKey, setBookingKey] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [downloadingDoc, setDownloadingDoc] = useState<string | null>(null);
+
   const [quotes, setQuotes] = useState<ServiceabilityQuote[]>([]);
   const [quoteErrors, setQuoteErrors] = useState<ProviderQuoteError[]>([]);
+  const [selectedQuoteKey, setSelectedQuoteKey] = useState<string | null>(null);
+  const [quoteSort, setQuoteSort] = useState<QuoteSortMode>("cheapest");
+  const [courierFilter, setCourierFilter] = useState("");
+  const [realBookingByProvider, setRealBookingByProvider] = useState<Record<string, boolean>>({});
   const [pincodeInfo, setPincodeInfo] = useState<{
     postcode: string;
     city: string | null;
@@ -107,6 +134,7 @@ export function Order3plDispatchPanel({
         parcel: ParcelDimensions;
         pincodeInfo?: typeof pincodeInfo;
         recommendedSelection?: { selected?: ServiceabilityQuote | null; reason?: string };
+        realBookingByProvider?: Record<string, boolean>;
         quotes: ServiceabilityQuote[];
         errors: ProviderQuoteError[];
       }>("/api/admin/logistics/rates", {
@@ -120,14 +148,18 @@ export function Order3plDispatchPanel({
         setHeightCm(String(res.parcel.heightCm));
       }
       setPincodeInfo(res.pincodeInfo ?? null);
+      setRealBookingByProvider(res.realBookingByProvider ?? {});
       setSelectionHint(
         res.recommendedSelection?.selected
-          ? `Auto-strategy (${res.recommendedSelection.reason}): ${res.recommendedSelection.selected.courierName} @ ${inr(res.recommendedSelection.selected.rateInr)}`
+          ? `Recommended (${res.recommendedSelection.reason}): ${res.recommendedSelection.selected.courierName} @ ${inr(res.recommendedSelection.selected.rateInr)}`
           : null
       );
-      setQuotes(res.quotes ?? []);
+      const nextQuotes = res.quotes ?? [];
+      setQuotes(nextQuotes);
       setQuoteErrors(res.errors ?? []);
-      if ((res.quotes ?? []).length === 0 && (res.errors ?? []).length === 0) {
+      const defaultPick = res.recommendedSelection?.selected ?? nextQuotes[0] ?? null;
+      setSelectedQuoteKey(defaultPick ? `${defaultPick.provider}:${defaultPick.courierCode}` : null);
+      if (nextQuotes.length === 0 && (res.errors ?? []).length === 0) {
         toast.push("No serviceable courier quotes returned for this PIN.", "info");
       }
     } catch (e) {
@@ -137,11 +169,42 @@ export function Order3plDispatchPanel({
     }
   };
 
+  const togglePicker = () => {
+    const nextOpen = !pickerOpen;
+    setPickerOpen(nextOpen);
+    if (nextOpen && quotes.length === 0 && !loadingRates) {
+      void checkRates(false);
+    }
+  };
+
+  const sortedQuotes = useMemo(() => {
+    const q = courierFilter.trim().toLowerCase();
+    const list = quotes.filter((item) =>
+      !q
+        ? true
+        : `${item.courierName} ${item.providerName} ${item.serviceName}`.toLowerCase().includes(q)
+    );
+    return [...list].sort((a, b) => {
+      if (quoteSort === "fastest") {
+        return (a.estimatedDays ?? 99) - (b.estimatedDays ?? 99) || (a.rateInr || 999999) - (b.rateInr || 999999);
+      }
+      if (quoteSort === "rating") {
+        return (b.rating ?? 0) - (a.rating ?? 0) || (a.rateInr || 999999) - (b.rateInr || 999999);
+      }
+      return (a.rateInr || 999999) - (b.rateInr || 999999);
+    });
+  }, [quotes, quoteSort, courierFilter]);
+
+  const selectedQuote = useMemo(
+    () => quotes.find((q) => `${q.provider}:${q.courierCode}` === selectedQuoteKey) ?? null,
+    [quotes, selectedQuoteKey]
+  );
+
   const bookCourier = async (provider: LogisticsProviderId, courierCode?: string, serviceName?: string) => {
     const key = `${provider}:${courierCode ?? "default"}`;
     setBookingKey(key);
     try {
-      const res = await adminFetchJson<{ ok: boolean; mode: string; booked: { awb: string; carrierName: string } }>(
+      const res = await adminFetchJson<{ ok: boolean; mode: string; booked: { awb: string; carrierName: string; raw?: { sandbox?: boolean } } }>(
         "/api/admin/logistics/book",
         {
           method: "POST",
@@ -155,14 +218,38 @@ export function Order3plDispatchPanel({
           })
         }
       );
-      toast.push(`Booked ${res.booked.carrierName} · AWB ${res.booked.awb}`, "success");
+      const isSandboxBook = res.booked?.raw?.sandbox === true;
+      toast.push(
+        isSandboxBook
+          ? `Sandbox simulated ${res.booked.carrierName} · Test AWB ${res.booked.awb}`
+          : `LIVE Booked ${res.booked.carrierName} · AWB ${res.booked.awb}`,
+        "success"
+      );
       setQuotes([]);
+      setSelectedQuoteKey(null);
       setPickerOpen(false);
       onReload();
     } catch (e) {
       toast.push(e instanceof Error ? e.message : "Could not book courier.", "error");
     } finally {
       setBookingKey(null);
+    }
+  };
+
+  const downloadDoc = async (shipmentId: string, docType: ShipmentDocType) => {
+    const key = `${shipmentId}:${docType}`;
+    setDownloadingDoc(key);
+    try {
+      const result = await openShipmentDocumentAsAdmin(shipmentId, docType);
+      if (result.kind === "pdf" && result.filename) {
+        toast.push(`Downloaded ${result.filename}`, "success");
+      } else if (result.kind === "store_invoice") {
+        toast.push("Opened Plusmark GST invoice (no carrier invoice in sandbox mode).", "info");
+      }
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "Could not download document.", "error");
+    } finally {
+      setDownloadingDoc(null);
     }
   };
 
@@ -203,6 +290,8 @@ export function Order3plDispatchPanel({
     }
   };
 
+  const hasAnyLiveBookQuote = quotes.some((q) => realBookingByProvider[q.provider]);
+
   return (
     <div className="flex flex-col gap-3">
       {shipments.length > 0 && (
@@ -211,6 +300,8 @@ export function Order3plDispatchPanel({
             const scans = Array.isArray(s.tracking_events) ? s.tracking_events : [];
             const isExpanded = expandedScanId === s.id;
             const is3pl = Boolean(s.provider && s.provider !== "manual");
+            const payload = s.provider_payload && typeof s.provider_payload === "object" ? s.provider_payload : {};
+            const isSandbox = payload.sandbox === true || /\(sandbox\)/i.test(s.carrier_name ?? "");
             return (
               <div key={s.id} className="p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -218,6 +309,7 @@ export function Order3plDispatchPanel({
                     <div className="flex flex-wrap items-center gap-2 text-body-sm">
                       <span className="font-semibold text-ink">{s.carrier_name || "Courier"}</span>
                       <Pill tone={statusTone(s.status)}>{s.status.replace(/_/g, " ")}</Pill>
+                      {is3pl && <Pill tone={isSandbox ? "grey" : "green"}>{isSandbox ? "Sandbox" : "Live 3PL"}</Pill>}
                       {s.service_name && <span className="text-caption text-muted">{s.service_name}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
@@ -268,15 +360,43 @@ export function Order3plDispatchPanel({
                       </Button>
                     )}
                     {is3pl && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="h-8 rounded-full px-3 text-caption"
-                        onClick={() => void openShipmentLabelAsAdmin(s.id).catch((e: Error) => toast.push(e.message, "error"))}
-                      >
-                        <Printer className="size-3" aria-hidden />
-                        Label
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 rounded-full px-3 text-caption"
+                          loading={downloadingDoc === `${s.id}:label`}
+                          disabled={Boolean(downloadingDoc)}
+                          onClick={() => void downloadDoc(s.id, "label")}
+                        >
+                          <Printer className="size-3" aria-hidden />
+                          {isSandbox ? "Test Label" : "Label PDF"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="h-8 rounded-full px-3 text-caption"
+                          loading={downloadingDoc === `${s.id}:invoice`}
+                          disabled={Boolean(downloadingDoc)}
+                          onClick={() => void downloadDoc(s.id, "invoice")}
+                        >
+                          <FileText className="size-3" aria-hidden />
+                          {isSandbox ? "Order Invoice" : "SR Invoice PDF"}
+                        </Button>
+                        {!isSandbox && (
+                          <Button
+                            size="sm"
+                            variant="quiet"
+                            className="h-8 rounded-full px-2.5 text-caption"
+                            loading={downloadingDoc === `${s.id}:manifest`}
+                            disabled={Boolean(downloadingDoc)}
+                            onClick={() => void downloadDoc(s.id, "manifest")}
+                          >
+                            <ScrollText className="size-3" aria-hidden />
+                            Manifest
+                          </Button>
+                        )}
+                      </>
                     )}
                     {scans.length > 0 && (
                       <Button
@@ -360,17 +480,31 @@ export function Order3plDispatchPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setPickerOpen((v) => !v)}
+              onClick={togglePicker}
               className="inline-flex items-center gap-2 text-body-sm font-medium text-ink hover:opacity-80"
             >
               <Truck className="size-4 text-muted" aria-hidden />
-              <span>Compare 3PL rates &amp; pick courier manually</span>
+              <span>Book via Shiprocket / 3PL &amp; Choose Courier Partner</span>
               {deliveryPincode && <span className="text-caption text-muted">(PIN {deliveryPincode})</span>}
               <ChevronDown className={classNames("size-4 text-muted transition-transform", pickerOpen && "rotate-180")} aria-hidden />
             </button>
-            <Link href="/admin/logistics" className="text-caption text-muted underline underline-offset-4 hover:text-ink">
-              3PL settings
-            </Link>
+            <div className="flex items-center gap-2">
+              {!pickerOpen && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  loading={loadingRates}
+                  onClick={() => void checkRates(false)}
+                  className="h-8 rounded-full px-3 text-caption"
+                >
+                  Choose Courier
+                </Button>
+              )}
+              <Link href="/admin/logistics?tab=settings" className="text-caption text-muted underline underline-offset-4 hover:text-ink">
+                3PL settings
+              </Link>
+            </div>
           </div>
 
           {pickerOpen && (
@@ -424,7 +558,7 @@ export function Order3plDispatchPanel({
                 </label>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -433,43 +567,60 @@ export function Order3plDispatchPanel({
                   onClick={() => void checkRates(true)}
                   className="rounded-full px-4"
                 >
-                  Check Live Rates &amp; Pincode
+                  Refresh Live Courier Options
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  loading={bookingKey === "shiprocket:default"}
-                  disabled={Boolean(bookingKey)}
-                  onClick={() => void bookCourier("shiprocket")}
-                  className="rounded-full"
-                >
-                  <PackagePlus className="size-3.5" aria-hidden />
-                  Book Shiprocket
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  loading={bookingKey === "delhivery:default"}
-                  disabled={Boolean(bookingKey)}
-                  onClick={() => void bookCourier("delhivery", "S", "Surface")}
-                  className="rounded-full"
-                >
-                  Book Delhivery
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  loading={bookingKey === "amazon_shipping:default"}
-                  disabled={Boolean(bookingKey)}
-                  onClick={() => void bookCourier("amazon_shipping")}
-                  className="rounded-full"
-                >
-                  Book Amazon
-                </Button>
+
+                {quotes.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="search"
+                      value={courierFilter}
+                      onChange={(e) => setCourierFilter(e.target.value)}
+                      placeholder="Filter courier (e.g. Xpressbees)..."
+                      className="h-8 w-48 rounded-full border border-line bg-page px-3 text-caption text-ink placeholder:text-muted focus:border-ink focus:outline-none"
+                    />
+                    {(
+                      [
+                        ["cheapest", "Cheapest"],
+                        ["fastest", "Fastest"],
+                        ["rating", "Top Rated"]
+                      ] as const
+                    ).map(([m, lbl]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setQuoteSort(m)}
+                        className={classNames(
+                          "h-8 rounded-full px-3 text-caption font-medium transition-colors",
+                          quoteSort === m ? "bg-ink text-surface" : "bg-subtle text-muted hover:text-ink"
+                        )}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+
+              {quotes.length > 0 && (
+                <div
+                  className={classNames(
+                    "flex items-center gap-2 rounded-xl px-3 py-2 text-caption",
+                    hasAnyLiveBookQuote ? "bg-amber-50 text-amber-950" : "bg-emerald-50/75 text-emerald-950"
+                  )}
+                >
+                  {hasAnyLiveBookQuote ? (
+                    <ShieldAlert className="size-4 shrink-0 text-amber-700" aria-hidden />
+                  ) : (
+                    <ShieldCheck className="size-4 shrink-0 text-emerald-700" aria-hidden />
+                  )}
+                  <span>
+                    {hasAnyLiveBookQuote
+                      ? "LIVE Mode active: booking places a REAL order in your courier account and generates real PDF label + invoice."
+                      : "Sandbox Safe Mode active: rates above are live, and booking simulates an AWB locally without creating a real Shiprocket order."}
+                  </span>
+                </div>
+              )}
 
               {(pincodeInfo || selectionHint) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-subtle/50 px-3 py-2 text-caption">
@@ -497,63 +648,150 @@ export function Order3plDispatchPanel({
                 </div>
               )}
 
-              {quotes.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-caption">
-                    <thead>
-                      <tr className="border-b border-line text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
-                        <th className="px-3 py-2">Courier</th>
-                        <th className="px-3 py-2">Mode</th>
-                        <th className="px-3 py-2">ETA</th>
-                        <th className="px-3 py-2">Rate</th>
-                        <th className="px-3 py-2 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-line/60">
-                      {quotes.map((q) => {
-                        const bKey = `${q.provider}:${q.courierCode}`;
-                        return (
-                          <tr key={bKey} className={classNames(q.recommended && "bg-subtle/50")}>
-                            <td className="px-3 py-2.5">
-                              <div className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">
-                                <span>{q.courierName}</span>
-                                {q.recommended && (
-                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[0.625rem] font-semibold text-emerald-800">
-                                    <Check className="size-3" aria-hidden /> Best
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[0.6875rem] text-muted">{q.serviceName}</div>
-                            </td>
-                            <td className="px-3 py-2.5">
-                              <Pill tone={q.mode === "live" ? "green" : "amber"}>{q.mode === "live" ? "Live" : "Sandbox"}</Pill>
-                            </td>
-                            <td className="px-3 py-2.5 text-muted">
-                              {q.estimatedDays ? `${q.estimatedDays} days` : "—"}
-                              {q.etd ? ` (${q.etd})` : ""}
-                            </td>
-                            <td className="tabular px-3 py-2.5 font-semibold text-ink">
-                              {q.rateInr > 0 ? inr(q.rateInr) : "Account contract"}
-                            </td>
-                            <td className="px-3 py-2.5 text-right">
-                              <Button
-                                type="button"
-                                size="sm"
-                                loading={bookingKey === bKey}
-                                disabled={Boolean(bookingKey)}
-                                onClick={() => void bookCourier(q.provider, q.courierCode, q.serviceName)}
-                                className="h-8 rounded-full px-3.5 text-caption"
-                              >
-                                Select
-                              </Button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              {loadingRates && quotes.length === 0 ? (
+                <p className="py-4 text-center text-caption text-muted">Fetching Shiprocket &amp; 3PL courier partners…</p>
+              ) : sortedQuotes.length > 0 ? (
+                <>
+                  <div className="overflow-x-auto rounded-xl border border-line/70">
+                    <table className="w-full border-collapse text-left text-caption">
+                      <thead>
+                        <tr className="border-b border-line bg-subtle/40 text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
+                          <th className="w-8 px-3 py-2" aria-label="Pick" />
+                          <th className="px-3 py-2">Courier Partner</th>
+                          <th className="px-3 py-2">Rating</th>
+                          <th className="px-3 py-2">ETA</th>
+                          <th className="px-3 py-2">Rate</th>
+                          <th className="px-3 py-2 text-right">Quick Book</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line/60">
+                        {sortedQuotes.map((q) => {
+                          const bKey = `${q.provider}:${q.courierCode}`;
+                          const isSelected = selectedQuoteKey === bKey;
+                          const isLiveBook = Boolean(realBookingByProvider[q.provider]);
+                          return (
+                            <tr
+                              key={bKey}
+                              onClick={() => setSelectedQuoteKey(bKey)}
+                              className={classNames(
+                                "cursor-pointer transition-colors hover:bg-subtle/40",
+                                isSelected && "bg-emerald-50/60"
+                              )}
+                            >
+                              <td className="px-3 py-2.5">
+                                <input
+                                  type="radio"
+                                  name={`courier-${orderId}`}
+                                  checked={isSelected}
+                                  onChange={() => setSelectedQuoteKey(bKey)}
+                                  className="size-3.5 accent-[rgb(var(--c-primary))]"
+                                />
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">
+                                  <span>{q.courierName}</span>
+                                  {q.recommended && (
+                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[0.625rem] font-semibold text-emerald-800">
+                                      <Check className="size-3" aria-hidden /> Recommended
+                                    </span>
+                                  )}
+                                  <Pill tone={isLiveBook ? "amber" : "blue"}>
+                                    {isLiveBook ? "Live Book" : "Sandbox Safe"}
+                                  </Pill>
+                                </div>
+                                <div className="mt-0.5 text-[0.6875rem] text-muted">
+                                  {q.serviceName} · {q.codAvailable ? "COD OK" : "Prepaid"} · ID #{q.courierCode}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-ink">{q.rating ? `${q.rating}★` : "—"}</td>
+                              <td className="px-3 py-2.5 text-muted">
+                                {q.estimatedDays ? `${q.estimatedDays} days` : "—"}
+                                {q.etd ? ` (${q.etd})` : ""}
+                              </td>
+                              <td className="tabular px-3 py-2.5 font-semibold text-ink">
+                                {q.rateInr > 0 ? inr(q.rateInr) : "Account contract"}
+                              </td>
+                              <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={isSelected ? "primary" : "secondary"}
+                                  loading={bookingKey === bKey}
+                                  disabled={Boolean(bookingKey)}
+                                  onClick={() => void bookCourier(q.provider, q.courierCode, q.serviceName)}
+                                  className="h-8 rounded-full px-3.5 text-caption"
+                                >
+                                  Book Partner
+                                </Button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {selectedQuote && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/20 bg-subtle/40 px-3.5 py-2.5">
+                      <div className="text-caption">
+                        <span className="text-muted">Selected partner:</span>{" "}
+                        <strong className="text-ink">{selectedQuote.courierName}</strong>{" "}
+                        <span className="tabular font-semibold text-ink">({inr(selectedQuote.rateInr)})</span>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        loading={bookingKey === `${selectedQuote.provider}:${selectedQuote.courierCode}`}
+                        disabled={Boolean(bookingKey)}
+                        onClick={() =>
+                          void bookCourier(selectedQuote.provider, selectedQuote.courierCode, selectedQuote.serviceName)
+                        }
+                        className="rounded-full px-4"
+                      >
+                        <PackagePlus className="size-3.5" aria-hidden />
+                        Confirm &amp; Book Selected Courier
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-line/60 pt-2.5">
+                <span className="text-[0.6875rem] text-muted">Quick auto-assign fallback:</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="quiet"
+                  loading={bookingKey === "shiprocket:default"}
+                  disabled={Boolean(bookingKey)}
+                  onClick={() => void bookCourier("shiprocket")}
+                  className="h-8 rounded-full px-3 text-caption"
+                >
+                  Auto-Pick Shiprocket
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="quiet"
+                  loading={bookingKey === "delhivery:default"}
+                  disabled={Boolean(bookingKey)}
+                  onClick={() => void bookCourier("delhivery", "S", "Surface")}
+                  className="h-8 rounded-full px-3 text-caption"
+                >
+                  Delhivery Surface
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="quiet"
+                  loading={bookingKey === "amazon_shipping:default"}
+                  disabled={Boolean(bookingKey)}
+                  onClick={() => void bookCourier("amazon_shipping")}
+                  className="h-8 rounded-full px-3 text-caption"
+                >
+                  Amazon Shipping
+                </Button>
+              </div>
             </div>
           )}
         </div>

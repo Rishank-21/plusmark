@@ -8,7 +8,7 @@ import {
   type ServiceabilityQuote
 } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { fetchProviderRates, shiprocketPostcodeLookup, shouldUseRealProviderApi } from "@/lib/server/logistics/providers";
+import { fetchProviderRates, shiprocketPostcodeLookup, shouldBookRealProviderShipment, shouldUseRealProviderApi } from "@/lib/server/logistics/providers";
 import {
   adminBearerClient,
   bearerFromRequest,
@@ -158,6 +158,7 @@ export async function POST(request: Request) {
         }
       : null,
     recommendedSelection: selection,
+    realBookingByProvider: Object.fromEntries(activeProviders.map((p) => [p.id, shouldBookRealProviderShipment(p)])),
     quotes,
     errors
   });
