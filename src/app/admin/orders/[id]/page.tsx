@@ -75,7 +75,6 @@ export default function AdminOrderPage() {
   const [notify, setNotify] = useState(true);
   const [ship, setShip] = useState({ ...blank });
   const [adminNotes, setAdminNotes] = useState("");
-  const [refund, setRefund] = useState({ amount: "", reason: "" });
   const [refundDialog, setRefundDialog] = useState<{ mode: "process" | "create"; pendingRefund?: RefundRowItem | null } | null>(null);
   const [cancelChargeName, setCancelChargeName] = useState("Cancellation & Handling Charge");
   const [cancelDeduction, setCancelDeduction] = useState("0");
@@ -504,7 +503,7 @@ export default function AdminOrderPage() {
                 orderContext={refundOrderCtx}
                 compact
                 actionSlot={
-                  paid && availableToCreate > 0 ? (
+                  paid && availableToCreate > 0 && o.status !== "cancelled" ? (
                     <Button
                       size="sm"
                       className="h-8 rounded-full px-3.5 text-caption"
@@ -733,31 +732,6 @@ export default function AdminOrderPage() {
                   </Link>
                 </div>
               </div>
-            )}
-            {paid && availableToCreate > 0 && o.status !== "cancelled" && (
-              <form
-                className="mt-4 grid gap-3 rounded-2xl bg-surface p-4 sm:grid-cols-[10rem_1fr_auto]"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void run("Refund created. Process it with the buttons above.", async () => {
-                    await rpc("admin_create_refund", { p_order_id: o.id, p_amount_inr: Number(refund.amount), p_reason: refund.reason });
-                    setRefund({ amount: "", reason: "" });
-                  });
-                }}
-              >
-                <Input label={`Refund amount (max ${inr(availableToCreate)})`} type="number" step="0.01" min="0.01" max={availableToCreate} value={refund.amount} onChange={(e) => setRefund({ ...refund, amount: e.target.value })} required />
-                <Input label="Reason" value={refund.reason} onChange={(e) => setRefund({ ...refund, reason: e.target.value })} required />
-                <div className="flex items-end gap-2">
-                  <Button type="submit" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" disabled={busy}>Create refund</Button>
-                  <Button type="button" className="rounded-full" disabled={busy} onClick={() => setRefundDialog({ mode: "create", pendingRefund: null })}>Open dialog</Button>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-caption sm:col-span-3">
-                  <span className="text-muted">Refunds deduct from {inr(availableToCreate)} remaining balance; gateway refunds settle in 5–7 working days.</span>
-                  <Link href="/admin/settings?tab=cancel" className="font-medium text-ink underline underline-offset-4 hover:opacity-80">
-                    Refund Settings →
-                  </Link>
-                </div>
-              </form>
             )}
             {!paid && o.payment_status !== "refunded" && (
               <form
