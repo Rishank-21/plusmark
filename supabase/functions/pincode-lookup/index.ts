@@ -175,7 +175,7 @@ async function lookupViaProvider(prov: any, pincode: string, originPin: string):
           headers: { Authorization: `Bearer ${authJson.token}`, Accept: "application/json" }
         }).catch(() => null),
         fetch(
-          `${base}/courier/serviceability/?pickup_postcode=${encodeURIComponent(originPin)}&delivery_postcode=${pincode}&weight=1&cod=1`,
+          `${base}/courier/serviceability/?pickup_postcode=${encodeURIComponent(originPin)}&delivery_postcode=${pincode}&weight=1&cod=0`,
           {
             signal: ctrl.signal,
             headers: { Authorization: `Bearer ${authJson.token}`, Accept: "application/json" }

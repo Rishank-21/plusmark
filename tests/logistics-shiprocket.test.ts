@@ -330,6 +330,7 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
     expect(quotes).toHaveLength(1);
     expect(quotes[0].rateInr).toBe(194.5);
     expect(quotes[0].recommended).toBe(true);
+    expect(quotes[0].codAvailable).toBe(false);
 
     const booked = await bookWithProvider(
       srCfg,
@@ -370,5 +371,75 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
       providerOrderId: booked.providerOrderId
     });
     expect(calls.some((c) => c.endsWith("/orders/cancel/shipment/awbs"))).toBe(true);
+  });
+
+  it("resolves matching Shiprocket pickup location by warehouse pincode when pickupLocation is omitted", async () => {
+    const seenPayloads: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (inputUrl, init) => {
+      const url = typeof inputUrl === "string" ? inputUrl : inputUrl.toString();
+      if (url.endsWith("/auth/login")) {
+        return new Response(JSON.stringify({ token: "sr_jwt_pickup_check" }), { status: 200 });
+      }
+      if (url.endsWith("/settings/company/pickup")) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              shipping_address: [
+                { id: 1, pickup_location: "work", pin_code: "382418", status: 2 },
+                { id: 2, pickup_location: "warehouse", pin_code: "382405", status: 2 }
+              ]
+            }
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/orders/create/adhoc")) {
+        seenPayloads.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ order_id: 991, shipment_id: 881 }), { status: 200 });
+      }
+      if (url.endsWith("/courier/assign/awb")) {
+        return new Response(JSON.stringify({ response: { data: { awb_code: "AWB991", courier_name: "Xpressbees" } } }), {
+          status: 200
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const srNoPickup: ProviderConfigRecord = {
+      id: "shiprocket",
+      adapterType: "shiprocket",
+      name: "Shiprocket",
+      enabled: true,
+      mode: "sandbox",
+      priority: 1,
+      credentials: { email: "auto-pickup@plusmark.in", password: "pw" },
+      webhook_secret: null
+    };
+
+    const booked = await bookWithProvider(
+      srNoPickup,
+      {
+        orderId: "ord-uuid-2",
+        orderNumber: "PM-2612-1002",
+        placedAt: "2026-12-14T08:00:00Z",
+        paymentMethod: "razorpay",
+        totalInr: 2500,
+        customerEmail: "buyer@example.com",
+        shippingAddress: {
+          recipientName: "Ramesh Patel",
+          phone: "9876543210",
+          line1: "12 MG Road",
+          city: "Mumbai",
+          state: "Maharashtra",
+          pincode: "400001"
+        },
+        items: [{ name: "Board", sku: "SKU1", quantity: 1, unitPriceInr: 2500 }],
+        parcel: { weightGrams: 4000, lengthCm: 96, breadthCm: 66, heightCm: 8 },
+        schedulePickup: false
+      },
+      DEFAULT_LOGISTICS_SETTINGS
+    );
+    expect(booked.awb).toBe("AWB991");
+    expect(seenPayloads[0]?.pickup_location).toBe("warehouse");
   });
 });

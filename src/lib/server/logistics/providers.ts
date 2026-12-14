@@ -623,7 +623,7 @@ async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput
     codChargeInr: c.cod_charges !== undefined ? Number(c.cod_charges) : null,
     rtoChargeInr: c.rto_charges !== undefined ? Number(c.rto_charges) : null,
     minWeightKg: c.min_weight !== undefined ? Number(c.min_weight) || null : null,
-    codAvailable: c.cod === 1 || !input.isCod,
+    codAvailable: c.cod === 1,
     prepaidAvailable: true,
     estimatedDays: c.estimated_delivery_days ? Number(c.estimated_delivery_days) || null : null,
     etd: c.etd ? String(c.etd).slice(0, 10) : null,
@@ -631,6 +631,27 @@ async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput
     isSurface: Boolean(c.is_surface),
     recommended: recId !== undefined && c.courier_company_id === recId
   }));
+}
+
+async function resolveShiprocketPickupLocation(
+  creds: Record<string, string>,
+  settings: LogisticsSettings
+): Promise<string> {
+  const configured = creds.pickupLocation?.trim();
+  if (configured) return configured;
+  try {
+    const locations = await shiprocketPickupLocations(creds);
+    const active = locations.filter((l) => l.pickupLocation && (l.status === undefined || l.status === 2 || l.status === 1));
+    const pool = active.length > 0 ? active : locations.filter((l) => Boolean(l.pickupLocation));
+    const byName = pool.find((l) => l.pickupLocation.toLowerCase() === settings.pickupName.trim().toLowerCase());
+    if (byName) return byName.pickupLocation;
+    const byPin = pool.find((l) => l.pinCode.trim() === settings.pincode.trim());
+    if (byPin) return byPin.pickupLocation;
+    if (pool[0]?.pickupLocation) return pool[0].pickupLocation;
+  } catch {
+    // Fall back to configured warehouse label if Shiprocket pickup list cannot be fetched
+  }
+  return settings.pickupName?.trim() || "Primary";
 }
 
 async function shiprocketBook(
@@ -641,7 +662,7 @@ async function shiprocketBook(
   const token = await shiprocketToken(cfg.credentials);
   const base = shiprocketBaseUrl(cfg.credentials);
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
-  const pickupLocation = cfg.credentials.pickupLocation?.trim() || settings.pickupName || "Primary";
+  const pickupLocation = await resolveShiprocketPickupLocation(cfg.credentials, settings);
 
   const orderPayload = {
     order_id: input.orderNumber,
