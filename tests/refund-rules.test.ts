@@ -252,4 +252,56 @@ describe("Plusmark Refund & Cancellation Policy Rules", () => {
     expect(formatWindowDuration(120)).toBe("2 hrs");
     expect(formatWindowDuration(90)).toBe("1h 30m");
   });
+
+  it("matches live Plusmark 6h cancel window + Rs 60 pre-dispatch + Rs 150 RTO rules", () => {
+    const livePolicy = normalizePrepaidCancellationPolicy({
+      enabled: true,
+      customerCancelEnabled: true,
+      cancelWindowMinutes: 360,
+      freeWindowMinutes: 360,
+      chargeInr: 60,
+      chargeName: "Cancellation & Handling Charge",
+      allowCancelAfterDispatch: true,
+      postDispatchChargeInr: 150,
+      postDispatchChargeName: "RTO & Dispatch Cancellation Charge",
+      respectFreeWindowAfterDispatch: false
+    });
+    const paidAt = "2026-12-14T10:00:00.000Z";
+
+    // Pre-dispatch inside 6 hrs -> full ₹2,999 refund
+    const preFree = computePrepaidCancellationQuote(livePolicy, {
+      placedAt: paidAt,
+      paidAt,
+      nowMs: Date.parse("2026-12-14T12:00:00.000Z"),
+      paidAmountInr: 2999,
+      orderStatus: "ready_to_pack"
+    });
+    expect(preFree.deductionInr).toBe(0);
+    expect(preFree.refundInr).toBe(2999);
+
+    // Pre-dispatch after 6 hrs -> ₹60 fee deducted (₹2,939 refund)
+    const preLate = computePrepaidCancellationQuote(livePolicy, {
+      placedAt: paidAt,
+      paidAt,
+      nowMs: Date.parse("2026-12-14T16:30:00.000Z"),
+      paidAmountInr: 2999,
+      orderStatus: "ready_to_pack"
+    });
+    expect(preLate.deductionInr).toBe(60);
+    expect(preLate.refundInr).toBe(2939);
+
+    // Packed or Dispatched even inside 6 hrs -> ₹150 RTO charge deducted (₹2,849 refund)
+    for (const st of ["packed", "ready_to_dispatch", "dispatched"] as const) {
+      const rto = computePrepaidCancellationQuote(livePolicy, {
+        placedAt: paidAt,
+        paidAt,
+        nowMs: Date.parse("2026-12-14T10:20:00.000Z"),
+        paidAmountInr: 2999,
+        orderStatus: st
+      });
+      expect(rto.isPostDispatch).toBe(true);
+      expect(rto.deductionInr).toBe(150);
+      expect(rto.refundInr).toBe(2849);
+    }
+  });
 });

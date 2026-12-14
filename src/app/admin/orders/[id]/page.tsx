@@ -195,12 +195,17 @@ export default function AdminOrderPage() {
   const activeShipmentsList = ((d.shipments as Json[]) ?? []).filter(
     (s) => !["delivered", "failed", "returned"].includes(String(s.status ?? ""))
   );
+  const wasPostDispatchCancelled =
+    hasRtoShipment ||
+    Boolean(o.dispatched_at) ||
+    allRefunds.some((r) => /RTO|Dispatch Cancellation/i.test(String(r.reason ?? ""))) ||
+    ((d.events as Json[]) ?? []).some((e) => /after dispatch|cancelled in transit/i.test(`${String(e.title ?? "")} ${String(e.note ?? "")}`));
   const policyQuote = computePrepaidCancellationQuote(cancelPolicy, {
     paidAt: o.paid_at,
     placedAt: o.placed_at,
     cancelledAt: o.cancelled_at,
     paidAmountInr: refundable,
-    orderStatus: o.status === "cancelled" && hasRtoShipment ? "dispatched" : o.status
+    orderStatus: o.status === "cancelled" && wasPostDispatchCancelled ? "dispatched" : o.status
   });
   const parsedDeduction = Math.min(refundable, Math.max(0, Math.round((Number(cancelDeduction) || 0) * 100) / 100));
   const netRefundInr = Math.max(0, Math.round((refundable - parsedDeduction) * 100) / 100);

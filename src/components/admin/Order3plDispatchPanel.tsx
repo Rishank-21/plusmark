@@ -7,16 +7,17 @@ import {
   ChevronDown,
   Edit3,
   FileText,
-  PackagePlus,
   Printer,
   RefreshCw,
   ScrollText,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Truck,
   XCircle
 } from "lucide-react";
+import { CourierPartnerLogo } from "@/components/admin/LogisticsProviderUi";
 import { adminFetchJson, openShipmentDocumentAsAdmin, type ShipmentDocType } from "@/components/admin/logistics-client";
 import { Pill, statusTone } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
@@ -140,6 +141,7 @@ export function Order3plDispatchPanel({
   const activeOrderSync = pendingShiprocketOrder ? null : fetchedOrderSync;
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [showParcelEdit, setShowParcelEdit] = useState(false);
   const [weightKg, setWeightKg] = useState("3.5");
   const [lengthCm, setLengthCm] = useState("95");
   const [breadthCm, setBreadthCm] = useState("65");
@@ -243,11 +245,6 @@ export function Order3plDispatchPanel({
       return (a.rateInr || 999999) - (b.rateInr || 999999);
     });
   }, [quotes, quoteSort, courierFilter]);
-
-  const selectedQuote = useMemo(
-    () => quotes.find((q) => `${q.provider}:${q.courierCode}` === selectedQuoteKey) ?? null,
-    [quotes, selectedQuoteKey]
-  );
 
   const bookCourier = async (provider: LogisticsProviderId, courierCode?: string, serviceName?: string) => {
     const key = `${provider}:${courierCode ?? "default"}`;
@@ -428,26 +425,29 @@ export function Order3plDispatchPanel({
       {activeOrderSync && (
         <div className="rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface p-4 shadow-[0_1px_4px_rgba(12,74,110,0.035)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2 text-body-sm">
-                <span className="font-semibold text-ink">{activeOrderSync.carrierName}</span>
-                <Pill tone="amber">Order Tab · No AWB</Pill>
-                <Pill tone={activeOrderSync.sandbox ? "grey" : "green"}>
-                  {activeOrderSync.sandbox ? "Sandbox" : "Live 3PL"}
-                </Pill>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
-                {activeOrderSync.providerOrderId && (
-                  <span>
-                    Shiprocket Order: <span className="font-mono font-medium text-ink">#{activeOrderSync.providerOrderId}</span>
-                  </span>
-                )}
-                {activeOrderSync.providerShipmentId && (
-                  <span>
-                    Shipment: <span className="font-mono text-ink">#{activeOrderSync.providerShipmentId}</span>
-                  </span>
-                )}
-                <span>Synced {when(activeOrderSync.syncedAt)}</span>
+            <div className="flex items-start gap-3">
+              <CourierPartnerLogo courierName={activeOrderSync.carrierName} providerId={activeOrderSync.provider} size="sm" />
+              <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2 text-body-sm">
+                  <span className="font-semibold text-ink">{activeOrderSync.carrierName}</span>
+                  <Pill tone="amber">Order Tab · No AWB</Pill>
+                  <Pill tone={activeOrderSync.sandbox ? "grey" : "green"}>
+                    {activeOrderSync.sandbox ? "Sandbox" : "Live 3PL"}
+                  </Pill>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
+                  {activeOrderSync.providerOrderId && (
+                    <span>
+                      Shiprocket Order: <span className="font-mono font-medium text-ink">#{activeOrderSync.providerOrderId}</span>
+                    </span>
+                  )}
+                  {activeOrderSync.providerShipmentId && (
+                    <span>
+                      Shipment: <span className="font-mono text-ink">#{activeOrderSync.providerShipmentId}</span>
+                    </span>
+                  )}
+                  <span>Synced {when(activeOrderSync.syncedAt)}</span>
+                </div>
               </div>
             </div>
 
@@ -493,15 +493,21 @@ export function Order3plDispatchPanel({
             return (
               <div key={s.id} className="p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-2 text-body-sm">
-                      <span className="font-semibold text-ink">{s.carrier_name || "Courier"}</span>
-                      <Pill tone={isOrderTabSync ? "amber" : statusTone(s.status)}>
-                        {isOrderTabSync ? "Order Tab · No AWB" : s.status.replace(/_/g, " ")}
-                      </Pill>
-                      {is3pl && <Pill tone={isSandbox ? "grey" : "green"}>{isSandbox ? "Sandbox" : "Live 3PL"}</Pill>}
-                      {s.service_name && <span className="text-caption text-muted">{s.service_name}</span>}
-                    </div>
+                  <div className="flex items-start gap-3">
+                    <CourierPartnerLogo
+                      courierName={s.carrier_name || s.provider || "Courier"}
+                      providerId={s.provider || undefined}
+                      size="sm"
+                    />
+                    <div className="flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2 text-body-sm">
+                        <span className="font-semibold text-ink">{s.carrier_name || "Courier"}</span>
+                        <Pill tone={isOrderTabSync ? "amber" : statusTone(s.status)}>
+                          {isOrderTabSync ? "Order Tab · No AWB" : s.status.replace(/_/g, " ")}
+                        </Pill>
+                        {is3pl && <Pill tone={isSandbox ? "grey" : "green"}>{isSandbox ? "Sandbox" : "Live 3PL"}</Pill>}
+                        {s.service_name && <span className="text-caption text-muted">{s.service_name}</span>}
+                      </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
                       {s.provider_order_id && (
                         <span>
@@ -543,6 +549,7 @@ export function Order3plDispatchPanel({
                         <span className="font-medium text-amber-800">RTO signalled {when(s.rto_requested_at)}</span>
                       )}
                     </div>
+                  </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -752,66 +759,32 @@ export function Order3plDispatchPanel({
 
           {pickerOpen && (
             <div className="mt-3 flex flex-col gap-3 border-t border-dashed border-[var(--pm-paper-border)] pt-3">
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[0.6875rem] font-medium text-muted">Weight (kg)</span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(e.target.value)}
-                    className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[0.6875rem] font-medium text-muted">Length (cm)</span>
-                  <input
-                    type="number"
-                    value={lengthCm}
-                    onChange={(e) => setLengthCm(e.target.value)}
-                    className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[0.6875rem] font-medium text-muted">Breadth (cm)</span>
-                  <input
-                    type="number"
-                    value={breadthCm}
-                    onChange={(e) => setBreadthCm(e.target.value)}
-                    className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[0.6875rem] font-medium text-muted">Height (cm)</span>
-                  <input
-                    type="number"
-                    value={heightCm}
-                    onChange={(e) => setHeightCm(e.target.value)}
-                    className="h-9 rounded-xl border border-line-strong bg-surface px-2.5 text-caption"
-                  />
-                </label>
-                <label className="flex items-end gap-2 pb-2 text-caption text-ink">
-                  <input
-                    type="checkbox"
-                    checked={schedulePickup}
-                    onChange={(e) => setSchedulePickup(e.target.checked)}
-                    className="accent-[rgb(var(--c-primary))]"
-                  />
-                  Schedule pickup
-                </label>
-              </div>
-
+              {/* Compact controls row */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  loading={loadingRates}
-                  disabled={loadingRates}
-                  onClick={() => void checkRates(true)}
-                  className="rounded-full px-4"
-                >
-                  Refresh Live Courier Options
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={loadingRates}
+                    disabled={loadingRates}
+                    onClick={() => void checkRates(true)}
+                    className="h-8 rounded-full px-3.5 text-caption"
+                  >
+                    <RefreshCw className="size-3" aria-hidden />
+                    Refresh Rates
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setShowParcelEdit((v) => !v)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-subtle/80 px-3 text-caption text-ink-soft hover:bg-hair hover:text-ink"
+                  >
+                    <SlidersHorizontal className="size-3" aria-hidden />
+                    <span>
+                      {weightKg} kg · {lengthCm}×{breadthCm}×{heightCm} cm · {schedulePickup ? "Pickup ON" : "Pickup OFF"}
+                    </span>
+                  </button>
+                </div>
 
                 {quotes.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -819,8 +792,8 @@ export function Order3plDispatchPanel({
                       type="search"
                       value={courierFilter}
                       onChange={(e) => setCourierFilter(e.target.value)}
-                      placeholder="Filter courier (e.g. Xpressbees)..."
-                      className="h-8 w-48 rounded-full border border-line bg-page px-3 text-caption text-ink placeholder:text-muted focus:border-ink focus:outline-none"
+                      placeholder="Search courier..."
+                      className="h-8 w-40 rounded-full border border-line bg-page px-3 text-caption text-ink placeholder:text-muted focus:border-ink focus:outline-none"
                     />
                     {(
                       [
@@ -845,39 +818,85 @@ export function Order3plDispatchPanel({
                 )}
               </div>
 
-              {quotes.length > 0 && (
-                <div
-                  className={classNames(
-                    "flex items-center gap-2 rounded-xl px-3 py-2 text-caption",
-                    hasAnyLiveBookQuote ? "bg-amber-50 text-amber-950" : "bg-emerald-50/75 text-emerald-950"
-                  )}
-                >
-                  {hasAnyLiveBookQuote ? (
-                    <ShieldAlert className="size-4 shrink-0 text-amber-700" aria-hidden />
-                  ) : (
-                    <ShieldCheck className="size-4 shrink-0 text-emerald-700" aria-hidden />
-                  )}
-                  <span>
-                    {hasAnyLiveBookQuote
-                      ? "LIVE Mode active: booking places a REAL order in your courier account and generates real PDF label + invoice."
-                      : "Sandbox Safe Mode active: rates above are live, and booking simulates an AWB locally without creating a real Shiprocket order."}
-                  </span>
+              {showParcelEdit && (
+                <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-[var(--pm-paper-soft)]/70 p-3 sm:grid-cols-5">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[0.6875rem] font-medium text-muted">Weight (kg)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={weightKg}
+                      onChange={(e) => setWeightKg(e.target.value)}
+                      className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[0.6875rem] font-medium text-muted">Length (cm)</span>
+                    <input
+                      type="number"
+                      value={lengthCm}
+                      onChange={(e) => setLengthCm(e.target.value)}
+                      className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[0.6875rem] font-medium text-muted">Breadth (cm)</span>
+                    <input
+                      type="number"
+                      value={breadthCm}
+                      onChange={(e) => setBreadthCm(e.target.value)}
+                      className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[0.6875rem] font-medium text-muted">Height (cm)</span>
+                    <input
+                      type="number"
+                      value={heightCm}
+                      onChange={(e) => setHeightCm(e.target.value)}
+                      className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
+                    />
+                  </label>
+                  <label className="flex items-end gap-2 pb-1.5 text-caption text-ink">
+                    <input
+                      type="checkbox"
+                      checked={schedulePickup}
+                      onChange={(e) => setSchedulePickup(e.target.checked)}
+                      className="accent-[rgb(var(--c-primary))]"
+                    />
+                    Schedule pickup
+                  </label>
                 </div>
               )}
 
-              {(pincodeInfo || selectionHint) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-subtle/50 px-3 py-2 text-caption">
-                  {pincodeInfo && (
-                    <span>
-                      <strong>PIN {pincodeInfo.postcode}:</strong>{" "}
-                      {[pincodeInfo.city, pincodeInfo.state].filter(Boolean).join(", ") || "India"} &middot;{" "}
-                      <span className={pincodeInfo.serviceable ? "font-semibold text-emerald-700" : "font-semibold text-rose-700"}>
-                        {pincodeInfo.serviceable ? "Serviceable" : "Unserviceable"}
+              {(quotes.length > 0 || pincodeInfo) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--pm-paper-soft)]/80 px-3 py-2 text-caption">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {pincodeInfo && (
+                      <span>
+                        <strong className="text-ink">PIN {pincodeInfo.postcode}</strong>
+                        {pincodeInfo.city ? ` (${pincodeInfo.city})` : ""} ·{" "}
+                        <span className={pincodeInfo.serviceable ? "font-semibold text-emerald-700" : "font-semibold text-rose-700"}>
+                          {pincodeInfo.serviceable ? "Serviceable" : "Unserviceable"}
+                        </span>
+                        {pincodeInfo.codAvailable ? " · COD OK" : " · Prepaid"}
                       </span>
-                      {pincodeInfo.codAvailable ? " · COD OK" : " · Prepaid only"}
-                    </span>
-                  )}
-                  {selectionHint && <span className="font-medium text-ink">{selectionHint}</span>}
+                    )}
+                    {selectionHint && <span className="text-muted">· {selectionHint.replace(/^Recommended \([^)]+\): /, "Best: ")}</span>}
+                  </div>
+                  <span
+                    className={classNames(
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-semibold",
+                      hasAnyLiveBookQuote ? "bg-amber-100 text-amber-900" : "bg-emerald-50 text-emerald-800"
+                    )}
+                  >
+                    {hasAnyLiveBookQuote ? (
+                      <ShieldAlert className="size-3" aria-hidden />
+                    ) : (
+                      <ShieldCheck className="size-3" aria-hidden />
+                    )}
+                    {hasAnyLiveBookQuote ? "Live Account Booking" : "Sandbox Safe (Live Rates)"}
+                  </span>
                 </div>
               )}
 
@@ -892,115 +911,69 @@ export function Order3plDispatchPanel({
               )}
 
               {loadingRates && quotes.length === 0 ? (
-                <p className="py-4 text-center text-caption text-muted">Fetching Shiprocket &amp; 3PL courier partners…</p>
+                <p className="py-5 text-center text-caption text-muted">Fetching courier logos &amp; live rates…</p>
               ) : sortedQuotes.length > 0 ? (
-                <>
-                  <div className="overflow-x-auto rounded-xl border border-line/70">
-                    <table className="w-full border-collapse text-left text-caption">
-                      <thead>
-                        <tr className="border-b border-line bg-subtle/40 text-[0.6875rem] uppercase tracking-[0.06em] text-muted">
-                          <th className="w-8 px-3 py-2" aria-label="Pick" />
-                          <th className="px-3 py-2">Courier Partner</th>
-                          <th className="px-3 py-2">Rating</th>
-                          <th className="px-3 py-2">ETA</th>
-                          <th className="px-3 py-2">Rate</th>
-                          <th className="px-3 py-2 text-right">Quick Book</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-line/60">
-                        {sortedQuotes.map((q) => {
-                          const bKey = `${q.provider}:${q.courierCode}`;
-                          const isSelected = selectedQuoteKey === bKey;
-                          const isLiveBook = Boolean(realBookingByProvider[q.provider]);
-                          return (
-                            <tr
-                              key={bKey}
-                              onClick={() => setSelectedQuoteKey(bKey)}
-                              className={classNames(
-                                "cursor-pointer transition-colors hover:bg-subtle/40",
-                                isSelected && "bg-emerald-50/60"
-                              )}
-                            >
-                              <td className="px-3 py-2.5">
-                                <input
-                                  type="radio"
-                                  name={`courier-${orderId}`}
-                                  checked={isSelected}
-                                  onChange={() => setSelectedQuoteKey(bKey)}
-                                  className="size-3.5 accent-[rgb(var(--c-primary))]"
-                                />
-                              </td>
-                              <td className="px-3 py-2.5">
-                                <div className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">
-                                  <span>{q.courierName}</span>
-                                  {q.recommended && (
-                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[0.625rem] font-semibold text-emerald-800">
-                                      <Check className="size-3" aria-hidden /> Recommended
-                                    </span>
-                                  )}
-                                  <Pill tone={isLiveBook ? "amber" : "blue"}>
-                                    {isLiveBook ? "Live Book" : "Sandbox Safe"}
-                                  </Pill>
-                                </div>
-                                <div className="mt-0.5 text-[0.6875rem] text-muted">
-                                  {q.serviceName} · {q.codAvailable ? "COD OK" : "Prepaid"} · ID #{q.courierCode}
-                                </div>
-                              </td>
-                              <td className="px-3 py-2.5 text-ink">{q.rating ? `${q.rating}★` : "—"}</td>
-                              <td className="px-3 py-2.5 text-muted">
-                                {q.estimatedDays ? `${q.estimatedDays} days` : "—"}
-                                {q.etd ? ` (${q.etd})` : ""}
-                              </td>
-                              <td className="tabular px-3 py-2.5 font-semibold text-ink">
-                                {q.rateInr > 0 ? inr(q.rateInr) : "Account contract"}
-                              </td>
-                              <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={isSelected ? "primary" : "secondary"}
-                                  loading={bookingKey === bKey}
-                                  disabled={Boolean(bookingKey)}
-                                  onClick={() => void bookCourier(q.provider, q.courierCode, q.serviceName)}
-                                  className="h-8 rounded-full px-3.5 text-caption"
-                                >
-                                  Book Partner
-                                </Button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {selectedQuote && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/20 bg-subtle/40 px-3.5 py-2.5">
-                      <div className="text-caption">
-                        <span className="text-muted">Selected partner:</span>{" "}
-                        <strong className="text-ink">{selectedQuote.courierName}</strong>{" "}
-                        <span className="tabular font-semibold text-ink">({inr(selectedQuote.rateInr)})</span>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        loading={bookingKey === `${selectedQuote.provider}:${selectedQuote.courierCode}`}
-                        disabled={Boolean(bookingKey)}
-                        onClick={() =>
-                          void bookCourier(selectedQuote.provider, selectedQuote.courierCode, selectedQuote.serviceName)
-                        }
-                        className="rounded-full px-4"
+                <div className="divide-y divide-line/60 overflow-hidden rounded-xl border border-line/75 bg-surface">
+                  {sortedQuotes.map((q) => {
+                    const bKey = `${q.provider}:${q.courierCode}`;
+                    const isSelected = selectedQuoteKey === bKey;
+                    const viaShiprocket = /^Shiprocket\s*·\s*/i.test(q.courierName);
+                    const cleanName = viaShiprocket ? q.courierName.replace(/^Shiprocket\s*·\s*/i, "").trim() : q.courierName;
+                    return (
+                      <div
+                        key={bKey}
+                        onClick={() => setSelectedQuoteKey(bKey)}
+                        className={classNames(
+                          "flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-subtle/40",
+                          isSelected && "bg-emerald-50/55"
+                        )}
                       >
-                        <PackagePlus className="size-3.5" aria-hidden />
-                        Confirm &amp; Book Selected Courier
-                      </Button>
-                    </div>
-                  )}
-                </>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <CourierPartnerLogo courierName={q.courierName} providerId={q.provider} size="sm" />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate text-body-sm font-semibold text-ink">{cleanName}</span>
+                              {q.recommended && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100/80 px-2 py-0.5 text-[0.625rem] font-semibold text-emerald-800">
+                                  <Check className="size-3" aria-hidden /> Recommended
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 truncate text-[0.75rem] text-muted">
+                              {viaShiprocket ? "via Shiprocket" : "Direct"}
+                              {" · "}
+                              {q.serviceName}
+                              {q.estimatedDays ? ` · ${q.estimatedDays}d` : ""}
+                              {q.rating ? ` · ${q.rating}★` : ""}
+                              {q.codAvailable ? " · COD" : " · Prepaid"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-3" onClick={(e) => e.stopPropagation()}>
+                          <span className="tabular whitespace-nowrap text-body-sm font-bold text-ink">
+                            {q.rateInr > 0 ? inr(q.rateInr) : "Contract"}
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isSelected ? "primary" : "secondary"}
+                            loading={bookingKey === bKey}
+                            disabled={Boolean(bookingKey)}
+                            onClick={() => void bookCourier(q.provider, q.courierCode, q.serviceName)}
+                            className="h-8 whitespace-nowrap rounded-full px-4 text-caption"
+                          >
+                            Book
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               ) : null}
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-line/60 pt-2.5">
-                <span className="text-[0.6875rem] text-muted">Quick auto-assign fallback:</span>
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-[0.6875rem] text-muted">
+                <span>Quick actions:</span>
                 <Button
                   type="button"
                   size="sm"
@@ -1008,7 +981,7 @@ export function Order3plDispatchPanel({
                   loading={bookingKey === "shiprocket:default"}
                   disabled={Boolean(bookingKey)}
                   onClick={() => void bookCourier("shiprocket")}
-                  className="h-8 rounded-full px-3 text-caption"
+                  className="h-7 rounded-full px-2.5 text-caption"
                 >
                   Auto-Pick Shiprocket
                 </Button>
@@ -1020,33 +993,11 @@ export function Order3plDispatchPanel({
                     loading={bookingKey === "shiprocket:order_only"}
                     disabled={Boolean(bookingKey)}
                     onClick={() => void pushOrderOnlyToShiprocket()}
-                    className="h-8 rounded-full px-3 text-caption"
+                    className="h-7 rounded-full px-2.5 text-caption"
                   >
                     Push Order Only (No AWB)
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="quiet"
-                  loading={bookingKey === "delhivery:default"}
-                  disabled={Boolean(bookingKey)}
-                  onClick={() => void bookCourier("delhivery", "S", "Surface")}
-                  className="h-8 rounded-full px-3 text-caption"
-                >
-                  Delhivery Surface
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="quiet"
-                  loading={bookingKey === "amazon_shipping:default"}
-                  disabled={Boolean(bookingKey)}
-                  onClick={() => void bookCourier("amazon_shipping")}
-                  className="h-8 rounded-full px-3 text-caption"
-                >
-                  Amazon Shipping
-                </Button>
               </div>
             </div>
           )}

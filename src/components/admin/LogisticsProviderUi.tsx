@@ -209,6 +209,125 @@ export function LogisticsProviderLogo({
 }
 
 /**
+ * Clean brand mark for individual sub-couriers & shipping partners
+ * (India Post, Delhivery, Blue Dart, Xpressbees, DTDC, Amazon Shipping, Shiprocket, etc.).
+ */
+export function CourierPartnerLogo({
+  courierName,
+  providerId,
+  size = "md"
+}: {
+  courierName: string;
+  providerId?: string;
+  size?: "sm" | "md";
+}) {
+  const hay = `${courierName} ${providerId ?? ""}`.toLowerCase();
+  const boxCls = size === "sm" ? "size-8 rounded-lg" : "size-10 rounded-xl";
+  const svgCls = size === "sm" ? "size-4" : "size-5";
+
+  if (/india\s*post/.test(hay)) {
+    return (
+      <span
+        className={classNames("inline-flex shrink-0 items-center justify-center bg-[#B91C1C] text-[#FDE047] shadow-2xs", boxCls)}
+        aria-hidden
+      >
+        <svg viewBox="0 0 32 32" className={svgCls} fill="none">
+          <rect x="4" y="8" width="24" height="16" rx="2.5" stroke="currentColor" strokeWidth="2.2" />
+          <path d="M5.5 10 16 17.5 26.5 10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M8 20h6" stroke="#FEF08A" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (/delhivery/.test(hay)) {
+    return <LogisticsProviderLogo providerId="delhivery" adapterType="delhivery" name="Delhivery" variant="icon" size="sm" />;
+  }
+
+  if (/amazon/.test(hay)) {
+    return <LogisticsProviderLogo providerId="amazon_shipping" adapterType="amazon_shipping" name="Amazon Shipping" variant="icon" size="sm" />;
+  }
+
+  if (/blue\s*dart/.test(hay)) {
+    return (
+      <span
+        className={classNames("inline-flex shrink-0 items-center justify-center bg-[#0F4C81] text-white shadow-2xs", boxCls)}
+        aria-hidden
+      >
+        <svg viewBox="0 0 32 32" className={svgCls} fill="none">
+          <path d="M5 17 26 7l-6.5 18-4-6-10.5-2Z" fill="currentColor" />
+          <path d="M15.5 19 26 7" stroke="#34D399" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (/xpressbees/.test(hay)) {
+    return (
+      <span
+        className={classNames("inline-flex shrink-0 items-center justify-center bg-[#0F172A] text-[#F59E0B] shadow-2xs", boxCls)}
+        aria-hidden
+      >
+        <svg viewBox="0 0 32 32" className={svgCls} fill="none">
+          <path d="M7 9 16 16 7 23M15 9l10 7-10 7" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (/dtdc/.test(hay)) {
+    return (
+      <span
+        className={classNames("inline-flex shrink-0 items-center justify-center bg-[#1E3A8A] text-white shadow-2xs", boxCls)}
+        aria-hidden
+      >
+        <svg viewBox="0 0 32 32" className={svgCls} fill="none">
+          <path d="M7 8h8a8 8 0 0 1 0 16H7V8Z" stroke="currentColor" strokeWidth="2.4" />
+          <path d="M18 12l5 4-5 4" stroke="#EF4444" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (/shadowfax/.test(hay)) {
+    return (
+      <span
+        className={classNames("inline-flex shrink-0 items-center justify-center bg-[#0284C7] text-white shadow-2xs", boxCls)}
+        aria-hidden
+      >
+        <svg viewBox="0 0 32 32" className={svgCls} fill="none">
+          <path d="M6 21c4-7 10-11 20-12-3 5-7 9-12 11l3 3-11-2Z" fill="currentColor" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (/ecom\s*express|ekart/.test(hay)) {
+    return (
+      <span
+        className={classNames(
+          "inline-flex shrink-0 items-center justify-center shadow-2xs font-display text-caption font-extrabold",
+          /ekart/.test(hay) ? "bg-[#1D4ED8] text-[#FDE047]" : "bg-[#DC2626] text-white",
+          boxCls
+        )}
+        aria-hidden
+      >
+        {/ekart/.test(hay) ? "EK" : "EE"}
+      </span>
+    );
+  }
+
+  return (
+    <LogisticsProviderLogo
+      providerId={providerId || "shiprocket"}
+      name={courierName}
+      variant="icon"
+      size="sm"
+    />
+  );
+}
+
+/**
  * Right-side slide-over sidebar opened from the upper corner of a provider's stats page.
  */
 export function LogisticsProviderSettingsDrawer({
