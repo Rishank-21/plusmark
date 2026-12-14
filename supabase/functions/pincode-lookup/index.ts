@@ -304,15 +304,24 @@ Deno.serve(async (req) => {
 
   const db = adminClient();
   const [{ data: provs }, { data: cfgRaw }] = await Promise.all([
-    db.from("logistics_providers").select("*").eq("enabled", true).eq("mode", "live").order("priority"),
+    db.from("logistics_providers").select("*").eq("enabled", true).order("priority"),
     db.from("site_content").select("value").eq("key", "logistics_settings").maybeSingle()
   ]);
 
   const settings = (cfgRaw?.value && typeof cfgRaw.value === "object" ? cfgRaw.value : {}) as Record<string, unknown>;
   const originPin = String(settings.pincode ?? "382405").trim();
 
-  // 1. Try configured Live courier providers first (primary pincode provider)
-  for (const prov of provs ?? []) {
+  const eligibleProviders = (provs ?? []).filter((prov) => {
+    const row = (prov && typeof prov === "object" ? prov : {}) as Record<string, unknown>;
+    const mode = String(row.mode ?? "sandbox").trim().toLowerCase();
+    if (mode === "live") return true;
+    if (mode !== "sandbox") return false;
+    const creds = (row.credentials && typeof row.credentials === "object" ? row.credentials : {}) as Record<string, unknown>;
+    return String(creds.useRealApiInSandbox ?? "").trim().toLowerCase() !== "false";
+  });
+
+  // 1. Try configured courier providers first (live or sandbox with real API enabled, e.g. Shiprocket at priority 1)
+  for (const prov of eligibleProviders) {
     const hit = await lookupViaProvider(prov, pincode, originPin);
     if (hit) {
       return json(req, { status: "found", place: hit }, 200);
