@@ -8,7 +8,12 @@ import { Order3plDispatchPanel, type ShipmentRowLite } from "@/components/admin/
 import { OrderFulfilmentModeCard } from "@/components/admin/OrderFulfilmentModeCard";
 import { AdminRefundDialog, RefundRulesInfoBox, type RefundOrderContext, type RefundRowItem } from "@/components/admin/AdminRefundControls";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
-import { LOGISTICS_SETTINGS_KEY, normalizeLogisticsSettings } from "@/lib/logistics/types";
+import {
+  LOGISTICS_SETTINGS_KEY,
+  normalizeLogisticsSettings,
+  normalizeShiprocketOrderSync,
+  shiprocketOrderSyncKey
+} from "@/lib/logistics/types";
 import {
   OrderItemSpecBadges,
   resolveOrderItemSpecs,
@@ -54,7 +59,7 @@ export default function AdminOrderPage() {
       db()
         .from("site_content")
         .select("key,value")
-        .in("key", [PREPAID_CANCEL_POLICY_KEY, LOGISTICS_SETTINGS_KEY]),
+        .in("key", [PREPAID_CANCEL_POLICY_KEY, LOGISTICS_SETTINGS_KEY, shiprocketOrderSyncKey(id)]),
       db().from("store_settings").select("return_window_days").single()
     ]);
     const map = new Map<string, unknown>();
@@ -62,6 +67,7 @@ export default function AdminOrderPage() {
     return {
       cancelPolicy: normalizePrepaidCancellationPolicy(map.get(PREPAID_CANCEL_POLICY_KEY)),
       logisticsSettings: normalizeLogisticsSettings(map.get(LOGISTICS_SETTINGS_KEY)),
+      orderSync: normalizeShiprocketOrderSync(map.get(shiprocketOrderSyncKey(id))),
       returnWindowDays: Math.max(0, Number(storeRow?.return_window_days ?? 7))
     };
   });
@@ -391,9 +397,9 @@ export default function AdminOrderPage() {
               const hasActiveShipment = shipmentsList.some(
                 (sh) => sh.status !== "failed" && !(sh.status === "pending" && !sh.tracking_number)
               );
-              const hasPendingOrderSync = shipmentsList.some(
-                (sh) => sh.status === "pending" && !sh.tracking_number && sh.provider === "shiprocket"
-              );
+              const hasPendingOrderSync =
+                Boolean(policyAndLogQ.data?.orderSync) ||
+                shipmentsList.some((sh) => sh.status === "pending" && !sh.tracking_number && sh.provider === "shiprocket");
               const effectiveMode: "manual" | "auto_api" =
                 o.fulfilment_mode === "manual" ||
                 o.auto_dispatch_state === "skipped_manual" ||
@@ -415,13 +421,17 @@ export default function AdminOrderPage() {
                     effectiveMode={effectiveMode}
                     hasActiveShipment={hasActiveShipment}
                     hasPendingOrderSync={hasPendingOrderSync}
-                    onReload={q.reload}
+                    onReload={() => {
+                      void q.reload();
+                      void policyAndLogQ.reload();
+                    }}
                   />
                   <Order3plDispatchPanel
                     orderId={o.id}
                     orderStatus={o.status}
                     deliveryPincode={o.shipping_address?.pincode}
                     shipments={shipmentsList as ShipmentRowLite[]}
+                    initialOrderSync={policyAndLogQ.data?.orderSync ?? null}
                     showRatePicker={!hasActiveShipment && !ship.id}
                     onEditShipment={(s) =>
                       setShip({
@@ -439,7 +449,10 @@ export default function AdminOrderPage() {
                     onDeleteShipment={(shipmentId) =>
                       void run("Shipment removed", () => rpc("admin_delete_shipment", { p_shipment_id: shipmentId }))
                     }
-                    onReload={q.reload}
+                    onReload={() => {
+                      void q.reload();
+                      void policyAndLogQ.reload();
+                    }}
                   />
                   {canEditManualForm && (
                     <form

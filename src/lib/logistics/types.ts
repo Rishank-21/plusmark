@@ -189,6 +189,52 @@ export interface LogisticsSettings {
   autoDispatchAction: AutoDispatchAction;
 }
 
+export interface ShiprocketOrderSyncRecord {
+  orderId: string;
+  orderNumber: string;
+  provider: LogisticsProviderId;
+  providerOrderId: string | null;
+  providerShipmentId: string | null;
+  carrierName: string;
+  serviceName: string;
+  mode: ProviderMode;
+  sandbox: boolean;
+  parcel: ParcelDimensions;
+  syncedAt: string;
+  note?: string | null;
+}
+
+export function shiprocketOrderSyncKey(orderId: string): string {
+  return `shiprocket_order_sync:${orderId}`;
+}
+
+export function normalizeShiprocketOrderSync(raw: unknown): ShiprocketOrderSyncRecord | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.orderId !== "string" || !r.orderId.trim()) return null;
+  const p = r.parcel && typeof r.parcel === "object" ? (r.parcel as Partial<ParcelDimensions>) : {};
+  return {
+    orderId: r.orderId.trim(),
+    orderNumber: typeof r.orderNumber === "string" ? r.orderNumber : "",
+    provider: typeof r.provider === "string" && r.provider ? r.provider : "shiprocket",
+    providerOrderId: typeof r.providerOrderId === "string" && r.providerOrderId ? r.providerOrderId : null,
+    providerShipmentId: typeof r.providerShipmentId === "string" && r.providerShipmentId ? r.providerShipmentId : null,
+    carrierName: typeof r.carrierName === "string" && r.carrierName ? r.carrierName : "Shiprocket (Orders Tab)",
+    serviceName:
+      typeof r.serviceName === "string" && r.serviceName ? r.serviceName : "Awaiting AWB inside Shiprocket",
+    mode: r.mode === "live" ? "live" : "sandbox",
+    sandbox: Boolean(r.sandbox),
+    parcel: {
+      weightGrams: Number(p.weightGrams) || 3500,
+      lengthCm: Number(p.lengthCm) || 95,
+      breadthCm: Number(p.breadthCm) || 65,
+      heightCm: Number(p.heightCm) || 8
+    },
+    syncedAt: typeof r.syncedAt === "string" && r.syncedAt ? r.syncedAt : new Date().toISOString(),
+    note: typeof r.note === "string" ? r.note : null
+  };
+}
+
 export const DEFAULT_LOGISTICS_SETTINGS: LogisticsSettings = {
   pickupName: "Plusmark Narolgam Works",
   contactName: "Dispatch Desk",

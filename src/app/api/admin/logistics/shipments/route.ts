@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeShiprocketOrderSync, type ShiprocketOrderSyncRecord } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
 import { adminBearerClient, bearerFromRequest } from "@/lib/server/logistics/store";
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     webhooksQuery = webhooksQuery.eq("provider", providerFilter);
   }
 
-  const [shipmentsRes, webhooksRes, pendingOrdersRes] = await Promise.all([
+  const [shipmentsRes, webhooksRes, pendingOrdersRes, syncRowsRes] = await Promise.all([
     shipmentsQuery,
     webhooksQuery,
     providerFilter
@@ -44,7 +45,8 @@ export async function GET(request: Request) {
           )
           .in("status", ["ready_to_dispatch", "processing"])
           .order("placed_at", { ascending: true })
-          .limit(100)
+          .limit(100),
+    client.from("site_content").select("key,value").like("key", "shiprocket_order_sync:%")
   ]);
 
   if (shipmentsRes.error) {
@@ -85,11 +87,20 @@ export async function GET(request: Request) {
     items: itemsByOrder.get(s.order_id) ?? []
   }));
 
+  const orderSyncsByOrder: Record<string, ShiprocketOrderSyncRecord> = {};
+  if (!syncRowsRes.error && Array.isArray(syncRowsRes.data)) {
+    for (const row of syncRowsRes.data as { key: string; value: unknown }[]) {
+      const rec = normalizeShiprocketOrderSync(row.value);
+      if (rec) orderSyncsByOrder[rec.orderId] = rec;
+    }
+  }
+
   return NextResponse.json(
     {
       shipments: shipmentsWithItems,
       webhooks: webhooksRes.error ? [] : webhooksRes.data ?? [],
-      readyToShip: readyWithItems
+      readyToShip: readyWithItems,
+      orderSyncsByOrder
     },
     { headers: { "Cache-Control": "no-store" } }
   );

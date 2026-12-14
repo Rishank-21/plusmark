@@ -14,7 +14,14 @@ import {
 import { Input, Pick } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
 import { db, inr, rpc, type Json } from "@/lib/backend/admin";
-import { LOGISTICS_SETTINGS_KEY, normalizeLogisticsSettings, type DefaultFulfilmentMode } from "@/lib/logistics/types";
+import {
+  LOGISTICS_SETTINGS_KEY,
+  normalizeLogisticsSettings,
+  normalizeShiprocketOrderSync,
+  shiprocketOrderSyncKey,
+  type DefaultFulfilmentMode,
+  type ShiprocketOrderSyncRecord
+} from "@/lib/logistics/types";
 import { useToast } from "@/state/toast";
 
 const SHIP_STATUS = ["dispatched", "in_transit", "out_for_delivery", "delivered", "failed", "returned"];
@@ -65,6 +72,7 @@ export function InlineOrderShippingManager({
   items: initialItems,
   productMetaByKey,
   shipments: initialShipments,
+  orderSync: initialOrderSync = null,
   carriers: initialCarriers,
   globalDefaultMode: initialGlobalMode,
   embedded = false,
@@ -74,6 +82,7 @@ export function InlineOrderShippingManager({
   items?: OrderItemLineData[];
   productMetaByKey?: Map<string, OrderProductMetaData>;
   shipments?: ShipmentRowLite[];
+  orderSync?: ShiprocketOrderSyncRecord | null;
   carriers?: { id: string; name: string }[];
   globalDefaultMode?: DefaultFulfilmentMode;
   embedded?: boolean;
@@ -83,6 +92,7 @@ export function InlineOrderShippingManager({
   const [liveOrder, setLiveOrder] = useState<InlineShippingOrderLite>(order);
   const [items, setItems] = useState<OrderItemLineData[]>(initialItems ?? []);
   const [shipments, setShipments] = useState<ShipmentRowLite[]>(initialShipments ?? []);
+  const [orderSync, setOrderSync] = useState<ShiprocketOrderSyncRecord | null>(initialOrderSync);
   const [carriers, setCarriers] = useState<{ id: string; name: string }[]>(initialCarriers ?? []);
   const [globalDefaultMode, setGlobalDefaultMode] = useState<DefaultFulfilmentMode>(
     initialGlobalMode ?? "manual"
@@ -105,10 +115,17 @@ export function InlineOrderShippingManager({
     if (initialShipments) setShipments(initialShipments);
   }, [initialShipments]);
 
+  useEffect(() => {
+    setOrderSync(initialOrderSync ?? null);
+  }, [initialOrderSync]);
+
   const fetchOrderSnapshot = useCallback(async () => {
     setLoadingDetails(true);
     try {
-      const promises: PromiseLike<unknown>[] = [rpc<Json>("admin_get_order", { p_order_id: order.id })];
+      const promises: PromiseLike<unknown>[] = [
+        rpc<Json>("admin_get_order", { p_order_id: order.id }),
+        db().from("site_content").select("value").eq("key", shiprocketOrderSyncKey(order.id)).maybeSingle()
+      ];
       if (!initialCarriers) {
         promises.push(db().from("carriers").select("id,name").eq("active", true).order("name"));
       }
@@ -121,7 +138,10 @@ export function InlineOrderShippingManager({
       if (Array.isArray(detail?.items)) setItems(detail.items as OrderItemLineData[]);
       if (Array.isArray(detail?.shipments)) setShipments(detail.shipments as ShipmentRowLite[]);
 
-      let idx = 1;
+      const syncRes = res[1] as { data?: { value?: unknown } | null };
+      setOrderSync(syncRes?.data ? normalizeShiprocketOrderSync(syncRes.data.value) : null);
+
+      let idx = 2;
       if (!initialCarriers) {
         const carRes = res[idx++] as { data?: { id: string; name: string }[] };
         if (carRes?.data) setCarriers(carRes.data);
@@ -155,9 +175,8 @@ export function InlineOrderShippingManager({
   const hasBookedShipment = shipments.some(
     (s) => s.status !== "failed" && !(s.status === "pending" && !s.tracking_number)
   );
-  const hasPendingOrderSync = shipments.some(
-    (s) => s.status === "pending" && !s.tracking_number && s.provider === "shiprocket"
-  );
+  const hasPendingOrderSync =
+    Boolean(orderSync) || shipments.some((s) => s.status === "pending" && !s.tracking_number && s.provider === "shiprocket");
   const effectiveMode: "manual" | "auto_api" =
     liveOrder.fulfilment_mode === "manual" ||
     liveOrder.auto_dispatch_state === "skipped_manual" ||
@@ -316,6 +335,7 @@ export function InlineOrderShippingManager({
             orderStatus={liveOrder.status}
             deliveryPincode={addr?.pincode}
             shipments={shipments}
+            initialOrderSync={orderSync}
             showRatePicker={!hasBookedShipment && !ship.id}
             onEditShipment={(s) =>
               setShip({

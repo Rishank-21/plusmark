@@ -1,216 +1,153 @@
-import { createClient } from "@supabase/supabase-js";
-import type { ParcelDimensions } from "@/lib/logistics/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  normalizeShiprocketOrderSync,
+  shiprocketOrderSyncKey,
+  type ParcelDimensions,
+  type ProviderMode,
+  type ShiprocketOrderSyncRecord
+} from "@/lib/logistics/types";
 import type { BookedShipmentOutput, ShiprocketOrderSyncOutput } from "@/lib/server/logistics/providers";
-import { serverSupabaseSecret } from "@/lib/server/supabase-admin";
-import { SUPABASE_URL } from "@/lib/supabase/config";
-
-function untypedServiceClient() {
-  const secret = serverSupabaseSecret();
-  if (!SUPABASE_URL || !secret) {
-    throw new Error("Server Supabase service key (SUPABASE_SECRET_KEY) is required for Order-Only sync.");
-  }
-  return createClient(SUPABASE_URL, secret, {
-    auth: { persistSession: false, autoRefreshToken: false }
-  });
-}
 
 export interface OrderOnlySyncParams {
   orderId: string;
   orderNumber: string;
+  mode: ProviderMode;
   booked: BookedShipmentOutput;
   parcel: ParcelDimensions;
   note?: string | null;
-  actorUserId?: string | null;
-  existingShipmentId?: string | null;
 }
 
 /**
- * Persists an Amazon-style "Order-Only" Shiprocket sync row (`status = 'pending'`, no AWB yet)
- * so the order appears inside Shiprocket's Orders tab without moving Plusmark order status to dispatched.
+ * Reads an Amazon-style "Order-Only" Shiprocket sync state from `site_content`
+ * using the verified Admin Bearer client (zero dependency on SUPABASE_SECRET_KEY).
  */
-export async function persistOrderOnlySyncShipment(params: OrderOnlySyncParams): Promise<string> {
-  const db = untypedServiceClient();
-  const nowIso = new Date().toISOString();
+export async function readOrderOnlySync(
+  client: SupabaseClient,
+  orderId: string
+): Promise<ShiprocketOrderSyncRecord | null> {
+  const { data, error } = await client
+    .from("site_content")
+    .select("value")
+    .eq("key", shiprocketOrderSyncKey(orderId))
+    .maybeSingle();
+  if (error || !data) return null;
+  return normalizeShiprocketOrderSync(data.value);
+}
 
-  const { data: existingList, error: exErr } = await db
+/**
+ * Stores an Amazon-style "Order-Only" Shiprocket sync state in `site_content`
+ * via the Admin Bearer client so any Admin session can push orders into Shiprocket's
+ * Orders tab regardless of packing status or server service-key rotation.
+ */
+export async function persistOrderOnlySyncShipment(
+  client: SupabaseClient,
+  params: OrderOnlySyncParams
+): Promise<ShiprocketOrderSyncRecord> {
+  const { data: existingShipments, error: shErr } = await client
     .from("shipments")
-    .select("id,status,tracking_number")
+    .select("id,tracking_number")
     .eq("order_id", params.orderId)
     .neq("status", "failed")
-    .order("created_at", { ascending: false });
-  if (exErr) throw new Error(exErr.message);
-
-  const alreadyAwb = (existingList ?? []).find((s) => Boolean(s.tracking_number));
-  if (alreadyAwb) {
+    .limit(1);
+  if (shErr) throw new Error(shErr.message);
+  if (existingShipments && existingShipments.length > 0 && existingShipments[0]?.tracking_number) {
     throw new Error("Order already has an assigned AWB shipment.");
   }
 
-  const targetId =
-    params.existingShipmentId ||
-    (existingList ?? []).find((s) => s.status === "pending" && !s.tracking_number)?.id ||
-    null;
+  const nowIso = new Date().toISOString();
+  const rawObj = params.booked.raw && typeof params.booked.raw === "object"
+    ? (params.booked.raw as { sandbox?: boolean })
+    : {};
 
-  const { data: carrierRow } = await db
-    .from("carriers")
-    .select("id")
-    .eq("id", params.booked.carrierId || params.booked.provider)
-    .maybeSingle();
-  const carrierId = carrierRow?.id ? String(carrierRow.id) : "shiprocket";
-
-  const rowValues = {
-    carrier_id: carrierId,
-    carrier_name: params.booked.carrierName,
-    service_name: params.booked.serviceName,
-    tracking_number: null,
-    tracking_url: null,
-    status: "pending",
+  const record: ShiprocketOrderSyncRecord = {
+    orderId: params.orderId,
+    orderNumber: params.orderNumber,
     provider: params.booked.provider,
-    provider_order_id: params.booked.providerOrderId,
-    provider_shipment_id: params.booked.providerShipmentId,
-    weight_grams: Math.round(params.parcel.weightGrams),
-    length_cm: params.parcel.lengthCm,
-    breadth_cm: params.parcel.breadthCm,
-    height_cm: params.parcel.heightCm,
-    note: params.note?.trim() || "Pushed to Shiprocket Orders tab (awaiting AWB / label)",
-    last_tracked_at: nowIso,
-    provider_payload: params.booked.raw
+    providerOrderId: params.booked.providerOrderId,
+    providerShipmentId: params.booked.providerShipmentId,
+    carrierName: params.booked.carrierName,
+    serviceName: params.booked.serviceName,
+    mode: params.mode,
+    sandbox: rawObj.sandbox === true || params.mode === "sandbox",
+    parcel: params.parcel,
+    syncedAt: nowIso,
+    note: params.note?.trim() || "Pushed to Shiprocket Orders tab (awaiting AWB / label)"
   };
 
-  let shipmentId: string;
-  if (targetId) {
-    const { data: updated, error: updErr } = await db
-      .from("shipments")
-      .update(rowValues)
-      .eq("id", targetId)
-      .eq("order_id", params.orderId)
-      .select("id")
-      .single();
-    if (updErr || !updated) throw new Error(updErr?.message || "Could not update pending Shiprocket order row.");
-    shipmentId = String(updated.id);
-  } else {
-    const { data: inserted, error: insErr } = await db
-      .from("shipments")
-      .insert({ order_id: params.orderId, ...rowValues })
-      .select("id")
-      .single();
-    if (insErr || !inserted) throw new Error(insErr?.message || "Could not save synced Shiprocket order row.");
-    shipmentId = String(inserted.id);
-  }
+  const { error: upsertErr } = await client.from("site_content").upsert(
+    {
+      key: shiprocketOrderSyncKey(params.orderId),
+      value: record,
+      updated_at: nowIso
+    },
+    { onConflict: "key" }
+  );
+  if (upsertErr) throw new Error(upsertErr.message);
 
-  await db
-    .from("order_events")
-    .insert({
-      order_id: params.orderId,
-      status: null,
-      title: "Order pushed to Shiprocket Orders tab",
-      note: `Shiprocket Order #${params.booked.providerOrderId || params.orderNumber} (Shipment #${params.booked.providerShipmentId || "—"}) · Awaiting courier/AWB`,
-      customer_visible: false,
-      created_by: params.actorUserId ?? null
-    })
-    .then(() => undefined);
-
-  return shipmentId;
+  return record;
 }
 
 /**
- * Updates a pending Shiprocket order-sync shipment after querying `GET /orders/show/{id}`.
- * When Admin assigns an AWB inside the Shiprocket dashboard, saves AWB/label/courier and advances order status.
+ * Clears the pending Order-Only sync marker once the shipment is booked with an AWB
+ * or cancelled inside Shiprocket.
  */
-export async function applySyncedShiprocketOrder(params: {
-  shipmentRow: {
-    id: string;
-    order_id: string;
-    provider_shipment_id?: string | null;
-    shipped_at?: string | null;
-    status: string;
-  };
-  synced: ShiprocketOrderSyncOutput;
-  actorUserId?: string | null;
-}): Promise<{ awbAssigned: boolean }> {
-  const db = untypedServiceClient();
-  const nowIso = new Date().toISOString();
-  const { shipmentRow, synced } = params;
+export async function clearOrderOnlySync(client: SupabaseClient, orderId: string): Promise<void> {
+  await client.from("site_content").delete().eq("key", shiprocketOrderSyncKey(orderId));
+}
 
+/**
+ * When `GET /orders/show/{id}` discovers an AWB assigned inside Shiprocket's UI,
+ * advances the order via Admin RPC (`ready_to_dispatch` -> `admin_upsert_3pl_shipment`)
+ * cleanly using the Admin Bearer client.
+ */
+export async function promoteSyncedShiprocketOrder(
+  client: SupabaseClient,
+  params: {
+    syncRec: ShiprocketOrderSyncRecord;
+    synced: ShiprocketOrderSyncOutput;
+    orderStatus: string;
+  }
+): Promise<{ awbAssigned: boolean; shipmentId: string | null }> {
+  const { syncRec, synced, orderStatus } = params;
   if (!synced.awb) {
-    await db
-      .from("shipments")
-      .update({
-        last_tracked_at: nowIso,
-        provider_shipment_id: synced.providerShipmentId ?? shipmentRow.provider_shipment_id ?? null,
-        provider_payload: synced.raw
-      })
-      .eq("id", shipmentRow.id);
-    return { awbAssigned: false };
+    return { awbAssigned: false, shipmentId: null };
   }
 
-  const nextStatus = synced.status === "pending" ? "dispatched" : synced.status;
-  await db
-    .from("shipments")
-    .update({
-      tracking_number: synced.awb,
-      tracking_url: synced.trackingUrl,
-      carrier_name: synced.courierName || "Shiprocket",
-      service_name: "Booked inside Shiprocket",
-      label_url: synced.labelUrl,
-      provider_shipment_id: synced.providerShipmentId ?? shipmentRow.provider_shipment_id ?? null,
-      status: nextStatus,
-      shipped_at: shipmentRow.shipped_at || nowIso,
-      delivered_at: nextStatus === "delivered" ? nowIso : null,
-      last_tracked_at: nowIso,
-      provider_payload: synced.raw
-    })
-    .eq("id", shipmentRow.id);
-
-  const { data: ord } = await db
-    .from("orders")
-    .select("id,status,dispatched_at")
-    .eq("id", shipmentRow.order_id)
-    .maybeSingle();
-
-  if (ord) {
-    const canAdvanceToDispatched = [
-      "placed",
-      "confirmed",
-      "ready_to_pack",
-      "packed",
-      "processing",
-      "ready_to_dispatch"
-    ].includes(String(ord.status));
-    if (nextStatus === "delivered" && (canAdvanceToDispatched || ord.status === "dispatched")) {
-      await db
-        .from("orders")
-        .update({
-          status: "delivered",
-          dispatched_at: ord.dispatched_at || nowIso,
-          delivered_at: nowIso,
-          auto_dispatch_state: "assigned",
-          auto_dispatch_error: null
-        })
-        .eq("id", ord.id);
-    } else if (canAdvanceToDispatched) {
-      await db
-        .from("orders")
-        .update({
-          status: "dispatched",
-          dispatched_at: ord.dispatched_at || nowIso,
-          auto_dispatch_state: "assigned",
-          auto_dispatch_error: null
-        })
-        .eq("id", ord.id);
-    }
+  if (!["ready_to_dispatch", "processing", "dispatched"].includes(orderStatus)) {
+    const { error: moveErr } = await client.rpc("admin_update_order_status", {
+      p_order_id: syncRec.orderId,
+      p_status: "ready_to_dispatch",
+      p_note: `Synced Shiprocket AWB ${synced.awb}`,
+      p_notify: false
+    });
+    if (moveErr) throw new Error(moveErr.message);
   }
 
-  await db
-    .from("order_events")
-    .insert({
-      order_id: shipmentRow.order_id,
-      status: nextStatus === "delivered" ? "delivered" : "dispatched",
-      title: `Dispatched via ${synced.courierName || "Shiprocket"}`,
-      note: `AWB: ${synced.awb} · Synced from Shiprocket dashboard`,
-      customer_visible: true,
-      created_by: params.actorUserId ?? null
-    })
-    .then(() => undefined);
+  const { data: shipmentId, error: rpcErr } = await client.rpc("admin_upsert_3pl_shipment", {
+    p_order_id: syncRec.orderId,
+    p_provider: syncRec.provider,
+    p_carrier_id: syncRec.provider,
+    p_carrier_name: synced.courierName || "Shiprocket",
+    p_service_name: "Booked inside Shiprocket",
+    p_tracking_number: synced.awb,
+    p_tracking_url: synced.trackingUrl,
+    p_provider_order_id: synced.providerOrderId || syncRec.providerOrderId,
+    p_provider_shipment_id: synced.providerShipmentId || syncRec.providerShipmentId,
+    p_label_url: synced.labelUrl,
+    p_manifest_url: null,
+    p_pickup_token: null,
+    p_shipping_cost_inr: null,
+    p_weight_grams: syncRec.parcel.weightGrams,
+    p_length_cm: syncRec.parcel.lengthCm,
+    p_breadth_cm: syncRec.parcel.breadthCm,
+    p_height_cm: syncRec.parcel.heightCm,
+    p_eta_from: null,
+    p_eta_to: null,
+    p_note: `Synced AWB ${synced.awb} from Shiprocket Orders tab`,
+    p_provider_payload: synced.raw
+  });
+  if (rpcErr) throw new Error(rpcErr.message);
 
-  return { awbAssigned: true };
+  await clearOrderOnlySync(client, syncRec.orderId);
+  return { awbAssigned: true, shipmentId: shipmentId ? String(shipmentId) : null };
 }

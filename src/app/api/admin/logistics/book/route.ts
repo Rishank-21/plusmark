@@ -5,7 +5,11 @@ import {
   type ParcelDimensions
 } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { persistOrderOnlySyncShipment } from "@/lib/server/logistics/order-sync";
+import {
+  clearOrderOnlySync,
+  persistOrderOnlySyncShipment,
+  readOrderOnlySync
+} from "@/lib/server/logistics/order-sync";
 import { bookWithProvider, createOrderOnlyWithProvider } from "@/lib/server/logistics/providers";
 import { adminBearerClient, bearerFromRequest, fetchVariantDimensionsMap, loadLogisticsState } from "@/lib/server/logistics/store";
 
@@ -173,39 +177,33 @@ export async function POST(request: Request) {
 
     if (body.orderOnly) {
       const booked = await createOrderOnlyWithProvider(provCfg, baseInput, state.settings);
-      const shipmentId = await persistOrderOnlySyncShipment({
+      const orderSync = await persistOrderOnlySyncShipment(client, {
         orderId: d.order.id,
         orderNumber: d.order.order_number,
+        mode: provCfg.mode,
         booked,
         parcel,
-        note: body.notes,
-        actorUserId: auth.userId,
-        existingShipmentId: body.shipmentId || null
+        note: body.notes
       });
       return NextResponse.json({
         ok: true,
         orderOnly: true,
-        shipmentId,
+        orderSync,
         mode: provCfg.mode,
         booked
       });
     }
 
-    const pendingOrderSync = (d.shipments ?? []).find(
-      (sh) =>
-        (body.shipmentId ? sh.id === body.shipmentId : true) &&
-        sh.status === "pending" &&
-        !sh.tracking_number &&
-        sh.provider === body.provider &&
-        sh.provider_shipment_id
-    );
+    const syncedRecord = await readOrderOnlySync(client, d.order.id);
+    const pendingOrderSync =
+      syncedRecord && syncedRecord.provider === body.provider ? syncedRecord : null;
 
     const booked = await bookWithProvider(
       provCfg,
       {
         ...baseInput,
-        existingProviderOrderId: pendingOrderSync?.provider_order_id ?? null,
-        existingProviderShipmentId: pendingOrderSync?.provider_shipment_id ?? null
+        existingProviderOrderId: pendingOrderSync?.providerOrderId ?? null,
+        existingProviderShipmentId: pendingOrderSync?.providerShipmentId ?? null
       },
       state.settings
     );
@@ -232,11 +230,15 @@ export async function POST(request: Request) {
       p_eta_to: booked.etaTo,
       p_note: body.notes?.trim() || (provCfg.mode === "sandbox" ? "Booked via 3PL Sandbox" : `Booked via ${provCfg.name}`),
       p_provider_payload: booked.raw,
-      p_shipment_id: pendingOrderSync?.id || body.shipmentId || null
+      p_shipment_id: body.shipmentId || null
     });
 
     if (rpcErr) {
       return NextResponse.json({ error: rpcErr.message }, { status: 400 });
+    }
+
+    if (pendingOrderSync) {
+      await clearOrderOnlySync(client, d.order.id);
     }
 
     return NextResponse.json({

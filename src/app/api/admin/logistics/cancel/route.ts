@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { LogisticsProviderId } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
+import { clearOrderOnlySync, readOrderOnlySync } from "@/lib/server/logistics/order-sync";
 import { cancelWithProvider } from "@/lib/server/logistics/providers";
 import { adminBearerClient, bearerFromRequest, loadLogisticsState } from "@/lib/server/logistics/store";
 
@@ -12,18 +13,50 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => ({}))) as {
     shipmentId?: string;
+    orderId?: string;
     mode?: "cancel" | "rto";
     reason?: string;
   };
-  if (!body.shipmentId) {
-    return NextResponse.json({ error: "shipmentId is required." }, { status: 400 });
+  if (!body.shipmentId && !body.orderId) {
+    return NextResponse.json({ error: "shipmentId or orderId is required." }, { status: 400 });
   }
 
   const client = adminBearerClient(bearerFromRequest(request));
+
+  if (!body.shipmentId && body.orderId) {
+    const syncRec = await readOrderOnlySync(client, body.orderId);
+    if (!syncRec) {
+      return NextResponse.json({ error: "Synced Shiprocket order record not found." }, { status: 404 });
+    }
+    const state = await loadLogisticsState(client);
+    const provCfg = state.providers.find((p) => p.id === syncRec.provider);
+    if (provCfg && syncRec.providerOrderId && !syncRec.sandbox) {
+      try {
+        await cancelWithProvider(provCfg, "", syncRec.providerShipmentId, {
+          action: "cancel",
+          reason: body.reason || "Cancelled synced order before AWB assignment",
+          providerOrderId: syncRec.providerOrderId
+        });
+      } catch (err) {
+        return NextResponse.json(
+          { error: err instanceof Error ? err.message : "Could not cancel order in Shiprocket." },
+          { status: 400 }
+        );
+      }
+    }
+    await clearOrderOnlySync(client, body.orderId);
+    return NextResponse.json({
+      ok: true,
+      activity: syncRec.sandbox
+        ? "Removed sandbox Shiprocket order sync."
+        : `Cancelled Shiprocket Order #${syncRec.providerOrderId || syncRec.orderNumber}.`
+    });
+  }
+
   const { data: sh, error: shErr } = await client
     .from("shipments")
     .select("*")
-    .eq("id", body.shipmentId)
+    .eq("id", body.shipmentId!)
     .maybeSingle();
 
   if (shErr || !sh) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -20,13 +20,16 @@ import {
 import { adminFetchJson, openShipmentDocumentAsAdmin, type ShipmentDocType } from "@/components/admin/logistics-client";
 import { Pill, statusTone } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
-import { inr, when } from "@/lib/backend/admin";
-import type {
-  LogisticsProviderId,
-  ParcelDimensions,
-  ProviderQuoteError,
-  ServiceabilityQuote,
-  TrackingCheckpoint
+import { db, inr, when } from "@/lib/backend/admin";
+import {
+  normalizeShiprocketOrderSync,
+  shiprocketOrderSyncKey,
+  type LogisticsProviderId,
+  type ParcelDimensions,
+  type ProviderQuoteError,
+  type ServiceabilityQuote,
+  type ShiprocketOrderSyncRecord,
+  type TrackingCheckpoint
 } from "@/lib/logistics/types";
 import { classNames } from "@/lib/format";
 import { useToast } from "@/state/toast";
@@ -73,6 +76,7 @@ export function Order3plDispatchPanel({
   orderStatus,
   deliveryPincode,
   shipments,
+  initialOrderSync = null,
   showRatePicker = true,
   onEditShipment,
   onDeleteShipment,
@@ -82,6 +86,7 @@ export function Order3plDispatchPanel({
   orderStatus: string;
   deliveryPincode?: string;
   shipments: ShipmentRowLite[];
+  initialOrderSync?: ShiprocketOrderSyncRecord | null;
   showRatePicker?: boolean;
   onEditShipment?: (shipment: ShipmentRowLite) => void;
   onDeleteShipment?: (shipmentId: string) => void;
@@ -99,10 +104,40 @@ export function Order3plDispatchPanel({
     "payment_pending",
     "payment_failed"
   ].includes(orderStatus);
-  const hasAnyShiprocketRow = shipments.some((s) => s.status !== "failed" && s.provider === "shiprocket");
+
+  const [fetchedOrderSync, setFetchedOrderSync] = useState<ShiprocketOrderSyncRecord | null>(initialOrderSync);
+
+  useEffect(() => {
+    setFetchedOrderSync(initialOrderSync ?? null);
+  }, [initialOrderSync]);
+
+  useEffect(() => {
+    if (!orderId) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const { data } = await db()
+          .from("site_content")
+          .select("value")
+          .eq("key", shiprocketOrderSyncKey(orderId))
+          .maybeSingle();
+        if (!alive) return;
+        setFetchedOrderSync(data?.value ? normalizeShiprocketOrderSync(data.value) : null);
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [orderId, shipments.length]);
+
+  const hasAnyShiprocketRow =
+    Boolean(fetchedOrderSync) || shipments.some((s) => s.status !== "failed" && s.provider === "shiprocket");
   const pendingShiprocketOrder = shipments.find(
     (s) => s.status === "pending" && !s.tracking_number && s.provider === "shiprocket"
   );
+  const activeOrderSync = pendingShiprocketOrder ? null : fetchedOrderSync;
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [weightKg, setWeightKg] = useState("3.5");
@@ -243,6 +278,7 @@ export function Order3plDispatchPanel({
       setQuotes([]);
       setSelectedQuoteKey(null);
       setPickerOpen(false);
+      setFetchedOrderSync(null);
       onReload();
     } catch (e) {
       toast.push(e instanceof Error ? e.message : "Could not book courier.", "error");
@@ -258,6 +294,7 @@ export function Order3plDispatchPanel({
       const res = await adminFetchJson<{
         ok: boolean;
         orderOnly?: boolean;
+        orderSync?: ShiprocketOrderSyncRecord;
         mode: string;
         booked: { providerOrderId?: string | null; carrierName: string; raw?: { sandbox?: boolean } };
       }>("/api/admin/logistics/book", {
@@ -269,6 +306,7 @@ export function Order3plDispatchPanel({
           parcel: buildParcel()
         })
       });
+      if (res.orderSync) setFetchedOrderSync(res.orderSync);
       const isSandboxSync = res.booked?.raw?.sandbox === true;
       toast.push(
         isSandboxSync
@@ -282,6 +320,50 @@ export function Order3plDispatchPanel({
       toast.push(e instanceof Error ? e.message : "Could not push order to Shiprocket.", "error");
     } finally {
       setBookingKey(null);
+    }
+  };
+
+  const syncPendingShiprocketOrder = async () => {
+    setSyncingId("order_only_sync");
+    try {
+      const res = await adminFetchJson<{
+        tracked: { status: string; activity: string; awbAssigned?: boolean; awb?: string | null };
+      }>("/api/admin/logistics/track", {
+        method: "POST",
+        body: JSON.stringify({ orderId })
+      });
+      if (res.tracked.awbAssigned) {
+        setFetchedOrderSync(null);
+        toast.push(`Synced AWB ${res.tracked.awb || ""} from Shiprocket — order marked dispatched!`, "success");
+      } else {
+        toast.push(res.tracked.activity || "Still waiting in Shiprocket Orders tab (no AWB yet).", "info");
+      }
+      onReload();
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "Could not sync from Shiprocket.", "error");
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
+  const cancelPendingShiprocketOrder = async () => {
+    if (!activeOrderSync) return;
+    if (!window.confirm(`Cancel synced Shiprocket Order #${activeOrderSync.providerOrderId || activeOrderSync.orderNumber}?`)) {
+      return;
+    }
+    setCancellingId("order_only_cancel");
+    try {
+      const res = await adminFetchJson<{ activity?: string }>("/api/admin/logistics/cancel", {
+        method: "POST",
+        body: JSON.stringify({ orderId, mode: "cancel" })
+      });
+      setFetchedOrderSync(null);
+      toast.push(res.activity || "Synced Shiprocket order cancelled.", "success");
+      onReload();
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "Could not cancel synced Shiprocket order.", "error");
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -343,6 +425,62 @@ export function Order3plDispatchPanel({
 
   return (
     <div className="flex flex-col gap-3">
+      {activeOrderSync && (
+        <div className="rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface p-4 shadow-[0_1px_4px_rgba(12,74,110,0.035)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2 text-body-sm">
+                <span className="font-semibold text-ink">{activeOrderSync.carrierName}</span>
+                <Pill tone="amber">Order Tab · No AWB</Pill>
+                <Pill tone={activeOrderSync.sandbox ? "grey" : "green"}>
+                  {activeOrderSync.sandbox ? "Sandbox" : "Live 3PL"}
+                </Pill>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
+                {activeOrderSync.providerOrderId && (
+                  <span>
+                    Shiprocket Order: <span className="font-mono font-medium text-ink">#{activeOrderSync.providerOrderId}</span>
+                  </span>
+                )}
+                {activeOrderSync.providerShipmentId && (
+                  <span>
+                    Shipment: <span className="font-mono text-ink">#{activeOrderSync.providerShipmentId}</span>
+                  </span>
+                )}
+                <span>Synced {when(activeOrderSync.syncedAt)}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="h-8 rounded-full px-3 text-caption"
+                loading={syncingId === "order_only_sync"}
+                disabled={Boolean(syncingId)}
+                onClick={() => void syncPendingShiprocketOrder()}
+              >
+                <RefreshCw className="size-3" aria-hidden />
+                Sync AWB from Shiprocket
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="quiet"
+                className="h-8 rounded-full px-2.5 text-caption text-danger"
+                loading={cancellingId === "order_only_cancel"}
+                disabled={Boolean(cancellingId)}
+                onClick={() => void cancelPendingShiprocketOrder()}
+              >
+                <XCircle className="size-3" aria-hidden />
+                Cancel in Shiprocket
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {shipments.length > 0 && (
         <div className="flex flex-col divide-y divide-dashed divide-[var(--pm-paper-border)] overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface shadow-[0_1px_4px_rgba(12,74,110,0.035)]">
           {shipments.map((s) => {
@@ -571,7 +709,7 @@ export function Order3plDispatchPanel({
             >
               <Truck className="size-4 text-muted" aria-hidden />
               <span>
-                {pendingShiprocketOrder
+                {pendingShiprocketOrder || activeOrderSync
                   ? "Assign Courier & AWB to Synced Shiprocket Order"
                   : "Book via Shiprocket / 3PL & Choose Courier Partner"}
               </span>
@@ -589,7 +727,7 @@ export function Order3plDispatchPanel({
                     onClick={() => void checkRates(false)}
                     className="h-8 rounded-full px-3 text-caption"
                   >
-                    {pendingShiprocketOrder ? "Assign Courier Here" : "Choose Courier"}
+                    {pendingShiprocketOrder || activeOrderSync ? "Assign Courier Here" : "Choose Courier"}
                   </Button>
                   {!hasAnyShiprocketRow && (
                     <Button

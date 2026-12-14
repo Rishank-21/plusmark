@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { LogisticsProviderId } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { applySyncedShiprocketOrder } from "@/lib/server/logistics/order-sync";
+import { promoteSyncedShiprocketOrder, readOrderOnlySync } from "@/lib/server/logistics/order-sync";
 import { syncShiprocketOrderWithProvider, trackWithProvider } from "@/lib/server/logistics/providers";
 import { adminBearerClient, bearerFromRequest, loadLogisticsState } from "@/lib/server/logistics/store";
 
@@ -11,16 +11,55 @@ export async function POST(request: Request) {
   const auth = await verifyCallerAdmin(request);
   if (!auth.ok) return auth.response;
 
-  const body = (await request.json().catch(() => ({}))) as { shipmentId?: string };
-  if (!body.shipmentId) {
-    return NextResponse.json({ error: "shipmentId is required." }, { status: 400 });
+  const body = (await request.json().catch(() => ({}))) as { shipmentId?: string; orderId?: string };
+  if (!body.shipmentId && !body.orderId) {
+    return NextResponse.json({ error: "shipmentId or orderId is required." }, { status: 400 });
   }
 
   const client = adminBearerClient(bearerFromRequest(request));
+  const state = await loadLogisticsState(client);
+
+  if (!body.shipmentId && body.orderId) {
+    const syncRec = await readOrderOnlySync(client, body.orderId);
+    if (!syncRec || !syncRec.providerOrderId) {
+      return NextResponse.json({ error: "No pending Shiprocket order sync found for this order." }, { status: 404 });
+    }
+    const provCfg = state.providers.find((p) => p.id === syncRec.provider);
+    if (!provCfg) {
+      return NextResponse.json({ error: `Provider "${syncRec.provider}" is not configured.` }, { status: 400 });
+    }
+    try {
+      const synced = await syncShiprocketOrderWithProvider(provCfg, syncRec.providerOrderId);
+      let awbAssigned = false;
+      if (synced.awb) {
+        const { data: ordData } = await client.rpc("admin_get_order", { p_order_id: syncRec.orderId });
+        const curStatus = String((ordData as { order?: { status?: string } } | null)?.order?.status ?? "ready_to_dispatch");
+        const promoted = await promoteSyncedShiprocketOrder(client, { syncRec, synced, orderStatus: curStatus });
+        awbAssigned = promoted.awbAssigned;
+      }
+      return NextResponse.json({
+        ok: true,
+        mode: provCfg.mode,
+        tracked: {
+          status: synced.status,
+          activity: synced.activity,
+          location: null,
+          awbAssigned,
+          awb: synced.awb
+        }
+      });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Could not sync order from Shiprocket." },
+        { status: 400 }
+      );
+    }
+  }
+
   const { data: sh, error: shErr } = await client
     .from("shipments")
     .select("*")
-    .eq("id", body.shipmentId)
+    .eq("id", body.shipmentId!)
     .maybeSingle();
 
   if (shErr || !sh) {
@@ -44,7 +83,6 @@ export async function POST(request: Request) {
       : row.carrier_id || "delhivery"
   ) as LogisticsProviderId;
 
-  const state = await loadLogisticsState(client);
   const provCfg = state.providers.find((p) => p.id === provId);
   if (!provCfg) {
     return NextResponse.json({ error: `Provider "${provId}" is not configured for live tracking.` }, { status: 400 });
@@ -52,25 +90,6 @@ export async function POST(request: Request) {
 
   try {
     if (!row.tracking_number) {
-      if (provId === "shiprocket" && row.provider_order_id) {
-        const synced = await syncShiprocketOrderWithProvider(provCfg, row.provider_order_id);
-        const applied = await applySyncedShiprocketOrder({
-          shipmentRow: row,
-          synced,
-          actorUserId: auth.userId
-        });
-        return NextResponse.json({
-          ok: true,
-          mode: provCfg.mode,
-          tracked: {
-            status: synced.status,
-            activity: synced.activity,
-            location: null,
-            awbAssigned: applied.awbAssigned,
-            awb: synced.awb
-          }
-        });
-      }
       return NextResponse.json({ error: "Shipment has no tracking AWB number to sync." }, { status: 400 });
     }
 

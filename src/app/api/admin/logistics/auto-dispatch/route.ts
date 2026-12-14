@@ -6,7 +6,11 @@ import {
   type ServiceabilityQuote
 } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { persistOrderOnlySyncShipment } from "@/lib/server/logistics/order-sync";
+import {
+  clearOrderOnlySync,
+  persistOrderOnlySyncShipment,
+  readOrderOnlySync
+} from "@/lib/server/logistics/order-sync";
 import { bookWithProvider, createOrderOnlyWithProvider, fetchProviderRates } from "@/lib/server/logistics/providers";
 import {
   adminBearerClient,
@@ -213,20 +217,23 @@ export async function POST(request: Request) {
         schedulePickup: state.settings.autoSchedulePickup
       };
 
+      const syncedRecord = await readOrderOnlySync(client, o.id);
+
       const shiprocketProv =
         provCfg.id === "shiprocket" || provCfg.adapterType === "shiprocket"
           ? provCfg
           : enabledProviders.find((p) => p.id === "shiprocket" || p.adapterType === "shiprocket") ?? null;
 
       if (state.settings.autoDispatchAction === "push_order_only" && shiprocketProv) {
+        if (syncedRecord) continue;
         const syncedOrder = await createOrderOnlyWithProvider(shiprocketProv, shipInput, state.settings);
-        await persistOrderOnlySyncShipment({
+        await persistOrderOnlySyncShipment(client, {
           orderId: o.id,
           orderNumber: o.order_number,
+          mode: shiprocketProv.mode,
           booked: syncedOrder,
           parcel,
-          note: "Auto-pushed to Shiprocket Orders tab (Amazon-style sync; AWB pending)",
-          actorUserId: auth.userId
+          note: "Auto-pushed to Shiprocket Orders tab (Amazon-style sync; AWB pending)"
         });
         assigned.push({
           orderId: o.id,
@@ -239,7 +246,15 @@ export async function POST(request: Request) {
         continue;
       }
 
-      const booked = await bookWithProvider(provCfg, shipInput, state.settings);
+      const booked = await bookWithProvider(
+        provCfg,
+        {
+          ...shipInput,
+          existingProviderOrderId: syncedRecord?.provider === provCfg.id ? syncedRecord.providerOrderId : null,
+          existingProviderShipmentId: syncedRecord?.provider === provCfg.id ? syncedRecord.providerShipmentId : null
+        },
+        state.settings
+      );
 
       await client.rpc("admin_upsert_3pl_shipment", {
         p_order_id: o.id,
@@ -266,6 +281,10 @@ export async function POST(request: Request) {
           : `Auto-assigned via ${provCfg.name} (${selection.reason})`,
         p_provider_payload: booked.raw
       });
+
+      if (syncedRecord) {
+        await clearOrderOnlySync(client, o.id);
+      }
 
       assigned.push({
         orderId: o.id,

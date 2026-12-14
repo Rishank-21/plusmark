@@ -44,7 +44,8 @@ import {
   type LogisticsSettings,
   type ProviderMode,
   type ProviderQuoteError,
-  type ServiceabilityQuote
+  type ServiceabilityQuote,
+  type ShiprocketOrderSyncRecord
 } from "@/lib/logistics/types";
 import { PREPAID_CANCEL_POLICY_KEY, normalizePrepaidCancellationPolicy, type PrepaidCancellationPolicy } from "@/lib/storefront-flags";
 import { lookupPincode, type PincodeResult } from "@/lib/pincode";
@@ -112,6 +113,7 @@ interface OverviewApiResponse {
     received_at: string;
   }[];
   readyToShip: ShippingOrderRow[];
+  orderSyncsByOrder?: Record<string, ShiprocketOrderSyncRecord>;
 }
 
 type ShippingTab = "orders" | "rates" | "settings";
@@ -791,12 +793,14 @@ export default function AdminShippingPage() {
                     {filteredReadyOrders.map((o) => {
                       const isExpanded = expandedReadyId === o.id;
                       const items = o.items ?? [];
+                      const pendingSync = overview?.orderSyncsByOrder?.[o.id] ?? null;
                       const fInfo = describeFulfilmentStatus({
                         fulfilmentMode: o.fulfilment_mode,
                         autoDispatchState: o.auto_dispatch_state,
                         autoDispatchEligibleAt: o.auto_dispatch_eligible_at,
                         orderStatus: o.status,
                         hasShipment: false,
+                        hasPendingOrderSync: Boolean(pendingSync),
                         nowMs
                       });
                       const summaryItem = items[0]
@@ -842,6 +846,7 @@ export default function AdminShippingPage() {
                             items={items}
                             productMetaByKey={metaByProduct}
                             shipments={[]}
+                            orderSync={pendingSync}
                             carriers={activeCarriers}
                             globalDefaultMode={settingsDraft.defaultFulfilmentMode}
                             onReload={() => void loadAll()}
