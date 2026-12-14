@@ -41,7 +41,8 @@ export const LOGISTICS_PROVIDER_CATALOG: Record<BuiltinAdapterId, LogisticsProvi
       { key: "password", label: "API User Password", placeholder: "••••••••", secret: true, requiredInLive: true },
       { key: "pickupLocation", label: "Pickup Location Nickname", placeholder: "Primary", hint: "Must match your Shiprocket Pickup Address nickname" },
       { key: "channelId", label: "Channel ID (optional)", placeholder: "e.g. 123456" },
-      { key: "useRealApiInSandbox", label: "Call Real Shiprocket API in Sandbox", placeholder: "true", hint: "Set 'true' to run live API calls with your Shiprocket Sandbox/Test keys instead of local mock simulator" },
+      { key: "useRealApiInSandbox", label: "Live Pincode & Rates in Sandbox", placeholder: "true", hint: "Uses real Shiprocket API for Pincode & Rate checks at Rs 0 cost even in Sandbox mode" },
+      { key: "allowRealBookingInSandbox", label: "Allow Real Orders in Sandbox (Caution)", placeholder: "false", hint: "Keep 'false' so Dispatch uses Safe Simulator (0 real Shiprocket orders). Set 'true' only to create real Shiprocket orders while in Sandbox." },
       { key: "apiBaseUrl", label: "API Base URL (optional)", placeholder: "https://apiv2.shiprocket.in/v1/external", hint: "Leave empty for standard Shiprocket v2 endpoint" }
     ]
   },
@@ -54,7 +55,8 @@ export const LOGISTICS_PROVIDER_CATALOG: Record<BuiltinAdapterId, LogisticsProvi
       { key: "apiToken", label: "API Token", placeholder: "Delhivery One API token", secret: true, requiredInLive: true, hint: "Delhivery One → Settings → API Setup → Token" },
       { key: "pickupLocation", label: "Registered Warehouse Name", placeholder: "Plusmark Narolgam", requiredInLive: true, hint: "Exact pickup location name registered in Delhivery One" },
       { key: "clientName", label: "Client / Account Name (optional)", placeholder: "PLUSMARKSURFACE" },
-      { key: "useStaging", label: "Use Staging Endpoint (staging-express.delhivery.com)", placeholder: "false", hint: "Set 'true' for Delhivery UAT/staging tokens" }
+      { key: "useStaging", label: "Use Staging Endpoint (staging-express.delhivery.com)", placeholder: "false", hint: "Set 'true' for Delhivery UAT/staging tokens" },
+      { key: "allowRealBookingInSandbox", label: "Allow Real Bookings in Sandbox (Caution)", placeholder: "false", hint: "Keep 'false' to simulate AWB creation in Sandbox without real Delhivery pickups" }
     ]
   },
   amazon_shipping: {
@@ -68,7 +70,8 @@ export const LOGISTICS_PROVIDER_CATALOG: Record<BuiltinAdapterId, LogisticsProvi
       { key: "refreshToken", label: "SP-API Refresh Token", placeholder: "Atzr|...", secret: true, requiredInLive: true },
       { key: "awsAccessKeyId", label: "AWS IAM Access Key (optional)", placeholder: "AKIA... (only if required by your SP-API app)" },
       { key: "awsSecretAccessKey", label: "AWS IAM Secret Key (optional)", placeholder: "••••••••", secret: true },
-      { key: "businessId", label: "Business / Channel ID", placeholder: "AmazonShipping_IN", hint: "Default: AmazonShipping_IN (India marketplace A21TJRUUN4KGV)" }
+      { key: "businessId", label: "Business / Channel ID", placeholder: "AmazonShipping_IN", hint: "Default: AmazonShipping_IN (India marketplace A21TJRUUN4KGV)" },
+      { key: "allowRealBookingInSandbox", label: "Allow Real Bookings in Sandbox (Caution)", placeholder: "false", hint: "Keep 'false' to simulate AWB creation safely while testing in Sandbox" }
     ]
   },
   custom: {
@@ -85,7 +88,8 @@ export const LOGISTICS_PROVIDER_CATALOG: Record<BuiltinAdapterId, LogisticsProvi
       { key: "rtoUrl", label: "On-The-Way RTO Endpoint (optional POST, falls back to Cancel URL)", placeholder: "https://api.partner.in/v1/rto" },
       { key: "authHeader", label: "Authorization Header Value", placeholder: "Bearer sk_live_... or Token xxx", secret: true },
       { key: "extraHeadersJson", label: "Extra API Headers JSON (optional)", placeholder: "{\"x-api-key\":\"...\"}", secret: true, hint: "Optional JSON object of additional HTTP headers required by this courier API" },
-      { key: "trackingUrlTemplate", label: "Customer Public Track URL Template", placeholder: "https://courier.in/track/{tracking}", hint: "Shown on customer orders & emails ({tracking} replaced with AWB)" }
+      { key: "trackingUrlTemplate", label: "Customer Public Track URL Template", placeholder: "https://courier.in/track/{tracking}", hint: "Shown on customer orders & emails ({tracking} replaced with AWB)" },
+      { key: "allowRealBookingInSandbox", label: "Allow Real Bookings in Sandbox (Caution)", placeholder: "false", hint: "Keep 'false' to simulate shipments locally while testing in Sandbox mode" }
     ]
   }
 };

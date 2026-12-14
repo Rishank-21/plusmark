@@ -13,6 +13,7 @@ import {
   cancelWithProvider,
   fetchProviderRates,
   shiprocketPostcodeLookup,
+  shouldBookRealProviderShipment,
   shouldUseRealProviderApi,
   testProviderConnection,
   trackWithProvider,
@@ -308,6 +309,7 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
     };
 
     expect(shouldUseRealProviderApi(srCfg)).toBe(true);
+    expect(shouldBookRealProviderShipment(srCfg)).toBe(false);
 
     const conn = await testProviderConnection(srCfg);
     expect(conn.ok).toBe(true);
@@ -332,8 +334,43 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
     expect(quotes[0].recommended).toBe(true);
     expect(quotes[0].codAvailable).toBe(false);
 
-    const booked = await bookWithProvider(
+    // Safe Sandbox Simulator check: when allowRealBookingInSandbox is unset, booking must NOT hit /orders/create/adhoc
+    const simBooked = await bookWithProvider(
       srCfg,
+      {
+        orderId: "ord-uuid-sim",
+        orderNumber: "PM-2612-1000",
+        placedAt: "2026-12-14T08:00:00Z",
+        paymentMethod: "razorpay",
+        totalInr: 2500,
+        customerEmail: "buyer@example.com",
+        shippingAddress: {
+          recipientName: "Ramesh Patel",
+          phone: "9876543210",
+          line1: "12 MG Road",
+          city: "Mumbai",
+          state: "Maharashtra",
+          pincode: "400001"
+        },
+        items: [{ name: "Metallic Premium White Board", sku: "PM-MP-WHI-2X3", quantity: 1, unitPriceInr: 2500 }],
+        parcel: { weightGrams: 4000, lengthCm: 96, breadthCm: 66, heightCm: 8 },
+        courierCode: "51",
+        serviceName: "Surface",
+        schedulePickup: true
+      },
+      DEFAULT_LOGISTICS_SETTINGS
+    );
+    expect(simBooked.raw.sandbox).toBe(true);
+    expect(calls.some((c) => c.endsWith("/orders/create/adhoc"))).toBe(false);
+
+    const srLiveBookCfg: ProviderConfigRecord = {
+      ...srCfg,
+      mode: "live"
+    };
+    expect(shouldBookRealProviderShipment(srLiveBookCfg)).toBe(true);
+
+    const booked = await bookWithProvider(
+      srLiveBookCfg,
       {
         orderId: "ord-uuid-1",
         orderNumber: "PM-2612-1001",
@@ -362,11 +399,11 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
     expect(booked.manifestUrl).toBe("https://shiprocket.co/manifests/777001.pdf");
     expect(booked.pickupToken).toBe("PK-9921");
 
-    const track = await trackWithProvider(srCfg, booked.awb);
+    const track = await trackWithProvider(srLiveBookCfg, booked.awb);
     expect(track.status).toBe("in_transit");
     expect(track.location).toBe("Mumbai");
 
-    await cancelWithProvider(srCfg, booked.awb, booked.providerShipmentId, {
+    await cancelWithProvider(srLiveBookCfg, booked.awb, booked.providerShipmentId, {
       action: "cancel",
       providerOrderId: booked.providerOrderId
     });
@@ -410,7 +447,7 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
       adapterType: "shiprocket",
       name: "Shiprocket",
       enabled: true,
-      mode: "sandbox",
+      mode: "live",
       priority: 1,
       credentials: { email: "auto-pickup@plusmark.in", password: "pw" },
       webhook_secret: null

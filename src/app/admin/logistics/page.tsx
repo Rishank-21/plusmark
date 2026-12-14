@@ -4,22 +4,25 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Activity,
+  ArrowRight,
   Calculator,
-  Check,
   ChevronDown,
   ChevronUp,
-  Copy,
   ExternalLink,
   KeyRound,
   Plus,
   Printer,
   RefreshCw,
   Search,
-  Trash2,
   Truck,
   X,
   Zap
 } from "lucide-react";
+import {
+  LogisticsProviderLogo,
+  isRealBookingActive,
+  type PublicProviderView
+} from "@/components/admin/LogisticsProviderUi";
 import { FulfilmentAutomationFields, describeFulfilmentStatus } from "@/components/admin/FulfilmentAutomationFields";
 import { InlineOrderShippingManager } from "@/components/admin/InlineOrderShippingManager";
 import { type OrderItemLineData, type OrderProductMetaData } from "@/components/admin/OrderItemSpecs";
@@ -33,7 +36,6 @@ import { classNames } from "@/lib/format";
 import {
   BUILTIN_PROVIDER_IDS,
   LOGISTICS_PROVIDER_CATALOG,
-  getProviderCatalogMeta,
   normalizeLogisticsSettings,
   slugifyProviderId,
   type BuiltinAdapterId,
@@ -46,22 +48,6 @@ import {
 import { PREPAID_CANCEL_POLICY_KEY, normalizePrepaidCancellationPolicy, type PrepaidCancellationPolicy } from "@/lib/storefront-flags";
 import { lookupPincode, type PincodeResult } from "@/lib/pincode";
 import { useToast } from "@/state/toast";
-
-interface PublicProviderView {
-  id: LogisticsProviderId;
-  adapterType: BuiltinAdapterId;
-  isCustom: boolean;
-  name: string;
-  tagline: string;
-  enabled: boolean;
-  mode: ProviderMode;
-  priority: number;
-  liveReady: boolean;
-  credentials: Record<string, string>;
-  hasSecretKeys: Record<string, boolean>;
-  maskedWebhookSecret: string;
-  updatedAt: string | null;
-}
 
 interface CarrierRow {
   id: string;
@@ -223,6 +209,14 @@ export default function AdminShippingPage() {
   const [tab, setTab] = useState<ShippingTab>("orders");
   const [ordersView, setOrdersView] = useState<OrdersSubView>("ready");
   const [settingsView, setSettingsView] = useState<SettingsSubView>("accounts");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const p = new URLSearchParams(window.location.search).get("tab");
+    if (p === "settings" || p === "rates" || p === "orders") {
+      setTab(p);
+    }
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -236,7 +230,6 @@ export default function AdminShippingPage() {
   const [expandedReadyId, setExpandedReadyId] = useState<string | null>(null);
   const [expandedShipId, setExpandedShipId] = useState<string | null>(null);
   const [showDimensions, setShowDimensions] = useState(false);
-  const [expandedProvIds, setExpandedProvIds] = useState<Set<string>>(() => new Set());
   const [showWebhooks, setShowWebhooks] = useState(false);
   const [showManualForm, setShowManualForm] = useState(false);
   const [whOpen, setWhOpen] = useState<{ dispatch: boolean; warehouse: boolean; defaults: boolean }>({
@@ -245,28 +238,9 @@ export default function AdminShippingPage() {
     defaults: false
   });
 
-  // Provider draft edits keyed by provider ID
-  const [provDrafts, setProvDrafts] = useState<
-    Record<
-      string,
-      {
-        name: string;
-        tagline: string;
-        adapterType: BuiltinAdapterId;
-        isCustom: boolean;
-        enabled: boolean;
-        mode: ProviderMode;
-        priority: string;
-        credentials: Record<string, string>;
-        webhookSecret: string;
-      }
-    >
-  >({});
   const [showAddProvider, setShowAddProvider] = useState(false);
   const [newProvDraft, setNewProvDraft] = useState<NewProviderDraft>(() => emptyNewProviderDraft());
   const [creatingProvider, setCreatingProvider] = useState(false);
-  const [confirmDeleteProvId, setConfirmDeleteProvId] = useState<string | null>(null);
-  const [deletingProvId, setDeletingProvId] = useState<string | null>(null);
 
   // Manual couriers & tracking links form
   const [manualCourier, setManualCourier] = useState({ id: "", idTouched: false, name: "", tracking_url_template: "" });
@@ -274,11 +248,6 @@ export default function AdminShippingPage() {
 
   const [settingsDraft, setSettingsDraft] = useState<LogisticsSettings>(() => normalizeLogisticsSettings(null));
   const [codEnabledDraft, setCodEnabledDraft] = useState<boolean>(true);
-  const [savingProvId, setSavingProvId] = useState<string | null>(null);
-  const [testingProvId, setTestingProvId] = useState<string | null>(null);
-  const [provPickupMap, setProvPickupMap] = useState<
-    Record<string, { pickupLocation: string; pinCode: string; city: string; state: string }[]>
-  >({});
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Rate calculator state
@@ -299,7 +268,6 @@ export default function AdminShippingPage() {
   } | null>(null);
 
   const [syncingId, setSyncingId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [autoDispatchBusy, setAutoDispatchBusy] = useState(false);
   const [cancelPolicy, setCancelPolicy] = useState<PrepaidCancellationPolicy | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -326,22 +294,6 @@ export default function AdminShippingPage() {
       if (!carRes.error && Array.isArray(carRes.data)) {
         setAllCarriers(carRes.data as CarrierRow[]);
       }
-
-      const drafts: typeof provDrafts = {};
-      for (const p of cfg.providers) {
-        drafts[p.id] = {
-          name: p.name,
-          tagline: p.tagline,
-          adapterType: p.adapterType,
-          isCustom: p.isCustom,
-          enabled: p.enabled,
-          mode: p.mode,
-          priority: String(p.priority),
-          credentials: { ...p.credentials },
-          webhookSecret: p.maskedWebhookSecret || ""
-        };
-      }
-      setProvDrafts(drafts);
 
       // Load product specs metadata once for expanded item badges
       const allItems = [
@@ -380,49 +332,6 @@ export default function AdminShippingPage() {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [hasWaitingWindow]);
-
-  const copyWebhookUrl = async (provId: string) => {
-    if (!config?.webhookBaseUrl) return;
-    const url = `${config.webhookBaseUrl}?provider=${encodeURIComponent(provId)}`;
-    try {
-      await navigator.clipboard?.writeText(url);
-      setCopiedId(provId);
-      setTimeout(() => setCopiedId((cur) => (cur === provId ? null : cur)), 2000);
-    } catch {
-      toast.push("Copy URL manually.", "info");
-    }
-  };
-
-  const saveProvider = async (provId: LogisticsProviderId) => {
-    const draft = provDrafts[provId];
-    if (!draft) return;
-    setSavingProvId(provId);
-    try {
-      await adminFetchJson("/api/admin/logistics/config", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "save_provider",
-          provider: {
-            id: provId,
-            adapterType: draft.adapterType,
-            name: draft.name.trim() || undefined,
-            tagline: draft.tagline.trim() || undefined,
-            enabled: draft.enabled,
-            mode: draft.mode,
-            priority: Number(draft.priority) || 1,
-            credentials: draft.credentials,
-            webhookSecret: draft.webhookSecret
-          }
-        })
-      });
-      toast.push(`${draft.name.trim() || getProviderCatalogMeta(provId, draft.adapterType).name} saved.`, "success");
-      await loadAll();
-    } catch (e) {
-      toast.push(e instanceof Error ? e.message : "Save failed.", "error");
-    } finally {
-      setSavingProvId(null);
-    }
-  };
 
   const createNewProvider = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -465,23 +374,6 @@ export default function AdminShippingPage() {
     }
   };
 
-  const deleteCustomProvider = async (provId: LogisticsProviderId, label: string) => {
-    setDeletingProvId(provId);
-    try {
-      await adminFetchJson("/api/admin/logistics/config", {
-        method: "POST",
-        body: JSON.stringify({ action: "delete_provider", provider: { id: provId } })
-      });
-      toast.push(`${label} removed.`, "success");
-      setConfirmDeleteProvId(null);
-      await loadAll();
-    } catch (e) {
-      toast.push(e instanceof Error ? e.message : "Could not delete provider.", "error");
-    } finally {
-      setDeletingProvId(null);
-    }
-  };
-
   const saveManualCourier = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = slugifyProviderId(manualCourier.id || manualCourier.name);
@@ -520,42 +412,6 @@ export default function AdminShippingPage() {
       await loadAll();
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Could not update carrier.", "error");
-    }
-  };
-
-  const testProvider = async (provId: LogisticsProviderId) => {
-    const draft = provDrafts[provId];
-    if (!draft) return;
-    setTestingProvId(provId);
-    try {
-      const res = await adminFetchJson<{
-        ok: boolean;
-        message: string;
-        pickupLocations?: { pickupLocation: string; pinCode: string; city: string; state: string }[];
-      }>("/api/admin/logistics/config", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "test_provider",
-          provider: {
-            id: provId,
-            adapterType: draft.adapterType,
-            name: draft.name,
-            enabled: draft.enabled,
-            mode: draft.mode,
-            priority: Number(draft.priority) || 1,
-            credentials: draft.credentials,
-            webhookSecret: draft.webhookSecret
-          }
-        })
-      });
-      if (Array.isArray(res.pickupLocations) && res.pickupLocations.length > 0) {
-        setProvPickupMap((cur) => ({ ...cur, [provId]: res.pickupLocations ?? [] }));
-      }
-      toast.push(res.message || "Connection verified.", "success");
-    } catch (e) {
-      toast.push(e instanceof Error ? e.message : "Connection test failed.", "error");
-    } finally {
-      setTestingProvId(null);
     }
   };
 
@@ -691,24 +547,6 @@ export default function AdminShippingPage() {
 
   const liveProviders = (config?.providers ?? []).filter((p) => p.enabled && p.mode === "live" && p.liveReady);
   const allProvidersList = config?.providers ?? [];
-  const allProvsExpanded = allProvidersList.length > 0 && allProvidersList.every((p) => expandedProvIds.has(p.id));
-
-  const toggleProv = (id: string) => {
-    setExpandedProvIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleAllProvs = () => {
-    if (allProvsExpanded) {
-      setExpandedProvIds(new Set());
-    } else {
-      setExpandedProvIds(new Set(allProvidersList.map((p) => p.id)));
-    }
-  };
 
   const modeSummary =
     settingsDraft.defaultFulfilmentMode === "manual"
@@ -1291,26 +1129,12 @@ export default function AdminShippingPage() {
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface px-4 py-3 sm:px-5">
                     <div>
-                      <p className="text-body-sm font-medium text-ink">Courier &amp; 3PL API Partners</p>
+                      <p className="text-body-sm font-medium text-ink">Courier &amp; 3PL Partners</p>
                       <p className="text-caption text-muted">
-                        {liveProviders.length > 0
-                          ? `${liveProviders.length} live API ready · Expand a partner below to edit keys, mode, or webhooks`
-                          : "Expand any partner below to add credentials, or add a custom courier API."}
+                        Click any partner logo card to view live telemetry, shipments &amp; delivery stats (settings sit inside its upper-right drawer).
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {allProvidersList.length > 0 && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={toggleAllProvs}
-                          className="h-9 rounded-full px-3.5"
-                        >
-                          {allProvsExpanded ? <ChevronUp className="size-3.5" aria-hidden /> : <ChevronDown className="size-3.5" aria-hidden />}
-                          {allProvsExpanded ? "Collapse All" : "Expand All"}
-                        </Button>
-                      )}
                       <Button
                         type="button"
                         size="sm"
@@ -1465,235 +1289,54 @@ export default function AdminShippingPage() {
                     </Section>
                   )}
 
-                  <div className="flex flex-col gap-2.5">
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {allProvidersList.map((p) => {
-                      const draft = provDrafts[p.id];
-                      if (!draft) return null;
-                      const meta = getProviderCatalogMeta(p.id, draft.adapterType, draft.name, draft.tagline);
-                      const webhookUrl = config?.webhookBaseUrl
-                        ? `${config.webhookBaseUrl}?provider=${encodeURIComponent(p.id)}`
-                        : "";
-                      const isProvOpen = expandedProvIds.has(p.id);
+                      const provShipments = (overview?.shipments ?? []).filter((s) => s.provider === p.id);
+                      const deliveredCnt = provShipments.filter((s) => s.status === "delivered").length;
+                      const activeCnt = provShipments.filter((s) =>
+                        ["pending", "dispatched", "in_transit", "out_for_delivery"].includes(s.status)
+                      ).length;
+                      const realBook = isRealBookingActive(p.mode, p.credentials);
 
                       return (
-                        <AccordionCard
+                        <Link
                           key={p.id}
-                          open={isProvOpen}
-                          onToggle={() => toggleProv(p.id)}
-                          title={meta.name}
-                          subtitle={meta.tagline}
-                          badges={
-                            <>
-                              <Pill tone={draft.enabled ? "green" : "grey"}>{draft.enabled ? "Enabled" : "Off"}</Pill>
-                              <Pill tone={draft.mode === "live" ? "blue" : "amber"}>
-                                {draft.mode === "live" ? "LIVE" : "SANDBOX"}
-                              </Pill>
-                              {p.isCustom && <Pill tone="grey">{draft.adapterType}</Pill>}
-                              {draft.enabled && <Pill tone="grey">Priority {draft.priority}</Pill>}
-                            </>
-                          }
-                          actions={
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              loading={testingProvId === p.id}
-                              disabled={testingProvId === p.id}
-                              onClick={() => void testProvider(p.id)}
-                              className="h-8 rounded-full px-3 text-caption"
-                            >
-                              Test
-                            </Button>
-                          }
+                          href={`/admin/logistics/${p.id}`}
+                          className="group flex flex-col justify-between gap-4 rounded-2xl border border-line/80 bg-surface p-5 transition-all hover:border-ink/40 hover:shadow-[0_6px_18px_rgba(18,16,14,0.06)]"
                         >
-                          <div className="flex flex-col gap-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-subtle/45 p-3">
-                              <ToggleCheck
-                                label="Enable partner"
-                                checked={draft.enabled}
-                                onChange={(enabled) =>
-                                  setProvDrafts((cur) => ({ ...cur, [p.id]: { ...cur[p.id], enabled } }))
-                                }
+                          <div className="space-y-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <LogisticsProviderLogo
+                                providerId={p.id}
+                                adapterType={p.adapterType}
+                                name={p.name}
+                                size="md"
                               />
-                              <div className="inline-flex rounded-full bg-surface p-0.5 text-caption ring-1 ring-line/80">
-                                {(["sandbox", "live"] as const).map((m) => (
-                                  <button
-                                    key={m}
-                                    type="button"
-                                    onClick={() =>
-                                      setProvDrafts((cur) => ({ ...cur, [p.id]: { ...cur[p.id], mode: m } }))
-                                    }
-                                    className={classNames(
-                                      "rounded-full px-3 py-1 font-medium capitalize transition-colors",
-                                      draft.mode === m ? "bg-ink text-surface" : "text-muted hover:text-ink"
-                                    )}
-                                  >
-                                    {m === "sandbox" ? "Sandbox" : "Live API"}
-                                  </button>
-                                ))}
-                              </div>
+                              <span className="rounded-full bg-subtle px-2 py-0.5 text-[0.6875rem] font-medium text-muted">
+                                #{p.priority}
+                              </span>
                             </div>
 
-                            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_5.5rem]">
-                              <Input
-                                label="Provider Display Name"
-                                value={draft.name}
-                                onChange={(e) =>
-                                  setProvDrafts((cur) => ({ ...cur, [p.id]: { ...cur[p.id], name: e.target.value } }))
-                                }
-                              />
-                              <Input
-                                label="Short Tagline"
-                                value={draft.tagline}
-                                onChange={(e) =>
-                                  setProvDrafts((cur) => ({ ...cur, [p.id]: { ...cur[p.id], tagline: e.target.value } }))
-                                }
-                              />
-                              <Input
-                                label="Priority"
-                                type="number"
-                                value={draft.priority}
-                                onChange={(e) =>
-                                  setProvDrafts((cur) => ({ ...cur, [p.id]: { ...cur[p.id], priority: e.target.value } }))
-                                }
-                              />
-                            </div>
-
-                            <div className="grid gap-3 sm:grid-cols-2">
-                              {meta.fields.map((field) => (
-                                <Input
-                                  key={field.key}
-                                  label={`${field.label}${field.requiredInLive ? " *" : ""}`}
-                                  type={field.secret ? "password" : "text"}
-                                  value={draft.credentials[field.key] ?? ""}
-                                  onChange={(e) =>
-                                    setProvDrafts((cur) => ({
-                                      ...cur,
-                                      [p.id]: {
-                                        ...cur[p.id],
-                                        credentials: { ...cur[p.id].credentials, [field.key]: e.target.value }
-                                      }
-                                    }))
-                                  }
-                                  placeholder={field.placeholder}
-                                  hint={field.hint}
-                                />
-                              ))}
-
-                              <Input
-                                label="Webhook Secret"
-                                type="password"
-                                value={draft.webhookSecret}
-                                onChange={(e) =>
-                                  setProvDrafts((cur) => ({ ...cur, [p.id]: { ...cur[p.id], webhookSecret: e.target.value } }))
-                                }
-                                placeholder="Optional x-webhook-secret"
-                              />
-                              {provPickupMap[p.id] && provPickupMap[p.id].length > 0 && (
-                                <div className="sm:col-span-2 rounded-xl bg-emerald-50/70 p-2.5 text-caption text-emerald-950">
-                                  <p className="font-semibold">Verified Pickup Locations in your Shiprocket account (click to use):</p>
-                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                    {provPickupMap[p.id].map((loc) => (
-                                      <button
-                                        key={`${loc.pickupLocation}-${loc.pinCode}`}
-                                        type="button"
-                                        onClick={() =>
-                                          setProvDrafts((cur) => ({
-                                            ...cur,
-                                            [p.id]: {
-                                              ...cur[p.id],
-                                              credentials: {
-                                                ...cur[p.id].credentials,
-                                                pickupLocation: loc.pickupLocation
-                                              }
-                                            }
-                                          }))
-                                        }
-                                        className="rounded-full bg-surface px-3 py-1 text-[0.6875rem] font-medium text-ink ring-1 ring-emerald-300 hover:bg-emerald-100"
-                                      >
-                                        {loc.pickupLocation} ({loc.pinCode} · {loc.city})
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-
-                            {webhookUrl && (
-                              <div className="rounded-xl bg-subtle/40 p-2.5">
-                                <div className="flex items-center justify-between gap-2 text-[0.6875rem] font-medium text-muted">
-                                  <span>Inbound Webhook URL</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => void copyWebhookUrl(p.id)}
-                                    className="inline-flex items-center gap-1 text-ink underline"
-                                  >
-                                    {copiedId === p.id ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
-                                    {copiedId === p.id ? "Copied" : "Copy"}
-                                  </button>
-                                </div>
-                                <p className="mt-1 break-all font-mono text-[0.6875rem] text-ink-soft">{webhookUrl}</p>
-                              </div>
-                            )}
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <div className="flex flex-wrap gap-2">
-                                <Button
-                                  size="sm"
-                                  loading={savingProvId === p.id}
-                                  disabled={savingProvId === p.id}
-                                  onClick={() => void saveProvider(p.id)}
-                                  className="rounded-full px-4"
-                                >
-                                  Save {meta.name}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  loading={testingProvId === p.id}
-                                  disabled={testingProvId === p.id}
-                                  onClick={() => void testProvider(p.id)}
-                                  className="rounded-full"
-                                >
-                                  Test Connection
-                                </Button>
-                              </div>
-
-                              {p.isCustom && (
-                                confirmDeleteProvId === p.id ? (
-                                  <div className="flex items-center gap-1.5">
-                                    <Button
-                                      size="sm"
-                                      variant="danger"
-                                      loading={deletingProvId === p.id}
-                                      onClick={() => void deleteCustomProvider(p.id, meta.name)}
-                                      className="h-8 rounded-full px-3 text-caption"
-                                    >
-                                      Confirm Delete
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="secondary"
-                                      onClick={() => setConfirmDeleteProvId(null)}
-                                      className="h-8 rounded-full px-3 text-caption"
-                                    >
-                                      Cancel
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  <Button
-                                    size="sm"
-                                    variant="quiet"
-                                    onClick={() => setConfirmDeleteProvId(p.id)}
-                                    className="text-danger hover:bg-danger/10"
-                                  >
-                                    <Trash2 className="size-3.5" aria-hidden />
-                                    Delete
-                                  </Button>
-                                )
-                              )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Pill tone={p.enabled ? "green" : "grey"}>{p.enabled ? "Enabled" : "Off"}</Pill>
+                              <Pill tone={realBook ? "amber" : "blue"}>
+                                {realBook ? "LIVE" : "SANDBOX SAFE"}
+                              </Pill>
+                              {p.liveReady && <Pill tone="green">API Ready</Pill>}
                             </div>
                           </div>
-                        </AccordionCard>
+
+                          <div className="flex items-center justify-between border-t border-line/60 pt-3 text-caption">
+                            <div className="text-muted">
+                              <span className="font-semibold text-ink">{provShipments.length}</span> shipments
+                              {provShipments.length > 0 && ` · ${deliveredCnt} del · ${activeCnt} act`}
+                            </div>
+                            <span className="inline-flex items-center gap-1 font-medium text-ink transition-transform group-hover:translate-x-0.5">
+                              Stats
+                              <ArrowRight className="size-3.5" aria-hidden />
+                            </span>
+                          </div>
+                        </Link>
                       );
                     })}
                   </div>

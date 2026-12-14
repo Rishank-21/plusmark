@@ -8,28 +8,43 @@ export async function GET(request: Request) {
   const auth = await verifyCallerAdmin(request);
   if (!auth.ok) return auth.response;
 
+  const { searchParams } = new URL(request.url);
+  const providerFilter = (searchParams.get("provider") ?? "").trim().toLowerCase();
+
   const client = adminBearerClient(bearerFromRequest(request));
+  let shipmentsQuery = client
+    .from("shipments")
+    .select(
+      "*, orders!inner(id,order_number,status,payment_method,total_inr,shipping_address,placed_at,fulfilment_mode,auto_dispatch_state,auto_dispatch_eligible_at,auto_dispatch_error)"
+    )
+    .order("created_at", { ascending: false })
+    .limit(providerFilter ? 500 : 200);
+  if (providerFilter) {
+    shipmentsQuery = shipmentsQuery.eq("provider", providerFilter);
+  }
+
+  let webhooksQuery = client
+    .from("shipment_webhook_events")
+    .select("id,provider,event_type,tracking_number,processed,error,received_at")
+    .order("received_at", { ascending: false })
+    .limit(providerFilter ? 100 : 60);
+  if (providerFilter) {
+    webhooksQuery = webhooksQuery.eq("provider", providerFilter);
+  }
+
   const [shipmentsRes, webhooksRes, pendingOrdersRes] = await Promise.all([
-    client
-      .from("shipments")
-      .select(
-        "*, orders!inner(id,order_number,status,payment_method,total_inr,shipping_address,placed_at,fulfilment_mode,auto_dispatch_state,auto_dispatch_eligible_at,auto_dispatch_error)"
-      )
-      .order("created_at", { ascending: false })
-      .limit(200),
-    client
-      .from("shipment_webhook_events")
-      .select("id,provider,event_type,tracking_number,processed,error,received_at")
-      .order("received_at", { ascending: false })
-      .limit(60),
-    client
-      .from("orders")
-      .select(
-        "id,order_number,customer_name,email,phone,status,payment_method,total_inr,shipping_address,placed_at,fulfilment_mode,auto_dispatch_state,auto_dispatch_eligible_at,auto_dispatch_error"
-      )
-      .in("status", ["ready_to_dispatch", "processing"])
-      .order("placed_at", { ascending: true })
-      .limit(100)
+    shipmentsQuery,
+    webhooksQuery,
+    providerFilter
+      ? Promise.resolve({ data: [], error: null })
+      : client
+          .from("orders")
+          .select(
+            "id,order_number,customer_name,email,phone,status,payment_method,total_inr,shipping_address,placed_at,fulfilment_mode,auto_dispatch_state,auto_dispatch_eligible_at,auto_dispatch_error"
+          )
+          .in("status", ["ready_to_dispatch", "processing"])
+          .order("placed_at", { ascending: true })
+          .limit(100)
   ]);
 
   if (shipmentsRes.error) {

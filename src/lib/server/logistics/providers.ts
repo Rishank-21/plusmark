@@ -473,6 +473,7 @@ export function shiprocketBaseUrl(creds: Record<string, string>): string {
   return custom.endsWith("/v1/external") ? custom : `${custom}/v1/external`;
 }
 
+/** True when read-only endpoints (auth test, warehouses, pincodes, live rates) should call the real provider API. */
 export function shouldUseRealProviderApi(cfg: ProviderConfigRecord): boolean {
   if (cfg.mode === "live") return true;
   const flag = (cfg.credentials.useRealApiInSandbox ?? "").trim().toLowerCase();
@@ -488,6 +489,18 @@ export function shouldUseRealProviderApi(cfg: ProviderConfigRecord): boolean {
     return flag === "true" && Boolean(cfg.credentials.clientId?.trim() && cfg.credentials.refreshToken?.trim());
   }
   return flag === "true" && Boolean(cfg.credentials.bookUrl?.trim());
+}
+
+/**
+ * True ONLY when mutating endpoints (order creation / AWB booking / real pickup / cancel)
+ * are allowed to hit the real 3PL account. In Sandbox mode this stays FALSE by default so
+ * real live keys can safely fetch pincodes & courier rates without creating real Shiprocket orders.
+ */
+export function shouldBookRealProviderShipment(cfg: ProviderConfigRecord): boolean {
+  if (!shouldUseRealProviderApi(cfg)) return false;
+  if (cfg.mode === "live") return true;
+  const allow = (cfg.credentials.allowRealBookingInSandbox ?? "").trim().toLowerCase();
+  return allow === "true" || allow === "1" || allow === "yes";
 }
 
 async function shiprocketToken(creds: Record<string, string>): Promise<string> {
@@ -1666,7 +1679,7 @@ export async function bookWithProvider(
   input: BookShipmentInput,
   settings: LogisticsSettings
 ): Promise<BookedShipmentOutput> {
-  if (!shouldUseRealProviderApi(cfg)) return simulateBook(cfg, input, settings);
+  if (!shouldBookRealProviderShipment(cfg)) return simulateBook(cfg, input, settings);
   const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   if (adapter === "shiprocket") return shiprocketBook(cfg, input, settings);
   if (adapter === "delhivery") return delhiveryBook(cfg, input, settings);
@@ -1679,7 +1692,7 @@ export async function trackWithProvider(
   awb: string,
   currentStatus?: string | null
 ): Promise<LiveTrackingOutput> {
-  if (!shouldUseRealProviderApi(cfg)) return simulateTrack(cfg, awb, currentStatus);
+  if (!shouldBookRealProviderShipment(cfg)) return simulateTrack(cfg, awb, currentStatus);
   const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   if (adapter === "shiprocket") return shiprocketTrack(cfg, awb);
   if (adapter === "delhivery") return delhiveryTrack(cfg, awb);
@@ -1693,7 +1706,7 @@ export async function cancelWithProvider(
   providerShipmentId?: string | null,
   options?: { action?: "cancel" | "rto"; reason?: string; providerOrderId?: string | null }
 ): Promise<void> {
-  if (!shouldUseRealProviderApi(cfg)) return;
+  if (!shouldBookRealProviderShipment(cfg)) return;
   const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   if (adapter === "shiprocket") return shiprocketCancel(cfg, awb, options?.providerOrderId);
   if (adapter === "delhivery") return delhiveryCancel(cfg, awb);
