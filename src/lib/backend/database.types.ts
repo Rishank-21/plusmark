@@ -962,6 +962,9 @@ export type Database = {
           title: string
           track_inventory: boolean
           updated_at: string
+          breadth_cm: number | null
+          height_cm: number | null
+          length_cm: number | null
           weight_g: number | null
         }
         Insert: {
@@ -985,6 +988,9 @@ export type Database = {
           title: string
           track_inventory?: boolean
           updated_at?: string
+          breadth_cm?: number | null
+          height_cm?: number | null
+          length_cm?: number | null
           weight_g?: number | null
         }
         Update: {
@@ -1008,6 +1014,9 @@ export type Database = {
           title?: string
           track_inventory?: boolean
           updated_at?: string
+          breadth_cm?: number | null
+          height_cm?: number | null
+          length_cm?: number | null
           weight_g?: number | null
         }
         Relationships: [

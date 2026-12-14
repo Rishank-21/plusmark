@@ -155,11 +155,12 @@ async function lookupViaProvider(prov: any, pincode: string, originPin: string):
   if (adapter === "shiprocket") {
     const email = (creds.email ?? "").trim();
     const password = (creds.password ?? "").trim();
+    const base = (creds.apiBaseUrl ?? "").trim().replace(/\/+$/, "") || "https://apiv2.shiprocket.in/v1/external";
     if (!email || !password) return null;
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 6000);
     try {
-      const authRes = await fetch("https://apiv2.shiprocket.in/v1/external/auth/login", {
+      const authRes = await fetch(`${base}/auth/login`, {
         method: "POST",
         signal: ctrl.signal,
         headers: { "Content-Type": "application/json" },
@@ -169,12 +170,12 @@ async function lookupViaProvider(prov: any, pincode: string, originPin: string):
       if (!authRes.ok || !authJson?.token) return null;
 
       const [pcRes, svcRes] = await Promise.all([
-        fetch(`https://apiv2.shiprocket.in/v1/external/open/postcode/details?postcode=${pincode}`, {
+        fetch(`${base}/open/postcode/details?postcode=${pincode}`, {
           signal: ctrl.signal,
           headers: { Authorization: `Bearer ${authJson.token}`, Accept: "application/json" }
         }).catch(() => null),
         fetch(
-          `https://apiv2.shiprocket.in/v1/external/courier/serviceability/?pickup_postcode=${encodeURIComponent(originPin)}&delivery_postcode=${pincode}&weight=1&cod=1`,
+          `${base}/courier/serviceability/?pickup_postcode=${encodeURIComponent(originPin)}&delivery_postcode=${pincode}&weight=1&cod=1`,
           {
             signal: ctrl.signal,
             headers: { Authorization: `Bearer ${authJson.token}`, Accept: "application/json" }

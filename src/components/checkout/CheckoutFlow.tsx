@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Info, Plus, ShieldAlert, TriangleAlert, X } from "lucide-react";
 import { OrderSummary } from "@/components/checkout/OrderSummary";
 import { CaptchaField } from "@/components/account/CaptchaField";
-import { PaymentStep, type PaymentChoice } from "@/components/checkout/PaymentStep";
+import { PaymentStep, resolveCheckoutPaymentChoice, type PaymentChoice } from "@/components/checkout/PaymentStep";
 import { allLinesPriced, checkCoupon, clearDraft, localId, nextOrderReference, readDraft, writeDraft, type CheckoutDraft } from "@/components/checkout/cart-support";
 import { useLiveCoupons } from "@/components/checkout/coupon-store";
 import { useLiveShipping } from "@/components/checkout/shipping-store";
@@ -25,7 +25,7 @@ import { startRazorpayCheckout } from "@/lib/payments/razorpay-checkout";
 import { getOrderByReference, guestTokenFor, readGuestAddress, rememberGuestAddress, saveOrder } from "@/lib/supabase/account";
 import { useServerQuote } from "@/components/checkout/useServerQuote";
 import { CouponControl } from "@/components/checkout/CouponControl";
-import { quoteCart, quoteLinesFrom } from "@/lib/backend/storefront";
+import { fetchPublicSettings, quoteCart, quoteLinesFrom } from "@/lib/backend/storefront";
 import { getLiveCheckoutGstConfig, normalizeCheckoutGstConfig, STOREFRONT_CHECKOUT_GST_KEY } from "@/lib/storefront-flags";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -104,7 +104,9 @@ export function CheckoutFlow() {
   const [useSaved, setUseSaved] = useState(false);
   const [landmarkOpen, setLandmarkOpen] = useState(false);
   const [keepAddress, setKeepAddress] = useState(true);
-  const [payment, setPayment] = useState<PaymentChoice>("cod");
+  const [payment, setPayment] = useState<PaymentChoice>("razorpay");
+  const [codEnabled, setCodEnabled] = useState(false);
+  const [codFeeInr, setCodFeeInr] = useState(0);
   const [pinStatus, setPinStatus] = useState<PinStatus>({ state: "idle" });
   const [placing, setPlacing] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -148,10 +150,19 @@ export function CheckoutFlow() {
           .select("value")
           .eq("key", STOREFRONT_CHECKOUT_GST_KEY)
           .maybeSingle();
-        if (!alive || !data?.value) return;
-        setAllowCustomerGstin(normalizeCheckoutGstConfig(data.value).allowCustomerGstin);
+        if (!alive) return;
+        if (data?.value) setAllowCustomerGstin(normalizeCheckoutGstConfig(data.value).allowCustomerGstin);
       } catch {
         /* ignore offline / unset */
+      }
+      try {
+        const pub = await fetchPublicSettings();
+        if (!alive) return;
+        setCodEnabled(pub.codEnabled);
+        setCodFeeInr(pub.codFeeInr);
+        setPayment((cur) => resolveCheckoutPaymentChoice(cur, pub.codEnabled, isSupabaseConfigured));
+      } catch {
+        /* keep prepaid default */
       }
     })();
     return () => {
@@ -412,6 +423,11 @@ export function CheckoutFlow() {
 
     if (!priced) {
       setSubmitError("The cart holds a line without a price, so no order can be recorded.");
+      return;
+    }
+    if (payment === "cod" && !codEnabled) {
+      setPayment("razorpay");
+      setSubmitError("Cash on delivery is currently disabled. Please pay online.");
       return;
     }
     if (payment === "razorpay" && !onlineReady) {
@@ -1066,6 +1082,8 @@ export function CheckoutFlow() {
               amountDue={totals.totalInr}
               onlineEnabled={onlineReady}
               onlineReason={onlineBlockedReason}
+              codEnabled={codEnabled}
+              codFeeInr={codFeeInr}
             />
           </section>
 

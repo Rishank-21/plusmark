@@ -36,6 +36,7 @@ export async function POST(request: Request) {
     status: string;
     tracking_number: string | null;
     provider: string | null;
+    provider_order_id: string | null;
     provider_shipment_id: string | null;
     carrier_id: string | null;
     carrier_name: string | null;
@@ -55,7 +56,8 @@ export async function POST(request: Request) {
     try {
       await cancelWithProvider(provCfg, row.tracking_number, row.provider_shipment_id, {
         action: actionMode,
-        reason
+        reason,
+        providerOrderId: row.provider_order_id
       });
     } catch (err) {
       return NextResponse.json(

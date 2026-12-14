@@ -85,6 +85,36 @@ export function OrderFulfilmentModeCard({
         p_note: null,
         p_notify: nextStatus === "packed"
       });
+      if (nextStatus === "ready_to_dispatch" && effectiveMode === "auto_api") {
+        // Trigger immediate auto-assign when Ready to Dispatch is marked with Auto-Assign ON
+        try {
+          const res = await adminFetchJson<{
+            assigned: { orderNumber: string; awb: string; carrier: string; strategyReason?: string }[];
+            failed: { orderNumber: string; error: string }[];
+          }>("/api/admin/logistics/auto-dispatch", {
+            method: "POST",
+            body: JSON.stringify({ orderId, forceImmediate: true })
+          });
+          if (res.assigned && res.assigned.length > 0) {
+            const hit = res.assigned[0];
+            toast.push(`Ready to Dispatch → Auto-Assigned ${hit.carrier} · AWB ${hit.awb}`, "success");
+            onReload();
+            return;
+          }
+          if (res.failed && res.failed.length > 0) {
+            toast.push(`Marked Ready to dispatch, auto-assign failed: ${res.failed[0].error}`, "error");
+            onReload();
+            return;
+          }
+        } catch (autoErr) {
+          toast.push(
+            `Marked Ready to dispatch, auto-assign note: ${autoErr instanceof Error ? autoErr.message : "check 3PL"}`,
+            "error"
+          );
+          onReload();
+          return;
+        }
+      }
       toast.push(`Order moved to ${nextStatus.replace(/_/g, " ")}.`, "success");
       onReload();
     } catch (e) {

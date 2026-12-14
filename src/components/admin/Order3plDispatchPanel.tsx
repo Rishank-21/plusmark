@@ -81,6 +81,15 @@ export function Order3plDispatchPanel({
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [quotes, setQuotes] = useState<ServiceabilityQuote[]>([]);
   const [quoteErrors, setQuoteErrors] = useState<ProviderQuoteError[]>([]);
+  const [pincodeInfo, setPincodeInfo] = useState<{
+    postcode: string;
+    city: string | null;
+    state: string | null;
+    serviceable: boolean;
+    codAvailable: boolean;
+    source: string;
+  } | null>(null);
+  const [selectionHint, setSelectionHint] = useState<string | null>(null);
   const [expandedScanId, setExpandedScanId] = useState<string | null>(null);
 
   const buildParcel = (): ParcelDimensions => ({
@@ -90,24 +99,32 @@ export function Order3plDispatchPanel({
     heightCm: Math.max(2, Number(heightCm) || 8)
   });
 
-  const checkRates = async () => {
+  const checkRates = async (useCustomParcel = false) => {
     setLoadingRates(true);
     setPickerOpen(true);
     try {
       const res = await adminFetchJson<{
         parcel: ParcelDimensions;
+        pincodeInfo?: typeof pincodeInfo;
+        recommendedSelection?: { selected?: ServiceabilityQuote | null; reason?: string };
         quotes: ServiceabilityQuote[];
         errors: ProviderQuoteError[];
       }>("/api/admin/logistics/rates", {
         method: "POST",
-        body: JSON.stringify({ orderId })
+        body: JSON.stringify(useCustomParcel ? { orderId, parcel: buildParcel() } : { orderId })
       });
-      if (res.parcel) {
+      if (res.parcel && !useCustomParcel) {
         setWeightKg((res.parcel.weightGrams / 1000).toFixed(2));
         setLengthCm(String(res.parcel.lengthCm));
         setBreadthCm(String(res.parcel.breadthCm));
         setHeightCm(String(res.parcel.heightCm));
       }
+      setPincodeInfo(res.pincodeInfo ?? null);
+      setSelectionHint(
+        res.recommendedSelection?.selected
+          ? `Auto-strategy (${res.recommendedSelection.reason}): ${res.recommendedSelection.selected.courierName} @ ${inr(res.recommendedSelection.selected.rateInr)}`
+          : null
+      );
       setQuotes(res.quotes ?? []);
       setQuoteErrors(res.errors ?? []);
       if ((res.quotes ?? []).length === 0 && (res.errors ?? []).length === 0) {
@@ -413,10 +430,10 @@ export function Order3plDispatchPanel({
                   size="sm"
                   loading={loadingRates}
                   disabled={loadingRates}
-                  onClick={() => void checkRates()}
+                  onClick={() => void checkRates(true)}
                   className="rounded-full px-4"
                 >
-                  Check Rates
+                  Check Live Rates &amp; Pincode
                 </Button>
                 <Button
                   type="button"
@@ -453,6 +470,22 @@ export function Order3plDispatchPanel({
                   Book Amazon
                 </Button>
               </div>
+
+              {(pincodeInfo || selectionHint) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-subtle/50 px-3 py-2 text-caption">
+                  {pincodeInfo && (
+                    <span>
+                      <strong>PIN {pincodeInfo.postcode}:</strong>{" "}
+                      {[pincodeInfo.city, pincodeInfo.state].filter(Boolean).join(", ") || "India"} &middot;{" "}
+                      <span className={pincodeInfo.serviceable ? "font-semibold text-emerald-700" : "font-semibold text-rose-700"}>
+                        {pincodeInfo.serviceable ? "Serviceable" : "Unserviceable"}
+                      </span>
+                      {pincodeInfo.codAvailable ? " · COD OK" : " · Prepaid only"}
+                    </span>
+                  )}
+                  {selectionHint && <span className="font-medium text-ink">{selectionHint}</span>}
+                </div>
+              )}
 
               {quoteErrors.length > 0 && (
                 <div className="rounded-xl bg-amber-50 p-2.5 text-caption text-amber-900">

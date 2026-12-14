@@ -82,6 +82,27 @@ export interface BookedShipmentOutput {
   raw: unknown;
 }
 
+export interface PincodeDetailsOutput {
+  postcode: string;
+  city: string | null;
+  state: string | null;
+  serviceable: boolean;
+  codAvailable: boolean;
+  courierCount: number;
+  source: string;
+}
+
+export interface ShiprocketPickupLocation {
+  id?: number;
+  pickupLocation: string;
+  pinCode: string;
+  city: string;
+  state: string;
+  address: string;
+  phone: string;
+  status?: number;
+}
+
 export interface LiveTrackingOutput {
   provider: LogisticsProviderId;
   awb: string;
@@ -441,21 +462,47 @@ function simulateTrack(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Shiprocket Live API Adapter                                                */
+/* Shiprocket API Adapter (Supports both Sandbox Test Creds & Live Creds)     */
 /* -------------------------------------------------------------------------- */
+
+const DEFAULT_SHIPROCKET_BASE = "https://apiv2.shiprocket.in/v1/external";
+
+export function shiprocketBaseUrl(creds: Record<string, string>): string {
+  const custom = (creds.apiBaseUrl ?? "").trim().replace(/\/+$/, "");
+  if (!custom) return DEFAULT_SHIPROCKET_BASE;
+  return custom.endsWith("/v1/external") ? custom : `${custom}/v1/external`;
+}
+
+export function shouldUseRealProviderApi(cfg: ProviderConfigRecord): boolean {
+  if (cfg.mode === "live") return true;
+  const flag = (cfg.credentials.useRealApiInSandbox ?? "").trim().toLowerCase();
+  if (flag === "false" || flag === "0" || flag === "no") return false;
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
+  if (adapter === "shiprocket") {
+    return Boolean(cfg.credentials.email?.trim() && cfg.credentials.password?.trim());
+  }
+  if (adapter === "delhivery") {
+    return flag === "true" && Boolean(cfg.credentials.apiToken?.trim());
+  }
+  if (adapter === "amazon_shipping") {
+    return flag === "true" && Boolean(cfg.credentials.clientId?.trim() && cfg.credentials.refreshToken?.trim());
+  }
+  return flag === "true" && Boolean(cfg.credentials.bookUrl?.trim());
+}
 
 async function shiprocketToken(creds: Record<string, string>): Promise<string> {
   const email = (creds.email ?? "").trim();
   const password = (creds.password ?? "").trim();
+  const base = shiprocketBaseUrl(creds);
   if (!email || !password) {
-    throw new Error("Shiprocket API email & password are required in Live mode.");
+    throw new Error("Shiprocket API User email & password are required.");
   }
-  const cacheKey = `${email}:${password.slice(0, 4)}`;
+  const cacheKey = `${base}:${email}:${password.slice(0, 4)}`;
   const cached = shiprocketTokenCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.token;
   }
-  const res = await fetch("https://apiv2.shiprocket.in/v1/external/auth/login", {
+  const res = await fetch(`${base}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password })
@@ -468,29 +515,92 @@ async function shiprocketToken(creds: Record<string, string>): Promise<string> {
   return json.token;
 }
 
+export async function shiprocketPickupLocations(creds: Record<string, string>): Promise<ShiprocketPickupLocation[]> {
+  const token = await shiprocketToken(creds);
+  const base = shiprocketBaseUrl(creds);
+  const res = await fetch(`${base}/settings/company/pickup`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Shiprocket pickup lookup failed: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as {
+    data?: {
+      shipping_address?: {
+        id?: number;
+        pickup_location?: string;
+        pin_code?: string;
+        city?: string;
+        state?: string;
+        address?: string;
+        phone?: string;
+        status?: number;
+      }[];
+    };
+  };
+  return (json.data?.shipping_address ?? []).map((a) => ({
+    id: a.id,
+    pickupLocation: String(a.pickup_location ?? ""),
+    pinCode: String(a.pin_code ?? ""),
+    city: String(a.city ?? ""),
+    state: String(a.state ?? ""),
+    address: String(a.address ?? ""),
+    phone: String(a.phone ?? ""),
+    status: a.status
+  }));
+}
+
+export async function shiprocketPostcodeLookup(
+  creds: Record<string, string>,
+  postcode: string
+): Promise<{ city: string | null; state: string | null } | null> {
+  const token = await shiprocketToken(creds);
+  const base = shiprocketBaseUrl(creds);
+  const res = await fetch(`${base}/open/postcode/details?postcode=${encodeURIComponent(postcode)}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+  }).catch(() => null);
+  if (!res || !res.ok) return null;
+  const json = (await res.json().catch(() => ({}))) as {
+    postcode_details?: { city?: string; district?: string; state?: string };
+  };
+  const d = json.postcode_details;
+  if (!d) return null;
+  return {
+    city: String(d.city ?? d.district ?? "").trim() || null,
+    state: String(d.state ?? "").trim() || null
+  };
+}
+
 async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput): Promise<ServiceabilityQuote[]> {
   const token = await shiprocketToken(cfg.credentials);
+  const base = shiprocketBaseUrl(cfg.credentials);
   const billKg = chargeableWeightKg(input.parcel);
   const qs = new URLSearchParams({
     pickup_postcode: input.pickupPincode,
     delivery_postcode: input.deliveryPincode,
     weight: String(billKg),
     cod: input.isCod ? "1" : "0",
-    declared_value: String(Math.round(input.declaredValueInr || 1000))
+    declared_value: String(Math.round(input.declaredValueInr || 1000)),
+    length: String(Math.max(1, Math.round(input.parcel.lengthCm))),
+    breadth: String(Math.max(1, Math.round(input.parcel.breadthCm))),
+    height: String(Math.max(1, Math.round(input.parcel.heightCm)))
   });
-  const res = await fetch(`https://apiv2.shiprocket.in/v1/external/courier/serviceability/?${qs.toString()}`, {
-    headers: { Authorization: `Bearer ${token}` }
+  const res = await fetch(`${base}/courier/serviceability/?${qs.toString()}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`Shiprocket serviceability error: ${sanitizeJsonError(res.status, text)}`);
   const json = JSON.parse(text) as {
     data?: {
       recommended_courier_company_id?: number;
+      shiprocket_recommended_courier_id?: number;
       available_courier_companies?: {
         courier_company_id: number;
         courier_name: string;
         rate: number;
         freight_charge?: number;
+        cod_charges?: number;
+        rto_charges?: number;
+        min_weight?: number | string;
         cod?: number;
         estimated_delivery_days?: string | number;
         etd?: string;
@@ -500,15 +610,19 @@ async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput
     };
   };
   const companies = json.data?.available_courier_companies ?? [];
-  const recId = json.data?.recommended_courier_company_id;
-  return companies.slice(0, 12).map((c) => ({
+  const recId = json.data?.recommended_courier_company_id ?? json.data?.shiprocket_recommended_courier_id;
+  return companies.slice(0, 25).map((c) => ({
     provider: cfg.id,
     providerName: cfg.name,
-    mode: "live",
+    mode: cfg.mode,
     courierCode: String(c.courier_company_id),
     courierName: `Shiprocket · ${c.courier_name}`,
     serviceName: c.is_surface ? "Surface" : "Air Express",
     rateInr: Math.round((Number(c.rate ?? c.freight_charge ?? 0)) * 100) / 100,
+    freightChargeInr: c.freight_charge !== undefined ? Number(c.freight_charge) : null,
+    codChargeInr: c.cod_charges !== undefined ? Number(c.cod_charges) : null,
+    rtoChargeInr: c.rto_charges !== undefined ? Number(c.rto_charges) : null,
+    minWeightKg: c.min_weight !== undefined ? Number(c.min_weight) || null : null,
     codAvailable: c.cod === 1 || !input.isCod,
     prepaidAvailable: true,
     estimatedDays: c.estimated_delivery_days ? Number(c.estimated_delivery_days) || null : null,
@@ -525,6 +639,7 @@ async function shiprocketBook(
   settings: LogisticsSettings
 ): Promise<BookedShipmentOutput> {
   const token = await shiprocketToken(cfg.credentials);
+  const base = shiprocketBaseUrl(cfg.credentials);
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
   const pickupLocation = cfg.credentials.pickupLocation?.trim() || settings.pickupName || "Primary";
 
@@ -559,7 +674,7 @@ async function shiprocketBook(
     weight: Math.max(0.5, Math.round((input.parcel.weightGrams / 1000) * 100) / 100)
   };
 
-  const createRes = await fetch("https://apiv2.shiprocket.in/v1/external/orders/create/adhoc", {
+  const createRes = await fetch(`${base}/orders/create/adhoc`, {
     method: "POST",
     headers,
     body: JSON.stringify(orderPayload)
@@ -571,7 +686,7 @@ async function shiprocketBook(
     throw new Error(`Shiprocket did not return shipment_id: ${created.message || createTxt.slice(0, 180)}`);
   }
 
-  const awbRes = await fetch("https://apiv2.shiprocket.in/v1/external/courier/assign/awb", {
+  const awbRes = await fetch(`${base}/courier/assign/awb`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -600,7 +715,7 @@ async function shiprocketBook(
 
   let pickupToken: string | null = null;
   if (input.schedulePickup !== false) {
-    const pkpRes = await fetch("https://apiv2.shiprocket.in/v1/external/courier/generate/pickup", {
+    const pkpRes = await fetch(`${base}/courier/generate/pickup`, {
       method: "POST",
       headers,
       body: JSON.stringify({ shipment_id: [created.shipment_id] })
@@ -611,15 +726,29 @@ async function shiprocketBook(
     }
   }
 
+  const [lblRes, manRes] = await Promise.all([
+    fetch(`${base}/courier/generate/label`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shipment_id: [created.shipment_id] })
+    }).catch(() => null),
+    fetch(`${base}/manifests/generate`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shipment_id: [created.shipment_id] })
+    }).catch(() => null)
+  ]);
+
   let labelUrl: string | null = null;
-  const lblRes = await fetch("https://apiv2.shiprocket.in/v1/external/courier/generate/label", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ shipment_id: [created.shipment_id] })
-  }).catch(() => null);
   if (lblRes?.ok) {
     const lblJson = (await lblRes.json().catch(() => ({}))) as { label_url?: string };
     labelUrl = lblJson.label_url ?? null;
+  }
+
+  let manifestUrl: string | null = null;
+  if (manRes?.ok) {
+    const manJson = (await manRes.json().catch(() => ({}))) as { manifest_url?: string };
+    manifestUrl = manJson.manifest_url ?? null;
   }
 
   return {
@@ -634,7 +763,7 @@ async function shiprocketBook(
     providerOrderId: String(created.order_id ?? input.orderNumber),
     providerShipmentId: String(created.shipment_id),
     labelUrl,
-    manifestUrl: null,
+    manifestUrl,
     pickupToken,
     shippingCostInr: awbJson.response?.data?.freight_charges ?? null,
     etaFrom: null,
@@ -645,7 +774,8 @@ async function shiprocketBook(
 
 async function shiprocketTrack(cfg: ProviderConfigRecord, awb: string): Promise<LiveTrackingOutput> {
   const token = await shiprocketToken(cfg.credentials);
-  const res = await fetch(`https://apiv2.shiprocket.in/v1/external/courier/track/awb/${encodeURIComponent(awb)}`, {
+  const base = shiprocketBaseUrl(cfg.credentials);
+  const res = await fetch(`${base}/courier/track/awb/${encodeURIComponent(awb)}`, {
     headers: { Authorization: `Bearer ${token}` }
   });
   const text = await res.text();
@@ -683,15 +813,40 @@ async function shiprocketTrack(cfg: ProviderConfigRecord, awb: string): Promise<
   };
 }
 
-async function shiprocketCancel(cfg: ProviderConfigRecord, awb: string): Promise<void> {
+async function shiprocketCancel(
+  cfg: ProviderConfigRecord,
+  awb: string,
+  providerOrderId?: string | null
+): Promise<void> {
   const token = await shiprocketToken(cfg.credentials);
-  const res = await fetch("https://apiv2.shiprocket.in/v1/external/orders/cancel/shipment/awbs", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ awbs: [awb] })
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`Shiprocket cancel failed: ${sanitizeJsonError(res.status, text)}`);
+  const base = shiprocketBaseUrl(cfg.credentials);
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+
+  if (awb) {
+    const res = await fetch(`${base}/orders/cancel/shipment/awbs`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ awbs: [awb] })
+    });
+    const text = await res.text();
+    if (res.ok) return;
+    if (!providerOrderId) {
+      throw new Error(`Shiprocket cancel failed: ${sanitizeJsonError(res.status, text)}`);
+    }
+  }
+
+  if (providerOrderId) {
+    const numId = Number(providerOrderId);
+    const ordRes = await fetch(`${base}/orders/cancel`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ids: [Number.isFinite(numId) ? numId : providerOrderId] })
+    });
+    const ordTxt = await ordRes.text();
+    if (!ordRes.ok) {
+      throw new Error(`Shiprocket order cancel failed: ${sanitizeJsonError(ordRes.status, ordTxt)}`);
+    }
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1431,17 +1586,29 @@ async function customCancel(
 /* Unified Dispatch API                                                       */
 /* -------------------------------------------------------------------------- */
 
-export async function testProviderConnection(cfg: ProviderConfigRecord): Promise<{ ok: boolean; message: string }> {
+export async function testProviderConnection(
+  cfg: ProviderConfigRecord
+): Promise<{ ok: boolean; message: string; pickupLocations?: ShiprocketPickupLocation[] }> {
   const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
-  if (cfg.mode === "sandbox") {
+  if (!shouldUseRealProviderApi(cfg)) {
     return {
       ok: true,
-      message: `${cfg.name} is running in Sandbox Simulation mode (safe test quotes, AWBs & tracking). Add live keys and switch to Live when ready.`
+      message: `${cfg.name} is running in Offline Sandbox Simulator mode (no keys configured or Use Real API disabled).`
     };
   }
   if (adapter === "shiprocket") {
-    await shiprocketToken(cfg.credentials);
-    return { ok: true, message: `${cfg.name} Live authentication succeeded and Bearer token acquired.` };
+    const locations = await shiprocketPickupLocations(cfg.credentials);
+    const summary = locations.length
+      ? ` Found ${locations.length} pickup location${locations.length === 1 ? "" : "s"} (${locations
+          .slice(0, 3)
+          .map((l) => `${l.pickupLocation} · ${l.pinCode}`)
+          .join(", ")}).`
+      : " Connected! Remember to configure a Pickup Address inside Shiprocket Settings.";
+    return {
+      ok: true,
+      message: `${cfg.name} (${cfg.mode === "sandbox" ? "Sandbox API Test" : "Live API"}) authenticated!${summary}`,
+      pickupLocations: locations
+    };
   }
   if (adapter === "delhivery") {
     const token = delhiveryToken(cfg.credentials);
@@ -1465,7 +1632,7 @@ export async function fetchProviderRates(
   input: RateLookupInput,
   settings: LogisticsSettings
 ): Promise<ServiceabilityQuote[]> {
-  if (cfg.mode === "sandbox") return simulateRates(cfg, input);
+  if (!shouldUseRealProviderApi(cfg)) return simulateRates(cfg, input);
   const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   if (adapter === "shiprocket") return shiprocketRates(cfg, input);
   if (adapter === "delhivery") return delhiveryRates(cfg, input);
@@ -1478,7 +1645,7 @@ export async function bookWithProvider(
   input: BookShipmentInput,
   settings: LogisticsSettings
 ): Promise<BookedShipmentOutput> {
-  if (cfg.mode === "sandbox") return simulateBook(cfg, input, settings);
+  if (!shouldUseRealProviderApi(cfg)) return simulateBook(cfg, input, settings);
   const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   if (adapter === "shiprocket") return shiprocketBook(cfg, input, settings);
   if (adapter === "delhivery") return delhiveryBook(cfg, input, settings);
@@ -1491,7 +1658,7 @@ export async function trackWithProvider(
   awb: string,
   currentStatus?: string | null
 ): Promise<LiveTrackingOutput> {
-  if (cfg.mode === "sandbox") return simulateTrack(cfg, awb, currentStatus);
+  if (!shouldUseRealProviderApi(cfg)) return simulateTrack(cfg, awb, currentStatus);
   const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
   if (adapter === "shiprocket") return shiprocketTrack(cfg, awb);
   if (adapter === "delhivery") return delhiveryTrack(cfg, awb);
@@ -1503,11 +1670,11 @@ export async function cancelWithProvider(
   cfg: ProviderConfigRecord,
   awb: string,
   providerShipmentId?: string | null,
-  options?: { action?: "cancel" | "rto"; reason?: string }
+  options?: { action?: "cancel" | "rto"; reason?: string; providerOrderId?: string | null }
 ): Promise<void> {
-  if (cfg.mode === "sandbox") return;
+  if (!shouldUseRealProviderApi(cfg)) return;
   const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
-  if (adapter === "shiprocket") return shiprocketCancel(cfg, awb);
+  if (adapter === "shiprocket") return shiprocketCancel(cfg, awb, options?.providerOrderId);
   if (adapter === "delhivery") return delhiveryCancel(cfg, awb);
   if (adapter === "amazon_shipping") return amazonCancel(cfg, providerShipmentId || awb);
   return customCancel(cfg, awb, options);

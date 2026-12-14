@@ -1,39 +1,20 @@
 import { NextResponse } from "next/server";
 import {
   estimateParcelForItems,
-  type LogisticsSettings,
+  selectCourierQuoteWithReason,
   type ParcelDimensions,
   type ServiceabilityQuote
 } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
+import { bookWithProvider, fetchProviderRates } from "@/lib/server/logistics/providers";
 import {
-  bookWithProvider,
-  fetchProviderRates,
-  type ProviderConfigRecord
-} from "@/lib/server/logistics/providers";
-import { adminBearerClient, bearerFromRequest, loadLogisticsState } from "@/lib/server/logistics/store";
+  adminBearerClient,
+  bearerFromRequest,
+  fetchVariantDimensionsMap,
+  loadLogisticsState
+} from "@/lib/server/logistics/store";
 
 export const dynamic = "force-dynamic";
-
-function selectQuoteForRule(
-  quotes: ServiceabilityQuote[],
-  settings: LogisticsSettings,
-  providers: ProviderConfigRecord[]
-): ServiceabilityQuote | null {
-  if (quotes.length === 0) return null;
-  if (settings.autoCourierRule === "fastest") {
-    return [...quotes].sort((a, b) => (a.estimatedDays ?? 99) - (b.estimatedDays ?? 99) || a.rateInr - b.rateInr)[0];
-  }
-  if (settings.autoCourierRule === "default_provider") {
-    const forDef = quotes.filter((q) => q.provider === settings.defaultProvider);
-    if (forDef.length > 0) return [...forDef].sort((a, b) => a.rateInr - b.rateInr)[0];
-    for (const p of providers) {
-      const hit = quotes.filter((q) => q.provider === p.id);
-      if (hit.length > 0) return [...hit].sort((a, b) => a.rateInr - b.rateInr)[0];
-    }
-  }
-  return [...quotes].sort((a, b) => (a.rateInr || 999999) - (b.rateInr || 999999))[0];
-}
 
 export async function POST(request: Request) {
   const auth = await verifyCallerAdmin(request);
@@ -100,7 +81,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, processed: 0, assigned: [], failed: [] });
   }
 
-  const assigned: { orderId: string; orderNumber: string; awb: string; carrier: string }[] = [];
+  const assigned: {
+    orderId: string;
+    orderNumber: string;
+    awb: string;
+    carrier: string;
+    shippingCostInr: number | null;
+    strategyReason: string;
+  }[] = [];
   const failed: { orderId: string; orderNumber: string; error: string }[] = [];
 
   for (const o of orders) {
@@ -149,20 +137,20 @@ export async function POST(request: Request) {
       }[];
 
       const varIds = items.map((i) => i.variant_id).filter(Boolean) as string[];
-      const wMap = new Map<string, number>();
-      if (varIds.length > 0) {
-        const { data: vRows } = await client.from("product_variants").select("id,weight_g").in("id", varIds);
-        for (const vr of (vRows ?? []) as { id: string; weight_g: number | null }[]) {
-          if (vr.weight_g && vr.weight_g > 0) wMap.set(vr.id, vr.weight_g);
-        }
-      }
+      const boxMap = await fetchVariantDimensionsMap(client, varIds);
 
       const parcel: ParcelDimensions = estimateParcelForItems(
-        items.map((it) => ({
-          quantity: it.quantity,
-          variant_label: it.variant_label,
-          weight_g: it.variant_id ? wMap.get(it.variant_id) ?? null : null
-        })),
+        items.map((it) => {
+          const box = it.variant_id ? boxMap.get(it.variant_id) : undefined;
+          return {
+            quantity: it.quantity,
+            variant_label: it.variant_label,
+            weight_g: box?.weight_g ?? null,
+            length_cm: box?.length_cm ?? null,
+            breadth_cm: box?.breadth_cm ?? null,
+            height_cm: box?.height_cm ?? null
+          };
+        }),
         state.settings
       );
 
@@ -188,7 +176,8 @@ export async function POST(request: Request) {
         if (r.status === "fulfilled") allQuotes.push(...r.value);
       }
 
-      const chosen = selectQuoteForRule(allQuotes, state.settings, enabledProviders);
+      const selection = selectCourierQuoteWithReason(allQuotes, state.settings, enabledProviders);
+      const chosen = selection.selected;
       const provCfg =
         (chosen ? enabledProviders.find((p) => p.id === chosen.provider) : null) ??
         enabledProviders.find((p) => p.id === state.settings.defaultProvider) ??
@@ -248,12 +237,19 @@ export async function POST(request: Request) {
         p_eta_from: booked.etaFrom,
         p_eta_to: booked.etaTo,
         p_note: body.forceImmediate
-          ? `Assigned via 3PL (${provCfg.name})`
-          : `Auto-assigned via ${provCfg.name} after cancellation window`,
+          ? `Assigned via 3PL (${provCfg.name}) · ${selection.reason}`
+          : `Auto-assigned via ${provCfg.name} (${selection.reason})`,
         p_provider_payload: booked.raw
       });
 
-      assigned.push({ orderId: o.id, orderNumber: o.order_number, awb: booked.awb, carrier: booked.carrierName });
+      assigned.push({
+        orderId: o.id,
+        orderNumber: o.order_number,
+        awb: booked.awb,
+        carrier: booked.carrierName,
+        shippingCostInr: booked.shippingCostInr ?? chosen?.rateInr ?? null,
+        strategyReason: selection.reason
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Auto-dispatch failed";
       await client

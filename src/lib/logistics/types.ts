@@ -40,7 +40,9 @@ export const LOGISTICS_PROVIDER_CATALOG: Record<BuiltinAdapterId, LogisticsProvi
       { key: "email", label: "API User Email", placeholder: "api-user@company.com", requiredInLive: true, hint: "Create an API user in Shiprocket Settings → API → Configure" },
       { key: "password", label: "API User Password", placeholder: "••••••••", secret: true, requiredInLive: true },
       { key: "pickupLocation", label: "Pickup Location Nickname", placeholder: "Primary", hint: "Must match your Shiprocket Pickup Address nickname" },
-      { key: "channelId", label: "Channel ID (optional)", placeholder: "e.g. 123456" }
+      { key: "channelId", label: "Channel ID (optional)", placeholder: "e.g. 123456" },
+      { key: "useRealApiInSandbox", label: "Call Real Shiprocket API in Sandbox", placeholder: "true", hint: "Set 'true' to run live API calls with your Shiprocket Sandbox/Test keys instead of local mock simulator" },
+      { key: "apiBaseUrl", label: "API Base URL (optional)", placeholder: "https://apiv2.shiprocket.in/v1/external", hint: "Leave empty for standard Shiprocket v2 endpoint" }
     ]
   },
   delhivery: {
@@ -125,8 +127,23 @@ export function getProviderCatalogMeta(
 
 export type DefaultFulfilmentMode = "auto_after_cancel_window" | "manual" | "auto_immediate";
 export type OrderFulfilmentOverride = "inherit" | "manual" | "auto_api";
-export type AutoCourierRule = "cheapest" | "fastest" | "default_provider";
+export type AutoCourierRule =
+  | "cheapest"
+  | "fastest"
+  | "best_rated"
+  | "recommended"
+  | "preferred_courier"
+  | "default_provider";
 export type AutoDispatchState = "none" | "waiting_window" | "ready" | "assigned" | "skipped_manual" | "failed";
+
+export const AUTO_COURIER_RULE_OPTIONS: { value: AutoCourierRule; label: string; description: string }[] = [
+  { value: "cheapest", label: "Cheapest Rate", description: "Always assigns the lowest freight quote from active APIs" },
+  { value: "fastest", label: "Fastest Delivery (ETD)", description: "Assigns the shortest estimated delivery time" },
+  { value: "best_rated", label: "Highest Courier Rating", description: "Picks top-rated courier partner (Shiprocket rating)" },
+  { value: "recommended", label: "Provider Recommended", description: "Follows Shiprocket's AI recommended courier ID" },
+  { value: "preferred_courier", label: "My Preferred Courier Priority", description: "Matches your ordered courier preference list first" },
+  { value: "default_provider", label: "Primary 3PL Partner", description: "Always prefers your primary logistics provider first" }
+];
 
 export interface LogisticsSettings {
   pickupName: string;
@@ -159,6 +176,8 @@ export interface LogisticsSettings {
   autoDispatchDelayMinutes: number;
   /** How auto-dispatch picks a courier across enabled 3PL providers */
   autoCourierRule: AutoCourierRule;
+  /** Comma-separated courier preference order (used when autoCourierRule = preferred_courier) */
+  preferredCourierNames: string;
   /** Automatically request carrier pickup when auto-booking AWB */
   autoSchedulePickup: boolean;
 }
@@ -188,6 +207,7 @@ export const DEFAULT_LOGISTICS_SETTINGS: LogisticsSettings = {
   useCancelWindowForAutoDispatch: true,
   autoDispatchDelayMinutes: 60,
   autoCourierRule: "cheapest",
+  preferredCourierNames: "Delhivery, Blue Dart, Xpressbees",
   autoSchedulePickup: true
 };
 
@@ -242,9 +262,18 @@ export function normalizeLogisticsSettings(raw: unknown): LogisticsSettings {
       Math.round(num("autoDispatchDelayMinutes", DEFAULT_LOGISTICS_SETTINGS.autoDispatchDelayMinutes, 0))
     ),
     autoCourierRule:
-      rawRule === "fastest" || rawRule === "default_provider" || rawRule === "cheapest"
+      rawRule === "fastest" ||
+      rawRule === "best_rated" ||
+      rawRule === "recommended" ||
+      rawRule === "preferred_courier" ||
+      rawRule === "default_provider" ||
+      rawRule === "cheapest"
         ? rawRule
         : DEFAULT_LOGISTICS_SETTINGS.autoCourierRule,
+    preferredCourierNames:
+      typeof r.preferredCourierNames === "string"
+        ? r.preferredCourierNames.trim()
+        : DEFAULT_LOGISTICS_SETTINGS.preferredCourierNames,
     autoSchedulePickup:
       typeof r.autoSchedulePickup === "boolean" ? r.autoSchedulePickup : DEFAULT_LOGISTICS_SETTINGS.autoSchedulePickup
   };
@@ -266,6 +295,10 @@ export interface ServiceabilityQuote {
   courierName: string;
   serviceName: string;
   rateInr: number;
+  freightChargeInr?: number | null;
+  codChargeInr?: number | null;
+  rtoChargeInr?: number | null;
+  minWeightKg?: number | null;
   codAvailable: boolean;
   prepaidAvailable: boolean;
   estimatedDays: number | null;
@@ -273,6 +306,123 @@ export interface ServiceabilityQuote {
   rating?: number | null;
   isSurface?: boolean;
   recommended?: boolean;
+}
+
+export interface CourierSelectionResult {
+  selected: ServiceabilityQuote | null;
+  strategyUsed: AutoCourierRule;
+  matchedPreference: string | null;
+  reason: string;
+}
+
+export function selectCourierQuoteWithReason(
+  quotes: ServiceabilityQuote[],
+  settings: LogisticsSettings,
+  providers: { id: string }[]
+): CourierSelectionResult {
+  const rule = settings.autoCourierRule;
+  if (quotes.length === 0) {
+    return { selected: null, strategyUsed: rule, matchedPreference: null, reason: "No serviceable quotes available" };
+  }
+  const byRate = (a: ServiceabilityQuote, b: ServiceabilityQuote) =>
+    (a.rateInr || 999999) - (b.rateInr || 999999) || (a.estimatedDays ?? 99) - (b.estimatedDays ?? 99);
+
+  if (rule === "preferred_courier" && settings.preferredCourierNames.trim()) {
+    const prefs = settings.preferredCourierNames
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    for (const pref of prefs) {
+      const matches = quotes.filter(
+        (q) => q.courierName.toLowerCase().includes(pref) || q.serviceName.toLowerCase().includes(pref)
+      );
+      if (matches.length > 0) {
+        const picked = [...matches].sort(byRate)[0];
+        return {
+          selected: picked,
+          strategyUsed: rule,
+          matchedPreference: pref,
+          reason: `Matched preferred courier "${pref}"`
+        };
+      }
+    }
+    const fb = [...quotes].sort(byRate)[0];
+    return {
+      selected: fb,
+      strategyUsed: rule,
+      matchedPreference: null,
+      reason: "Preferred couriers unavailable on this lane — fell back to lowest rate"
+    };
+  }
+
+  if (rule === "recommended") {
+    const recs = quotes.filter((q) => q.recommended);
+    if (recs.length > 0) {
+      const picked = [...recs].sort(byRate)[0];
+      return {
+        selected: picked,
+        strategyUsed: rule,
+        matchedPreference: null,
+        reason: "Selected by provider recommendation API"
+      };
+    }
+  }
+
+  if (rule === "best_rated") {
+    const withRatings = quotes.filter((q) => typeof q.rating === "number" && q.rating > 0);
+    if (withRatings.length > 0) {
+      const picked = [...withRatings].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || byRate(a, b))[0];
+      return {
+        selected: picked,
+        strategyUsed: rule,
+        matchedPreference: null,
+        reason: `Highest rating (${picked.rating?.toFixed(1)}★)`
+      };
+    }
+  }
+
+  if (rule === "fastest") {
+    const picked = [...quotes].sort(
+      (a, b) => (a.estimatedDays ?? 99) - (b.estimatedDays ?? 99) || byRate(a, b)
+    )[0];
+    return {
+      selected: picked,
+      strategyUsed: rule,
+      matchedPreference: null,
+      reason: picked.estimatedDays ? `Fastest ETA (${picked.estimatedDays} days)` : "Fastest available option"
+    };
+  }
+
+  if (rule === "default_provider") {
+    const forDef = quotes.filter((q) => q.provider === settings.defaultProvider);
+    if (forDef.length > 0) {
+      return {
+        selected: [...forDef].sort(byRate)[0],
+        strategyUsed: rule,
+        matchedPreference: settings.defaultProvider,
+        reason: `Primary partner (${settings.defaultProvider})`
+      };
+    }
+    for (const p of providers) {
+      const hit = quotes.filter((q) => q.provider === p.id);
+      if (hit.length > 0) {
+        return {
+          selected: [...hit].sort(byRate)[0],
+          strategyUsed: rule,
+          matchedPreference: p.id,
+          reason: `Priority partner fallback (${p.id})`
+        };
+      }
+    }
+  }
+
+  const cheapest = [...quotes].sort(byRate)[0];
+  return {
+    selected: cheapest,
+    strategyUsed: rule,
+    matchedPreference: null,
+    reason: cheapest.rateInr > 0 ? `Lowest rate (₹${cheapest.rateInr})` : "Lowest rate available"
+  };
 }
 
 export interface ProviderQuoteError {
@@ -291,12 +441,51 @@ export interface ParcelDimensions {
 const SIZE_FT_RE = /(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(?:ft|feet)?/i;
 const SIZE_MM_CM_RE = /(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(cm|mm)/i;
 
+export function estimateSingleItemParcelDefaults(
+  sizeLabel: string | null | undefined,
+  paddingCm = 5
+): { weight_g: number; length_cm: number; breadth_cm: number; height_cm: number } {
+  const lbl = String(sizeLabel ?? "");
+  let wCm = 60;
+  let lCm = 90;
+  const mmMatch = lbl.match(SIZE_MM_CM_RE);
+  const ftMatch = !mmMatch ? lbl.match(SIZE_FT_RE) : null;
+
+  if (mmMatch) {
+    const a = Number(mmMatch[1]);
+    const b = Number(mmMatch[2]);
+    const factor = mmMatch[3].toLowerCase() === "mm" ? 0.1 : 1;
+    lCm = Math.max(a, b) * factor;
+    wCm = Math.min(a, b) * factor;
+  } else if (ftMatch) {
+    const a = Number(ftMatch[1]);
+    const b = Number(ftMatch[2]);
+    lCm = Math.max(a, b) * 30.48;
+    wCm = Math.min(a, b) * 30.48;
+  }
+  const areaSqFt = (lCm * wCm) / 929.03;
+  return {
+    weight_g: Math.max(850, Math.round(areaSqFt * 650 + 450)),
+    length_cm: Math.max(15, Math.round(lCm + paddingCm)),
+    breadth_cm: Math.max(15, Math.round(wCm + paddingCm)),
+    height_cm: 6
+  };
+}
+
 /**
- * Estimates real parcel dimensions & weight for Plusmark boards when explicit
- * variant weights are missing, factoring in flat board size + box padding.
+ * Computes real parcel dimensions & weight for Plusmark items, preferring explicit
+ * variant weight/dimensions (`weight_g`, `length_cm`, `breadth_cm`, `height_cm`)
+ * and falling back to size-label board estimates + box padding when unset.
  */
 export function estimateParcelForItems(
-  items: { quantity: number; variant_label?: string | null; weight_g?: number | null }[],
+  items: {
+    quantity: number;
+    variant_label?: string | null;
+    weight_g?: number | null;
+    length_cm?: number | null;
+    breadth_cm?: number | null;
+    height_cm?: number | null;
+  }[],
   settings: LogisticsSettings
 ): ParcelDimensions {
   if (!items || items.length === 0) {
@@ -312,42 +501,39 @@ export function estimateParcelForItems(
   let maxL = 0;
   let maxB = 0;
   let totalH = 0;
+  let hasExplicitHeight = false;
 
   for (const item of items) {
     const qty = Math.max(1, Number(item.quantity) || 1);
-    const lbl = String(item.variant_label ?? "");
+    const est = estimateSingleItemParcelDefaults(item.variant_label, settings.packagePaddingCm);
 
-    let wCm = 60;
-    let lCm = 90;
-    const mmMatch = lbl.match(SIZE_MM_CM_RE);
-    const ftMatch = !mmMatch ? lbl.match(SIZE_FT_RE) : null;
+    const itemL =
+      item.length_cm && Number(item.length_cm) > 0
+        ? Math.round(Number(item.length_cm))
+        : item.variant_label
+          ? est.length_cm
+          : settings.defaultLengthCm;
+    const itemB =
+      item.breadth_cm && Number(item.breadth_cm) > 0
+        ? Math.round(Number(item.breadth_cm))
+        : item.variant_label
+          ? est.breadth_cm
+          : settings.defaultBreadthCm;
 
-    if (mmMatch) {
-      const a = Number(mmMatch[1]);
-      const b = Number(mmMatch[2]);
-      const factor = mmMatch[3].toLowerCase() === "mm" ? 0.1 : 1;
-      lCm = Math.max(a, b) * factor;
-      wCm = Math.min(a, b) * factor;
-    } else if (ftMatch) {
-      const a = Number(ftMatch[1]);
-      const b = Number(ftMatch[2]);
-      lCm = Math.max(a, b) * 30.48;
-      wCm = Math.min(a, b) * 30.48;
+    maxL = Math.max(maxL, itemL);
+    maxB = Math.max(maxB, itemB);
+
+    if (item.height_cm && Number(item.height_cm) > 0) {
+      hasExplicitHeight = true;
+      totalH += Math.min(qty * Number(item.height_cm), 45);
     } else {
-      lCm = settings.defaultLengthCm;
-      wCm = settings.defaultBreadthCm;
+      totalH += Math.min(qty * 3.2, 24);
     }
-
-    maxL = Math.max(maxL, Math.round(lCm + settings.packagePaddingCm));
-    maxB = Math.max(maxB, Math.round(wCm + settings.packagePaddingCm));
-    totalH += Math.min(qty * 3.2, 24);
 
     if (item.weight_g && Number(item.weight_g) > 0) {
       totalWeightG += Number(item.weight_g) * qty;
     } else {
-      const areaSqFt = (lCm * wCm) / 929.03;
-      const unitWeightG = Math.max(850, Math.round(areaSqFt * 650 + 450));
-      totalWeightG += unitWeightG * qty;
+      totalWeightG += est.weight_g * qty;
     }
   }
 
@@ -355,7 +541,7 @@ export function estimateParcelForItems(
     weightGrams: Math.max(500, Math.round(totalWeightG || settings.defaultWeightGrams)),
     lengthCm: Math.max(15, maxL || settings.defaultLengthCm),
     breadthCm: Math.max(15, maxB || settings.defaultBreadthCm),
-    heightCm: Math.max(4, Math.min(90, Math.round(totalH + 3)))
+    heightCm: Math.max(4, Math.min(90, Math.round(hasExplicitHeight ? totalH : totalH + 3)))
   };
 }
 

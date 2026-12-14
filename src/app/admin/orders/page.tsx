@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { InlineOrderShippingManager } from "@/components/admin/InlineOrderShippingManager";
+import { adminFetchJson } from "@/components/admin/logistics-client";
 import {
   AdminOrderItemsCell,
   type OrderItemLineData,
@@ -257,6 +258,33 @@ function Orders() {
         p_note: null,
         p_notify: nextStatus === "packed"
       });
+      if (nextStatus === "ready_to_dispatch") {
+        const matched = (data?.rows ?? []).find((r) => r.id === orderId);
+        const effMode =
+          matched?.fulfilment_mode === "manual" ||
+          matched?.auto_dispatch_state === "skipped_manual" ||
+          ((!matched?.fulfilment_mode || matched.fulfilment_mode === "inherit") && globalDefaultMode === "manual")
+            ? "manual"
+            : "auto_api";
+        if (effMode === "auto_api" && (globalDefaultMode === "auto_immediate" || matched?.fulfilment_mode === "auto_api")) {
+          try {
+            const res = await adminFetchJson<{
+              assigned: { orderNumber: string; awb: string; carrier: string }[];
+              failed: { orderNumber: string; error: string }[];
+            }>("/api/admin/logistics/auto-dispatch", {
+              method: "POST",
+              body: JSON.stringify({ orderId, forceImmediate: true })
+            });
+            if (res.assigned && res.assigned.length > 0) {
+              toast.push(`Ready to Dispatch → Auto-Assigned ${res.assigned[0].carrier} · AWB ${res.assigned[0].awb}`, "success");
+              setReloadKey((k) => k + 1);
+              return;
+            }
+          } catch {
+            /* fall back to standard notice if 3PL error */
+          }
+        }
+      }
       toast.push(
         nextStatus === "ready_to_dispatch"
           ? "Marked Ready to dispatch — now unlocked for Shipping."

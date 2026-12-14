@@ -218,3 +218,52 @@ export async function loadLogisticsState(client: SupabaseClient): Promise<{
 
   return { tableAvailable, settings, providers, publicProviders };
 }
+
+export interface VariantBoxRecord {
+  id: string;
+  weight_g: number | null;
+  length_cm: number | null;
+  breadth_cm: number | null;
+  height_cm: number | null;
+}
+
+/**
+ * Loads parcel weight & optional box dimensions for order variants, gracefully falling back
+ * to weight_g only if migration 20270101000030 has not been applied on Postgres yet.
+ */
+export async function fetchVariantDimensionsMap(
+  client: SupabaseClient,
+  variantIds: string[]
+): Promise<Map<string, VariantBoxRecord>> {
+  const map = new Map<string, VariantBoxRecord>();
+  const cleanIds = Array.from(new Set(variantIds.filter(Boolean)));
+  if (cleanIds.length === 0) return map;
+
+  const fullRes = await client
+    .from("product_variants")
+    .select("id,weight_g,length_cm,breadth_cm,height_cm")
+    .in("id", cleanIds);
+
+  if (!fullRes.error) {
+    for (const r of (fullRes.data ?? []) as VariantBoxRecord[]) {
+      map.set(r.id, r);
+    }
+    return map;
+  }
+
+  // Fallback before migration 000030 is applied
+  const weightRes = await client
+    .from("product_variants")
+    .select("id,weight_g")
+    .in("id", cleanIds);
+  for (const r of (weightRes.data ?? []) as { id: string; weight_g: number | null }[]) {
+    map.set(r.id, {
+      id: r.id,
+      weight_g: r.weight_g,
+      length_cm: null,
+      breadth_cm: null,
+      height_cm: null
+    });
+  }
+  return map;
+}

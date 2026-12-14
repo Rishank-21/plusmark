@@ -30,6 +30,9 @@ export interface Variant {
   pack_qty: string;
   lead_time_days: string;
   weight_g: string;
+  length_cm: string;
+  breadth_cm: string;
+  height_cm: string;
   image_public_id: string;
 }
 

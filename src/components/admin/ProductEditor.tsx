@@ -45,6 +45,7 @@ import { calculateDiscountedPrice, computeDiscountPercent } from "@/lib/discount
 import { type FrameTierId, getProduct, isInternalFrameTag } from "@/lib/catalog";
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
+import { estimateSingleItemParcelDefaults } from "@/lib/logistics/types";
 import { classNames } from "@/lib/format";
 import { imageUrl, normalizeMediaInput } from "@/lib/media";
 import { useToast } from "@/state/toast";
@@ -414,6 +415,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
               pack_qty: "1",
               lead_time_days: v.lead_time_days ?? "",
               weight_g: v.weight_g ?? "",
+              length_cm: v.length_cm ?? "",
+              breadth_cm: v.breadth_cm ?? "",
+              height_cm: v.height_cm ?? "",
               image_public_id: v.image_public_id ?? ""
             }))
         );
@@ -574,7 +578,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             low_stock_threshold: "",
             pack_qty: "1",
             lead_time_days: "",
-            weight_g: "",
+            weight_g: String(estimateSingleItemParcelDefaults(sz.label).weight_g),
+            length_cm: String(estimateSingleItemParcelDefaults(sz.label).length_cm),
+            breadth_cm: String(estimateSingleItemParcelDefaults(sz.label).breadth_cm),
+            height_cm: String(estimateSingleItemParcelDefaults(sz.label).height_cm),
             image_public_id: ""
           }
         ];
@@ -655,7 +662,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             low_stock_threshold: "",
             pack_qty: "1",
             lead_time_days: "",
-            weight_g: "",
+            weight_g: String(estimateSingleItemParcelDefaults(cleanLabel).weight_g),
+            length_cm: String(estimateSingleItemParcelDefaults(cleanLabel).length_cm),
+            breadth_cm: String(estimateSingleItemParcelDefaults(cleanLabel).breadth_cm),
+            height_cm: String(estimateSingleItemParcelDefaults(cleanLabel).height_cm),
             image_public_id: ""
           }
         ];
@@ -695,7 +705,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
           low_stock_threshold: "",
           pack_qty: "1",
           lead_time_days: "",
-          weight_g: "",
+          weight_g: String(estimateSingleItemParcelDefaults(cleanLabel).weight_g),
+          length_cm: String(estimateSingleItemParcelDefaults(cleanLabel).length_cm),
+          breadth_cm: String(estimateSingleItemParcelDefaults(cleanLabel).breadth_cm),
+          height_cm: String(estimateSingleItemParcelDefaults(cleanLabel).height_cm),
           image_public_id: ""
         });
       }
@@ -810,7 +823,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
         low_stock_threshold: "",
         pack_qty: "1",
         lead_time_days: "",
-        weight_g: "",
+        weight_g: String(estimateSingleItemParcelDefaults(c.Size || Object.values(c).join(" ")).weight_g),
+        length_cm: String(estimateSingleItemParcelDefaults(c.Size || Object.values(c).join(" ")).length_cm),
+        breadth_cm: String(estimateSingleItemParcelDefaults(c.Size || Object.values(c).join(" ")).breadth_cm),
+        height_cm: String(estimateSingleItemParcelDefaults(c.Size || Object.values(c).join(" ")).height_cm),
         image_public_id: ""
       });
     }
@@ -836,6 +852,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
         pack_qty: "1",
         lead_time_days: "",
         weight_g: "",
+        length_cm: "",
+        breadth_cm: "",
+        height_cm: "",
         image_public_id: ""
       }
     ]);
@@ -1052,6 +1071,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
         pack_qty: 1,
         lead_time_days: num(String(v.lead_time_days)),
         weight_g: num(String(v.weight_g)),
+        length_cm: num(String(v.length_cm)),
+        breadth_cm: num(String(v.breadth_cm)),
+        height_cm: num(String(v.height_cm)),
         image_public_id: v.image_public_id || null
       }))
     };
@@ -1842,6 +1864,29 @@ export function ProductEditor({ slug }: { slug?: string }) {
                   <Button type="button" size="sm" variant="secondary" className="h-10 rounded-xl border border-line bg-surface" onClick={() => applyBulkDiscount(0)}>
                     Clear
                   </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-10 rounded-xl border border-line bg-surface"
+                    onClick={() => {
+                      setVariants((prev) =>
+                        prev.map((vr) => {
+                          const est = estimateSingleItemParcelDefaults(vr.options?.Size || vr.title);
+                          return {
+                            ...vr,
+                            weight_g: String(vr.weight_g || "").trim() ? vr.weight_g : String(est.weight_g),
+                            length_cm: String(vr.length_cm || "").trim() ? vr.length_cm : String(est.length_cm),
+                            breadth_cm: String(vr.breadth_cm || "").trim() ? vr.breadth_cm : String(est.breadth_cm),
+                            height_cm: String(vr.height_cm || "").trim() ? vr.height_cm : String(est.height_cm)
+                          };
+                        })
+                      );
+                      toast.push("Filled blank parcel weights & box dimensions (hidden from shoppers).", "success");
+                    }}
+                  >
+                    Auto-fill Weight &amp; Box
+                  </Button>
                 </div>
               </div>
             )}
@@ -1852,7 +1897,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </p>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-line bg-surface p-2">
-                <table className="w-full min-w-[66rem] border-collapse text-body-sm">
+                <p className="mb-1.5 px-1.5 text-[0.6875rem] text-muted">
+                  Parcel <strong>Wt (g)</strong> &amp; <strong>Box L × B × H (cm)</strong> are Admin-only for live Shiprocket / 3PL courier rates &amp; shipping labels.
+                </p>
+                <table className="w-full min-w-[78rem] border-collapse text-body-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-caption uppercase text-muted">
                       {[
@@ -1862,6 +1910,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
                         "MRP ₹ (opt)",
                         "Disc %",
                         "Wt (g)",
+                        "L (cm)",
+                        "B (cm)",
+                        "H (cm)",
                         "Cost ₹",
                         "Stock",
                         "Low at",
@@ -1901,6 +1952,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
                             />
                           </td>
                           <td className="px-1 py-1.5"><input type="number" className="h-9 w-20 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" placeholder="g" value={String(v.weight_g)} onChange={(e) => patchVariant(i, { weight_g: e.target.value })} /></td>
+                          <td className="px-1 py-1.5"><input type="number" step="0.1" className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" placeholder="L" value={String(v.length_cm)} onChange={(e) => patchVariant(i, { length_cm: e.target.value })} /></td>
+                          <td className="px-1 py-1.5"><input type="number" step="0.1" className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" placeholder="B" value={String(v.breadth_cm)} onChange={(e) => patchVariant(i, { breadth_cm: e.target.value })} /></td>
+                          <td className="px-1 py-1.5"><input type="number" step="0.1" className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" placeholder="H" value={String(v.height_cm)} onChange={(e) => patchVariant(i, { height_cm: e.target.value })} /></td>
                           <td className="px-1 py-1.5"><input type="number" step="0.01" className="h-9 w-20 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" value={v.cost_inr} onChange={(e) => patchVariant(i, { cost_inr: e.target.value })} /></td>
                           <td className="px-1 py-1.5"><input type="number" className="h-9 w-20 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" value={v.stock} onChange={(e) => patchVariant(i, { stock: e.target.value })} /></td>
                           <td className="px-1 py-1.5"><input type="number" className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" value={v.low_stock_threshold} onChange={(e) => patchVariant(i, { low_stock_threshold: e.target.value })} /></td>

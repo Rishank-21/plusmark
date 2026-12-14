@@ -40,13 +40,18 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
 
   const client = adminBearerClient(bearerFromRequest(request));
-  const state = await loadLogisticsState(client);
+  const [state, ssRes] = await Promise.all([
+    loadLogisticsState(client),
+    client.from("store_settings").select("cod_enabled,cod_fee_inr").eq("id", true).maybeSingle()
+  ]);
   const baseSb = SUPABASE_URL.replace(/\/$/, "");
 
   return NextResponse.json(
     {
       tableAvailable: state.tableAvailable,
       settings: state.settings,
+      codEnabled: ssRes.data ? Boolean(ssRes.data.cod_enabled) : true,
+      codFeeInr: Number(ssRes.data?.cod_fee_inr ?? 0),
       providers: state.publicProviders,
       webhookBaseUrl: baseSb ? `${baseSb}/functions/v1/logistics-webhook` : ""
     },
@@ -62,6 +67,8 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
     action?: "save_settings" | "save_provider" | "create_provider" | "delete_provider" | "test_provider";
     settings?: unknown;
+    codEnabled?: boolean;
+    codFeeInr?: number;
     provider?: {
       id?: LogisticsProviderId;
       adapterType?: BuiltinAdapterId;
@@ -88,7 +95,22 @@ export async function POST(request: Request) {
         { onConflict: "key" }
       );
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    return NextResponse.json({ ok: true, settings: clean });
+
+    if (typeof body.codEnabled === "boolean" || typeof body.codFeeInr === "number") {
+      const patch: Record<string, unknown> = {};
+      if (typeof body.codEnabled === "boolean") patch.cod_enabled = body.codEnabled;
+      if (typeof body.codFeeInr === "number" && Number.isFinite(body.codFeeInr)) {
+        patch.cod_fee_inr = Math.max(0, Math.round(body.codFeeInr * 100) / 100);
+      }
+      const { error: ssErr } = await client.from("store_settings").update(patch).eq("id", true);
+      if (ssErr) return NextResponse.json({ error: ssErr.message }, { status: 400 });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      settings: clean,
+      codEnabled: typeof body.codEnabled === "boolean" ? body.codEnabled : undefined
+    });
   }
 
   if (body.action === "delete_provider") {

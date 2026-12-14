@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
 import {
   estimateParcelForItems,
+  selectCourierQuoteWithReason,
   type LogisticsProviderId,
   type ParcelDimensions,
   type ProviderQuoteError,
   type ServiceabilityQuote
 } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { fetchProviderRates } from "@/lib/server/logistics/providers";
-import { adminBearerClient, bearerFromRequest, loadLogisticsState } from "@/lib/server/logistics/store";
+import { fetchProviderRates, shiprocketPostcodeLookup, shouldUseRealProviderApi } from "@/lib/server/logistics/providers";
+import {
+  adminBearerClient,
+  bearerFromRequest,
+  fetchVariantDimensionsMap,
+  loadLogisticsState
+} from "@/lib/server/logistics/store";
 
 export const dynamic = "force-dynamic";
 
@@ -65,22 +71,19 @@ export async function POST(request: Request) {
 
     if (!body.parcel?.weightGrams) {
       const variantIds = (d.items ?? []).map((i) => i.variant_id).filter(Boolean) as string[];
-      const weightByVar = new Map<string, number>();
-      if (variantIds.length > 0) {
-        const { data: vRows } = await client
-          .from("product_variants")
-          .select("id,weight_g")
-          .in("id", variantIds);
-        for (const vr of (vRows ?? []) as { id: string; weight_g: number | null }[]) {
-          if (vr.weight_g && vr.weight_g > 0) weightByVar.set(vr.id, vr.weight_g);
-        }
-      }
+      const boxByVar = await fetchVariantDimensionsMap(client, variantIds);
       const estimated = estimateParcelForItems(
-        (d.items ?? []).map((it) => ({
-          quantity: it.quantity,
-          variant_label: it.variant_label,
-          weight_g: it.variant_id ? weightByVar.get(it.variant_id) ?? null : null
-        })),
+        (d.items ?? []).map((it) => {
+          const box = it.variant_id ? boxByVar.get(it.variant_id) : undefined;
+          return {
+            quantity: it.quantity,
+            variant_label: it.variant_label,
+            weight_g: box?.weight_g ?? null,
+            length_cm: box?.length_cm ?? null,
+            breadth_cm: box?.breadth_cm ?? null,
+            height_cm: box?.height_cm ?? null
+          };
+        }),
         state.settings
       );
       parcel = {
@@ -114,9 +117,11 @@ export async function POST(request: Request) {
     declaredValueInr
   };
 
-  const settled = await Promise.allSettled(
-    activeProviders.map((prov) => fetchProviderRates(prov, rateInput, state.settings))
-  );
+  const srProvider = activeProviders.find((p) => p.adapterType === "shiprocket" && shouldUseRealProviderApi(p));
+  const [settled, srPostcode] = await Promise.all([
+    Promise.allSettled(activeProviders.map((prov) => fetchProviderRates(prov, rateInput, state.settings))),
+    srProvider ? shiprocketPostcodeLookup(srProvider.credentials, deliveryPincode).catch(() => null) : Promise.resolve(null)
+  ]);
 
   const quotes: ServiceabilityQuote[] = [];
   const errors: ProviderQuoteError[] = [];
@@ -135,12 +140,24 @@ export async function POST(request: Request) {
   });
 
   quotes.sort((a, b) => (a.rateInr || 999999) - (b.rateInr || 999999));
+  const selection = selectCourierQuoteWithReason(quotes, state.settings, activeProviders);
 
   return NextResponse.json({
     pickupPincode: state.settings.pincode,
     deliveryPincode,
     isCod,
     parcel,
+    pincodeInfo: srPostcode
+      ? {
+          postcode: deliveryPincode,
+          city: srPostcode.city,
+          state: srPostcode.state,
+          serviceable: quotes.length > 0,
+          codAvailable: quotes.some((q) => q.codAvailable),
+          source: srProvider?.name || "Shiprocket"
+        }
+      : null,
+    recommendedSelection: selection,
     quotes,
     errors
   });

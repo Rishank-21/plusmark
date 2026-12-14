@@ -4,6 +4,19 @@ import { findCoupon } from "@/lib/pricing";
 import { liveCoupons } from "@/components/checkout/coupon-store";
 import type { CartLineView, Coupon, Order } from "@/types";
 
+export type PaymentChoice = "cod" | "razorpay";
+
+/** Resolves valid active checkout payment method respecting store COD setting. */
+export function resolveCheckoutPaymentChoice(
+  preferred: PaymentChoice,
+  codEnabled: boolean,
+  onlineEnabled: boolean
+): PaymentChoice {
+  if (!codEnabled) return "razorpay";
+  if (preferred === "razorpay" && !onlineEnabled) return "cod";
+  return preferred;
+}
+
 /**
  * Helpers for the shopping flow. Deliberately kept out of the shared state and
  * pricing modules so the cart store stays the single source of truth for lines.

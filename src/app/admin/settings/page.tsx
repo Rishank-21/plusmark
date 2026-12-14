@@ -504,6 +504,8 @@ export default function AdminSettingsPage() {
             <FulfilmentAutomationFields
               settings={logisticsSettings}
               cancelPolicy={cancelPolicy}
+              codEnabled={Boolean(s.cod_enabled)}
+              onCodChange={(v) => f("cod_enabled", v)}
               onChange={(patch) => setLogisticsSettings((cur) => ({ ...cur, ...patch }))}
             />
             <div>

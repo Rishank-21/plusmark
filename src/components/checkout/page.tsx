@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Info, Plus, ShieldAlert, TriangleAlert, X } from "lucide-react";
 import { OrderSummary } from "@/components/checkout/OrderSummary";
-import { PaymentStep, type PaymentChoice } from "@/components/checkout/PaymentStep";
+import { PaymentStep, resolveCheckoutPaymentChoice, type PaymentChoice } from "@/components/checkout/PaymentStep";
 import { allLinesPriced, checkCoupon, clearDraft, localId, nextOrderReference, readDraft, writeDraft, type CheckoutDraft } from "@/components/checkout/cart-support";
 import { useLiveCoupons } from "@/components/checkout/coupon-store";
 import { useLiveShipping } from "@/components/checkout/shipping-store";
@@ -23,6 +23,7 @@ import { validateEmail, validateName, validatePhone, validatePincode } from "@/l
 import { startRazorpayCheckout } from "@/lib/payments/razorpay-checkout";
 import { getOrderByReference, guestTokenFor, saveOrder } from "@/lib/supabase/account";
 import { useServerQuote } from "@/components/checkout/useServerQuote";
+import { fetchPublicSettings } from "@/lib/backend/storefront";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useCart } from "@/state/cart";
 import { useSession } from "@/state/session";
@@ -98,7 +99,9 @@ export function CheckoutFlow() {
   const [useSaved, setUseSaved] = useState(false);
   const [landmarkOpen, setLandmarkOpen] = useState(false);
   const [keepAddress, setKeepAddress] = useState(true);
-  const [payment, setPayment] = useState<PaymentChoice>("cod");
+  const [payment, setPayment] = useState<PaymentChoice>("razorpay");
+  const [codEnabled, setCodEnabled] = useState(false);
+  const [codFeeInr, setCodFeeInr] = useState(0);
   const [pinStatus, setPinStatus] = useState<PinStatus>({ state: "idle" });
   const [placing, setPlacing] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -125,6 +128,22 @@ export function CheckoutFlow() {
     () => (shippingFeed.state === "ready" ? shippingFeed.methods : SHIPPING_METHODS).filter((method) => method.available),
     [shippingFeed.state, shippingFeed.methods]
   );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let alive = true;
+    void fetchPublicSettings()
+      .then((pub) => {
+        if (!alive) return;
+        setCodEnabled(pub.codEnabled);
+        setCodFeeInr(pub.codFeeInr);
+        setPayment((cur) => resolveCheckoutPaymentChoice(cur, pub.codEnabled, isSupabaseConfigured));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   /* One-time prefill: saved address wins, then a half-finished draft, then the profile. */
   useEffect(() => {
@@ -367,6 +386,11 @@ export function CheckoutFlow() {
 
     if (!priced) {
       setSubmitError("The cart holds a line without a price, so no order can be recorded.");
+      return;
+    }
+    if (payment === "cod" && !codEnabled) {
+      setPayment("razorpay");
+      setSubmitError("Cash on delivery is currently disabled. Please pay online.");
       return;
     }
     if (payment === "razorpay" && !onlineReady) {
@@ -880,6 +904,8 @@ export function CheckoutFlow() {
               amountDue={totals.totalInr}
               onlineEnabled={onlineReady}
               onlineReason={onlineBlockedReason}
+              codEnabled={codEnabled}
+              codFeeInr={codFeeInr}
             />
           </section>
 

@@ -2,7 +2,14 @@
 
 import { Check, Input, Pick } from "@/components/admin/kit";
 import { formatWindowDuration, normalizePrepaidCancellationPolicy, type PrepaidCancellationPolicy } from "@/lib/storefront-flags";
-import type { AutoCourierRule, AutoDispatchState, DefaultFulfilmentMode, LogisticsSettings, OrderFulfilmentOverride } from "@/lib/logistics/types";
+import {
+  AUTO_COURIER_RULE_OPTIONS,
+  type AutoCourierRule,
+  type AutoDispatchState,
+  type DefaultFulfilmentMode,
+  type LogisticsSettings,
+  type OrderFulfilmentOverride
+} from "@/lib/logistics/types";
 
 export interface FulfilmentDisplay {
   effectiveMode: "manual" | "auto_api";
@@ -130,11 +137,15 @@ export function describeFulfilmentStatus({
 export function FulfilmentAutomationFields({
   settings,
   onChange,
-  cancelPolicy
+  cancelPolicy,
+  codEnabled,
+  onCodChange
 }: {
   settings: LogisticsSettings;
   onChange: (patch: Partial<LogisticsSettings>) => void;
   cancelPolicy?: PrepaidCancellationPolicy | null;
+  codEnabled?: boolean;
+  onCodChange?: (enabled: boolean) => void;
 }) {
   const pol = cancelPolicy ? normalizePrepaidCancellationPolicy(cancelPolicy) : null;
   const linkedWindowMinutes = pol
@@ -162,42 +173,72 @@ export function FulfilmentAutomationFields({
       </div>
 
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        {typeof codEnabled === "boolean" && onCodChange && (
+          <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/70 bg-surface p-3.5">
+            <div>
+              <p className="text-body-sm font-semibold text-ink">
+                {codEnabled ? "Cash on Delivery (COD) is Enabled" : "Prepaid Orders Only (COD Disabled Globally)"}
+              </p>
+              <p className="text-caption text-muted">
+                {codEnabled
+                  ? "Shoppers can pick either Online Payment or Cash on Delivery at checkout."
+                  : "Cash on Delivery is hidden across checkout and blocked server-side for every user."}
+              </p>
+            </div>
+            <Check
+              label="Disable COD (Prepaid Only)"
+              checked={!codEnabled}
+              onChange={(prepaidOnly) => onCodChange(!prepaidOnly)}
+            />
+          </div>
+        )}
+
         <Pick
-          label="Default order processing"
+          label="Auto-assign courier on Ready to Dispatch"
           value={settings.defaultFulfilmentMode}
           onChange={(v) => onChange({ defaultFulfilmentMode: v as DefaultFulfilmentMode })}
           options={[
-            ["auto_after_cancel_window", "Notify Admin → Wait Cancel Window → Auto 3PL"],
-            ["manual", "Manual (Enter courier & tracking yourself)"],
-            ["auto_immediate", "Auto-Assign 3PL Immediately"]
+            ["auto_immediate", "Auto-Assign ON (Books immediately on Ready to Dispatch)"],
+            ["auto_after_cancel_window", "Auto-Assign After Cancel Window"],
+            ["manual", "Manual (Auto-Assign OFF — choose/enter manually)"]
           ]}
-          hint="Can still be switched on any individual order."
+          hint="Can still be flipped per order before booking."
         />
 
         <Pick
-          label="Auto courier preference"
+          label="Auto courier selection strategy"
           value={settings.autoCourierRule}
           onChange={(v) => onChange({ autoCourierRule: v as AutoCourierRule })}
-          options={[
-            ["cheapest", "Lowest shipping rate"],
-            ["fastest", "Fastest delivery (ETD)"],
-            ["default_provider", `Primary partner (${settings.defaultProvider.replace(/_/g, " ")})`]
-          ]}
-          hint="Used when auto-dispatch picks among active 3PL partners."
-        />
-
-        <Input
-          label="Custom hold delay (minutes)"
-          type="number"
-          min={0}
-          value={String(settings.autoDispatchDelayMinutes)}
-          onChange={(e) => onChange({ autoDispatchDelayMinutes: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
+          options={AUTO_COURIER_RULE_OPTIONS.map((opt) => [opt.value, opt.label])}
           hint={
-            settings.useCancelWindowForAutoDispatch && linkedWindowMinutes && linkedWindowMinutes > 0
-              ? `Synced to cancel window (${formatWindowDuration(linkedWindowMinutes)})`
-              : "Minutes to wait before assigning courier."
+            AUTO_COURIER_RULE_OPTIONS.find((opt) => opt.value === settings.autoCourierRule)?.description ||
+            "Shiprocket API provides rates, ETD, ratings & recommendations dynamically."
           }
         />
+
+        {settings.autoCourierRule === "preferred_courier" ? (
+          <Input
+            label="Preferred Courier Priority List"
+            type="text"
+            placeholder="Delhivery, Blue Dart, Xpressbees, DTDC"
+            value={settings.preferredCourierNames}
+            onChange={(e) => onChange({ preferredCourierNames: e.target.value })}
+            hint="Comma-separated order; falls back to cheapest if none service the PIN."
+          />
+        ) : (
+          <Input
+            label="Cancel window hold delay (minutes)"
+            type="number"
+            min={0}
+            value={String(settings.autoDispatchDelayMinutes)}
+            onChange={(e) => onChange({ autoDispatchDelayMinutes: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
+            hint={
+              settings.useCancelWindowForAutoDispatch && linkedWindowMinutes && linkedWindowMinutes > 0
+                ? `Synced to cancel window (${formatWindowDuration(linkedWindowMinutes)})`
+                : "Used only when 'Auto-Assign After Cancel Window' is selected."
+            }
+          />
+        )}
 
         <div className="sm:col-span-2 lg:col-span-3 grid gap-3 sm:grid-cols-2">
           <Check

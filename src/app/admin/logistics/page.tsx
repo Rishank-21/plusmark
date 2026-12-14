@@ -73,6 +73,8 @@ interface CarrierRow {
 interface ConfigApiResponse {
   tableAvailable: boolean;
   settings: LogisticsSettings;
+  codEnabled?: boolean;
+  codFeeInr?: number;
   providers: PublicProviderView[];
   webhookBaseUrl: string;
 }
@@ -271,8 +273,12 @@ export default function AdminShippingPage() {
   const [savingManualCourier, setSavingManualCourier] = useState(false);
 
   const [settingsDraft, setSettingsDraft] = useState<LogisticsSettings>(() => normalizeLogisticsSettings(null));
+  const [codEnabledDraft, setCodEnabledDraft] = useState<boolean>(true);
   const [savingProvId, setSavingProvId] = useState<string | null>(null);
   const [testingProvId, setTestingProvId] = useState<string | null>(null);
+  const [provPickupMap, setProvPickupMap] = useState<
+    Record<string, { pickupLocation: string; pinCode: string; city: string; state: string }[]>
+  >({});
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Rate calculator state
@@ -288,6 +294,8 @@ export default function AdminShippingPage() {
     quotes: ServiceabilityQuote[];
     errors: ProviderQuoteError[];
     pinLookup: PincodeResult | null;
+    pincodeInfo?: { city: string | null; state: string | null; serviceable: boolean; codAvailable: boolean; source: string } | null;
+    recommendedSelection?: { selected?: ServiceabilityQuote | null; reason?: string } | null;
   } | null>(null);
 
   const [syncingId, setSyncingId] = useState<string | null>(null);
@@ -309,6 +317,9 @@ export default function AdminShippingPage() {
       setConfig(cfg);
       setOverview(ov);
       setSettingsDraft(normalizeLogisticsSettings(cfg.settings));
+      if (typeof cfg.codEnabled === "boolean") {
+        setCodEnabledDraft(cfg.codEnabled);
+      }
       if (!polRes.error && polRes.data) {
         setCancelPolicy(normalizePrepaidCancellationPolicy(polRes.data.value));
       }
@@ -517,7 +528,11 @@ export default function AdminShippingPage() {
     if (!draft) return;
     setTestingProvId(provId);
     try {
-      const res = await adminFetchJson<{ ok: boolean; message: string }>("/api/admin/logistics/config", {
+      const res = await adminFetchJson<{
+        ok: boolean;
+        message: string;
+        pickupLocations?: { pickupLocation: string; pinCode: string; city: string; state: string }[];
+      }>("/api/admin/logistics/config", {
         method: "POST",
         body: JSON.stringify({
           action: "test_provider",
@@ -533,6 +548,9 @@ export default function AdminShippingPage() {
           }
         })
       });
+      if (Array.isArray(res.pickupLocations) && res.pickupLocations.length > 0) {
+        setProvPickupMap((cur) => ({ ...cur, [provId]: res.pickupLocations ?? [] }));
+      }
       toast.push(res.message || "Connection verified.", "success");
     } catch (e) {
       toast.push(e instanceof Error ? e.message : "Connection test failed.", "error");
@@ -547,9 +565,14 @@ export default function AdminShippingPage() {
     try {
       await adminFetchJson("/api/admin/logistics/config", {
         method: "POST",
-        body: JSON.stringify({ action: "save_settings", settings: settingsDraft })
+        body: JSON.stringify({ action: "save_settings", settings: settingsDraft, codEnabled: codEnabledDraft })
       });
-      toast.push("Pickup & dispatch automation settings saved.", "success");
+      toast.push(
+        codEnabledDraft
+          ? "Pickup & dispatch settings saved (COD Enabled)."
+          : "Saved — Prepaid Orders Only (COD disabled for all users).",
+        "success"
+      );
       await loadAll();
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Could not save settings.", "error");
@@ -564,7 +587,12 @@ export default function AdminShippingPage() {
     try {
       const cleanPin = calcPin.trim();
       const [res, pinLookup] = await Promise.all([
-        adminFetchJson<{ quotes: ServiceabilityQuote[]; errors: ProviderQuoteError[] }>(
+        adminFetchJson<{
+          quotes: ServiceabilityQuote[];
+          errors: ProviderQuoteError[];
+          pincodeInfo?: { city: string | null; state: string | null; serviceable: boolean; codAvailable: boolean; source: string } | null;
+          recommendedSelection?: { selected?: ServiceabilityQuote | null; reason?: string } | null;
+        }>(
           "/api/admin/logistics/rates",
           {
             method: "POST",
@@ -583,7 +611,13 @@ export default function AdminShippingPage() {
         ),
         lookupPincode(cleanPin).catch(() => null)
       ]);
-      setCalcResult({ quotes: res.quotes ?? [], errors: res.errors ?? [], pinLookup });
+      setCalcResult({
+        quotes: res.quotes ?? [],
+        errors: res.errors ?? [],
+        pinLookup,
+        pincodeInfo: res.pincodeInfo ?? null,
+        recommendedSelection: res.recommendedSelection ?? null
+      });
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Rate check failed.", "error");
     } finally {
@@ -751,11 +785,12 @@ export default function AdminShippingPage() {
           <span className="block text-[0.6875rem] font-medium uppercase tracking-wider text-muted">Dispatch Mode</span>
           <span className="mt-1 block truncate text-body-sm font-semibold text-ink">{modeSummary}</span>
           <span className="mt-0.5 block truncate text-caption text-muted">
+            {codEnabledDraft ? "COD + Prepaid" : "Prepaid Only (COD off)"} &middot;{" "}
             {settingsDraft.defaultFulfilmentMode === "manual"
-              ? "Assign courier per order"
+              ? "Manual assign"
               : settingsDraft.defaultFulfilmentMode === "auto_immediate"
-                ? "Immediate 3PL on dispatch"
-                : `After ${cancelDelayMinutes}m window`}
+                ? "Immediate 3PL"
+                : `Wait ${cancelDelayMinutes}m`}
           </span>
         </button>
 
@@ -1163,6 +1198,36 @@ export default function AdminShippingPage() {
                       )}
                     </div>
                   )}
+                  {calcResult.pincodeInfo && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/60 bg-surface px-3.5 py-2.5 text-caption">
+                      <span>
+                        <strong>Provider Pincode ({calcResult.pincodeInfo.source}):</strong>{" "}
+                        {[calcResult.pincodeInfo.city, calcResult.pincodeInfo.state].filter(Boolean).join(", ") || calcPin.trim()}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Pill tone={calcResult.pincodeInfo.serviceable ? "green" : "red"}>
+                          {calcResult.pincodeInfo.serviceable ? "Serviceable" : "Not Serviceable"}
+                        </Pill>
+                        <Pill tone={calcResult.pincodeInfo.codAvailable ? "blue" : "grey"}>
+                          {calcResult.pincodeInfo.codAvailable ? "COD Supported" : "Prepaid Only"}
+                        </Pill>
+                      </div>
+                    </div>
+                  )}
+                  {calcResult.recommendedSelection?.selected && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-caption text-emerald-950">
+                      <span>
+                        <strong>Auto-Assign Pick ({calcResult.recommendedSelection.reason}):</strong>{" "}
+                        {calcResult.recommendedSelection.selected.courierName} ({calcResult.recommendedSelection.selected.serviceName})
+                      </span>
+                      <span className="font-semibold tabular-nums">
+                        {inr(calcResult.recommendedSelection.selected.rateInr)}
+                        {calcResult.recommendedSelection.selected.estimatedDays
+                          ? ` · ${calcResult.recommendedSelection.selected.estimatedDays}d`
+                          : ""}
+                      </span>
+                    </div>
+                  )}
                   {calcResult.errors.length > 0 && (
                     <div className="rounded-xl bg-amber-50 p-3 text-caption text-amber-950">
                       {calcResult.errors.map((err) => (
@@ -1173,16 +1238,20 @@ export default function AdminShippingPage() {
                     </div>
                   )}
                   <SimpleTable
-                    head={["Partner", "Courier / Service", "Mode", "COD", "Est. Delivery", "Rate"]}
+                    head={["Partner", "Courier / Service", "Mode", "COD", "Rating", "Est. Delivery", "Rate"]}
                     empty="No serviceable couriers found."
                     rows={calcResult.quotes.map((q) => [
                       <span key="p" className="font-semibold text-ink">{q.providerName}</span>,
                       <div key="c">
-                        <span className="font-medium text-ink">{q.courierName}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-ink">{q.courierName}</span>
+                          {q.recommended && <Pill tone="green">Recommended</Pill>}
+                        </div>
                         <div className="text-[0.6875rem] text-muted">{q.serviceName}</div>
                       </div>,
                       <Pill key="m" tone={q.mode === "live" ? "green" : "amber"}>{q.mode === "live" ? "Live" : "Sandbox"}</Pill>,
                       <Pill key="cod" tone={q.codAvailable ? "green" : "grey"}>{q.codAvailable ? "Yes" : "No"}</Pill>,
+                      q.rating ? `${q.rating.toFixed(1)}★` : "—",
                       q.estimatedDays ? `${q.estimatedDays} days${q.etd ? ` (${q.etd})` : ""}` : "—",
                       <span key="r" className="tabular font-semibold text-ink">{q.rateInr > 0 ? inr(q.rateInr) : "Account contract"}</span>
                     ])}
@@ -1519,6 +1588,34 @@ export default function AdminShippingPage() {
                                 }
                                 placeholder="Optional x-webhook-secret"
                               />
+                              {provPickupMap[p.id] && provPickupMap[p.id].length > 0 && (
+                                <div className="sm:col-span-2 rounded-xl bg-emerald-50/70 p-2.5 text-caption text-emerald-950">
+                                  <p className="font-semibold">Verified Pickup Locations in your Shiprocket account (click to use):</p>
+                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                    {provPickupMap[p.id].map((loc) => (
+                                      <button
+                                        key={`${loc.pickupLocation}-${loc.pinCode}`}
+                                        type="button"
+                                        onClick={() =>
+                                          setProvDrafts((cur) => ({
+                                            ...cur,
+                                            [p.id]: {
+                                              ...cur[p.id],
+                                              credentials: {
+                                                ...cur[p.id].credentials,
+                                                pickupLocation: loc.pickupLocation
+                                              }
+                                            }
+                                          }))
+                                        }
+                                        className="rounded-full bg-surface px-3 py-1 text-[0.6875rem] font-medium text-ink ring-1 ring-emerald-300 hover:bg-emerald-100"
+                                      >
+                                        {loc.pickupLocation} ({loc.pinCode} · {loc.city})
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
 
                             {webhookUrl && (
@@ -1764,6 +1861,8 @@ export default function AdminShippingPage() {
                     <FulfilmentAutomationFields
                       settings={settingsDraft}
                       cancelPolicy={cancelPolicy}
+                      codEnabled={codEnabledDraft}
+                      onCodChange={setCodEnabledDraft}
                       onChange={(patch) => setSettingsDraft((s) => ({ ...s, ...patch }))}
                     />
                   </AccordionCard>
