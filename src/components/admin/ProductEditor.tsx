@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, LayoutTemplate, ListChecks, Sparkles } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, LayoutTemplate, ListChecks, Sparkles } from "lucide-react";
 import { AdminProductStudio } from "@/components/admin/AdminProductStudio";
 import {
   CategoryPickerDrawer,
@@ -89,6 +89,8 @@ const EMPTY_FORM: ProductFormState = {
   marketplace_updated_at: ""
 };
 
+type QuickSectionId = "identity" | "copy" | "frames" | "specs" | "media" | "pricing" | "sizes" | "compare" | "seo";
+
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 
@@ -98,6 +100,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const toastPushRef = useRef(toast.push);
   toastPushRef.current = toast.push;
   const [editorMode, setEditorMode] = useState<"studio" | "classic">("classic");
+  const [activeQuickSection, setActiveQuickSection] = useState<QuickSectionId>("identity");
   const [loading, setLoading] = useState(Boolean(slug));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1081,15 +1084,18 @@ export function ProductEditor({ slug }: { slug?: string }) {
 
   const save = async () => {
     if (!payload.name || !payload.category_id) {
+      setActiveQuickSection("identity");
       toast.push("Please enter Product name and choose a Category.", "error");
       return;
     }
     if (!payload.slug) {
+      setActiveQuickSection("identity");
       toast.push("Enter a valid product name so a web link can be created automatically.", "error");
       return;
     }
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(payload.slug)) {
-      toast.push("Open Advanced Settings → URL slug may contain lowercase letters, numbers and hyphens only.", "error");
+      setActiveQuickSection("identity");
+      toast.push("Open URL Slug & Brand → URL slug may contain lowercase letters, numbers and hyphens only.", "error");
       return;
     }
     setSaving(true);
@@ -1249,6 +1255,83 @@ export function ProductEditor({ slug }: { slug?: string }) {
     .filter((n): n is number => n !== null && Number.isFinite(n) && n > 0);
   const minCandidatePrice = variantPrices.length > 0 ? Math.min(...variantPrices) : null;
 
+  const filledSpecsCount = specs.filter((s) => s.label.trim() && s.value.trim()).length;
+  const mediaCount = media.filter((m) => m.public_id.trim()).length + aPlusMedia.filter((m) => m.public_id.trim()).length;
+  const crossSellCount = compare.length + boughtTogether.length + alsoBought.length;
+
+  const quickSections: {
+    id: QuickSectionId;
+    title: string;
+    subtitle: string;
+    ready: boolean;
+    count?: number | string;
+  }[] = [
+    {
+      id: "identity",
+      title: "Product Identity",
+      subtitle: "Name, Category, Series",
+      ready: Boolean(form.name.trim() && form.category_id),
+      count: form.series_id ? "Series" : undefined
+    },
+    {
+      id: "copy",
+      title: "Copy & Keywords",
+      subtitle: "Summary, Overview, Search",
+      ready: Boolean(form.description.trim() || form.blurb.trim())
+    },
+    {
+      id: "frames",
+      title: "Frame Switcher",
+      subtitle: "4 Frame Tiers",
+      ready: form.tags.includes("pm_frame_")
+    },
+    {
+      id: "specs",
+      title: "Specifications",
+      subtitle: "Attributes & Table Preview",
+      ready: filledSpecsCount > 0,
+      count: filledSpecsCount || undefined
+    },
+    {
+      id: "media",
+      title: "Photos & A+ Banners",
+      subtitle: "Gallery & Showcase",
+      ready: media.some((m) => m.public_id.trim()),
+      count: mediaCount || undefined
+    },
+    {
+      id: "pricing",
+      title: "Pricing, GST & Links",
+      subtitle: "Tax, MOQ & Amazon/Flipkart",
+      ready: Boolean(form.gst_rate && form.hsn_code)
+    },
+    {
+      id: "sizes",
+      title: "Sizes & Parcel Box",
+      subtitle: "SKUs, ₹ Prices & L×B×H",
+      ready: variants.length > 0,
+      count: variants.length || undefined
+    },
+    {
+      id: "compare",
+      title: "Compare & Cross-Sell",
+      subtitle: "Similar & Bundles",
+      ready: crossSellCount > 0,
+      count: crossSellCount || undefined
+    },
+    {
+      id: "seo",
+      title: "SEO & Visibility",
+      subtitle: "Merchant & Publish",
+      ready: form.published
+    }
+  ];
+
+  const activeSecIndex = Math.max(0, quickSections.findIndex((s) => s.id === activeQuickSection));
+  const prevQuickSection = activeSecIndex > 0 ? quickSections[activeSecIndex - 1] : null;
+  const nextQuickSection = activeSecIndex < quickSections.length - 1 ? quickSections[activeSecIndex + 1] : null;
+  const completedQuickCount = quickSections.filter((s) => s.ready).length;
+
   return (
     <div className="flex flex-col gap-5">
       {/* Top Workspace Switcher Bar */}
@@ -1364,35 +1447,114 @@ export function ProductEditor({ slug }: { slug?: string }) {
           num={num}
         />
       ) : (
-        <div className="flex flex-col gap-5">
-          {/* Quick Section Jump Bar */}
+        <div className="grid gap-5 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start">
+          {/* Amazon-style Left Section Sidebar (Desktop) */}
+          <aside
+            aria-label="Product Quick Form sections"
+            className="hidden overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface shadow-[0_2px_8px_rgba(15,23,42,0.04)] lg:sticky lg:top-[5.25rem] lg:flex lg:flex-col"
+          >
+            <div className="flex items-center justify-between gap-2 bg-[var(--pm-paper-soft)] px-4 py-3">
+              <div>
+                <p className="font-display text-body-sm font-bold text-ink">Product Sections</p>
+                <p className="text-[0.6875rem] text-muted">Click any block to edit</p>
+              </div>
+              <span className="tabular rounded-full border border-[var(--pm-board-mat-border)] bg-surface px-2.5 py-0.5 text-[0.6875rem] font-semibold text-ink">
+                {completedQuickCount}/{quickSections.length}
+              </span>
+            </div>
+
+            <div className="pm-receipt-tear divide-y divide-dashed divide-[var(--pm-paper-border)]/75">
+              {quickSections.map((sec, idx) => {
+                const isActive = activeQuickSection === sec.id;
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => setActiveQuickSection(sec.id)}
+                    aria-current={isActive ? "step" : undefined}
+                    className={classNames(
+                      "flex w-full items-start gap-2.5 px-3.5 py-3 text-left transition-colors",
+                      isActive
+                        ? "border-l-[3px] border-l-ink bg-[var(--pm-paper-tint)]/80 font-medium text-ink"
+                        : "border-l-[3px] border-l-transparent text-ink-soft hover:bg-[var(--pm-paper-soft)] hover:text-ink"
+                    )}
+                  >
+                    <span className="mt-0.5 shrink-0" aria-hidden>
+                      {sec.ready ? (
+                        <CheckCircle2
+                          className={classNames("size-4", isActive ? "text-emerald-700" : "text-emerald-600/80")}
+                        />
+                      ) : (
+                        <span
+                          className={classNames(
+                            "flex size-4 items-center justify-center rounded-full text-[0.625rem] font-bold",
+                            isActive ? "bg-ink text-surface" : "bg-subtle text-muted"
+                          )}
+                        >
+                          {idx + 1}
+                        </span>
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className={classNames("truncate text-caption", isActive ? "font-semibold text-ink" : "font-medium")}>
+                          {sec.title}
+                        </span>
+                        {sec.count !== undefined && (
+                          <span className="tabular shrink-0 rounded-full bg-surface px-1.5 py-0.5 text-[0.625rem] font-semibold text-muted ring-1 ring-line/80">
+                            {sec.count}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 truncate text-[0.6875rem] text-muted">{sec.subtitle}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pm-receipt-tear flex items-center justify-between gap-2 bg-[var(--pm-paper-soft)]/50 px-3.5 py-3">
+              <span className="text-[0.6875rem] font-medium text-muted">
+                Status: <strong className="text-ink">{form.published ? "Published" : "Draft"}</strong>
+              </span>
+              <Button size="sm" onClick={() => void save()} loading={saving} disabled={saving} className="h-8 rounded-full px-3.5 text-caption">
+                Save
+              </Button>
+            </div>
+          </aside>
+
+          {/* Mobile Section Stepper Strip */}
           <nav
             aria-label="Product sections"
-            className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-3.5 py-2.5 text-caption"
+            className="flex gap-1.5 overflow-x-auto rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface p-2 text-caption lg:hidden"
           >
-            <span className="mr-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Jump:</span>
-            {[
-              ["sec-identity", "1. Identity"],
-              ["sec-copy", "2. Copy & Tags"],
-              ["sec-frames", "3. Frame Switch"],
-              ["sec-specs", "4. Specs"],
-              ["sec-media", "5. Photos & A+"],
-              ["sec-pricing", "6. GST & Links"],
-              ["sec-sizes", "7. Sizes & Parcel"],
-              ["sec-compare", "8. Compare"],
-              ["sec-seo", "9. SEO & Visibility"]
-            ].map(([hrefId, label]) => (
-              <a
-                key={hrefId}
-                href={`#${hrefId}`}
-                className="rounded-full bg-[var(--pm-paper-soft)] px-3 py-1 font-medium text-ink transition-colors hover:bg-[var(--pm-paper-tint)]"
-              >
-                {label}
-              </a>
-            ))}
+            {quickSections.map((sec, idx) => {
+              const isActive = activeQuickSection === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => setActiveQuickSection(sec.id)}
+                  className={classNames(
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition-colors",
+                    isActive
+                      ? "bg-ink text-surface"
+                      : "bg-[var(--pm-paper-soft)] text-ink-soft hover:bg-[var(--pm-paper-tint)]"
+                  )}
+                >
+                  <span>{idx + 1}. {sec.title}</span>
+                  {sec.count !== undefined && (
+                    <span className="tabular opacity-75">({sec.count})</span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
-          <div id="sec-identity" className="scroll-mt-24">
+          {/* Active Single-Section Panel */}
+          <div className="min-w-0 flex flex-col gap-4">
+          {activeQuickSection === "identity" && (
+          <div id="sec-identity">
             <Section title="1. Identity & Category" aside={<span className="text-caption text-muted">Core listing &amp; series placement</span>}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
@@ -1473,10 +1635,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </div>
             </Section>
           </div>
+          )}
 
-          <PaperCutDivider variant="receipt" label="Customer Copy & Search" />
-
-          <div id="sec-copy" className="scroll-mt-24">
+          {activeQuickSection === "copy" && (
+          <div id="sec-copy">
             <Section title="2. Summary, Description & Keywords" aside={<span className="text-caption text-muted">Storefront copy &amp; search discovery</span>}>
               <div className="grid gap-4">
                 <Area
@@ -1547,10 +1709,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </div>
             </Section>
           </div>
+          )}
 
-          <PaperCutDivider variant="zigzag" />
-
-          <div id="sec-frames" className="scroll-mt-24">
+          {activeQuickSection === "frames" && (
+          <div id="sec-frames">
             <Section title="3. Frame Switcher (4 Tiers)" aside={<span className="text-caption text-muted">Link alternative frame grades cleanly</span>}>
               <FrameSwitcherEditor
                 id={id}
@@ -1573,10 +1735,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
               />
             </Section>
           </div>
+          )}
 
-          <PaperCutDivider variant="receipt" label="Specifications" />
-
-          <div id="sec-specs" className="scroll-mt-24">
+          {activeQuickSection === "specs" && (
+          <div id="sec-specs">
             <Section
               title="4. Specifications & Live Website Preview"
               aside={<span className="text-caption text-muted">Edit left · Live preview right</span>}
@@ -1608,10 +1770,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             />
           </Section>
           </div>
+          )}
 
-          <PaperCutDivider variant="receipt" label="Media & Showcase" />
-
-          <div id="sec-media" className="scroll-mt-24 space-y-4">
+          {activeQuickSection === "media" && (
+          <div id="sec-media" className="space-y-4">
           <Section title="5. Photos" aside={<span className="text-caption text-muted">Gallery thumbnails shown on storefront</span>}>
             <div className="flex flex-wrap gap-3">
               {media.map((m, i) => (
@@ -1703,10 +1865,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             </div>
           </Section>
           </div>
+          )}
 
-          <PaperCutDivider variant="receipt" label="Pricing, GST & Links" />
-
-          <div id="sec-pricing" className="scroll-mt-24">
+          {activeQuickSection === "pricing" && (
+          <div id="sec-pricing">
           <Section title="6. Price Rules, Tax & Marketplace Sync" aside={<span className="text-caption text-muted">GST settings left/top · Marketplace sync below</span>}>
             <div className="grid gap-3.5 rounded-xl border border-[var(--pm-board-mat-border)] bg-page/60 p-4 sm:grid-cols-4">
               <Pick label="Selling" value={form.price_mode} onChange={(v) => set("price_mode", v)} options={[["fixed", "Online at listed prices"], ["on_request", "Price on request"]]} />
@@ -1795,10 +1957,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             </div>
           </Section>
           </div>
+          )}
 
-          <PaperCutDivider variant="receipt" label="Sizes, Pricing & Parcel Dimensions" />
-
-          <div id="sec-sizes" className="scroll-mt-24">
+          {activeQuickSection === "sizes" && (
+          <div id="sec-sizes">
           <Section
             title="7. Sizes, Selling Prices & Parcel Dimensions"
             aside={
@@ -2074,10 +2236,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             </details>
           </Section>
           </div>
+          )}
 
-          <PaperCutDivider variant="receipt" label="Compare & Cross-Sell" />
-
-          <div id="sec-compare" className="scroll-mt-24">
+          {activeQuickSection === "compare" && (
+          <div id="sec-compare">
           <Section
             title="8. Compare & Similar Products"
             aside={<span className="text-caption text-muted">Pick with photos in Product Sidebar</span>}
@@ -2122,10 +2284,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             />
           </Section>
           </div>
+          )}
 
-          <PaperCutDivider variant="receipt" label="SEO & Store Visibility" />
-
-          <div id="sec-seo" className="scroll-mt-24 space-y-4">
+          {activeQuickSection === "seo" && (
+          <div id="sec-seo" className="space-y-4">
           <Section title="9. SEO & Google Merchant">
             <ProductSeoMerchantPanel
               name={form.name}
@@ -2175,6 +2337,45 @@ export function ProductEditor({ slug }: { slug?: string }) {
               <Check label="Show customer reviews on storefront" checked={showReviews} onChange={setShowReviews} />
             </div>
           </Section>
+          </div>
+          )}
+
+          {/* Step-by-Step Section Footer inside Quick Form */}
+          <PaperCutDivider variant="receipt" />
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-4 py-3 shadow-[0_1px_4px_rgba(15,23,42,0.04)]">
+            {prevQuickSection ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setActiveQuickSection(prevQuickSection.id)}
+                className="rounded-full border border-line bg-page text-ink hover:bg-subtle"
+              >
+                <ChevronLeft className="size-3.5" aria-hidden />
+                {prevQuickSection.title}
+              </Button>
+            ) : (
+              <span className="text-caption text-muted">Step 1 of {quickSections.length}</span>
+            )}
+
+            <div className="flex items-center gap-2">
+              {nextQuickSection && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setActiveQuickSection(nextQuickSection.id)}
+                  className="rounded-full border border-line bg-[var(--pm-paper-soft)] text-ink hover:bg-[var(--pm-paper-tint)]"
+                >
+                  Next: {nextQuickSection.title}
+                  <ChevronRight className="size-3.5" aria-hidden />
+                </Button>
+              )}
+              <Button size="sm" onClick={() => void save()} loading={saving} disabled={saving} className="rounded-full px-5">
+                Save product
+              </Button>
+            </div>
+          </div>
           </div>
         </div>
       )}
