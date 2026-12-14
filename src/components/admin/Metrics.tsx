@@ -26,20 +26,24 @@ export function AdminPageHeader({
   className?: string;
 }) {
   return (
-    <header className={classNames("flex flex-col gap-3 pb-5", className)}>
-      <Breadcrumbs trail={crumbs} />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h1 className="flex flex-wrap items-center gap-2.5 font-display text-h1 font-extrabold tracking-[-0.02em] leading-tight text-ink">
-            <span className="min-w-0">{title}</span>
-            {demo && <DemoBadge label="Demo data" />}
-          </h1>
-          {lede && <p className="max-w-reading text-body-sm text-muted">{lede}</p>}
+    <header className={classNames("pm-offer-paper-cut-wrap pb-5", className)}>
+      <div className="pm-paper-slip rounded-t-2xl border border-b-0 border-[var(--pm-board-mat-border)] px-5 py-4 sm:px-6">
+        <Breadcrumbs trail={crumbs} />
+        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="flex flex-wrap items-center gap-2.5 font-display text-h1 font-extrabold tracking-[-0.02em] leading-tight text-ink">
+              <span className="min-w-0">{title}</span>
+              {demo && <DemoBadge label="Demo data" />}
+            </h1>
+            {lede && <p className="max-w-reading text-body-sm text-[var(--pm-paper-ink)]/80">{lede}</p>}
+          </div>
+          {actions && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>
+          )}
         </div>
-        {actions && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>
-        )}
       </div>
+      <div className="border-t border-dashed border-[var(--pm-paper-border)]/75" aria-hidden />
+      <div className="pm-paper-edge-soft pointer-events-none" aria-hidden />
     </header>
   );
 }
@@ -57,21 +61,30 @@ export function StatStrip({
       {caption && <h2 className="pm-eyebrow pb-2.5">{caption}</h2>}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {items.map((item) => (
-          <div key={item.label} className="flex flex-col gap-1.5 rounded-2xl border border-line/80 bg-surface px-4 py-3.5">
-            <dt className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">{item.label}</dt>
-            <dd className="tabular text-price font-semibold leading-none text-ink">
-              {item.href ? (
-                <Link
-                  href={item.href}
-                  className="rounded-xs underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
-                >
-                  {item.value}
-                </Link>
-              ) : (
-                item.value
-              )}
-            </dd>
-            {item.note && <p className="text-[0.6875rem] leading-snug text-muted">{item.note}</p>}
+          <div
+            key={item.label}
+            className="flex flex-col justify-between gap-1.5 rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-4 py-3.5 shadow-[0_1px_4px_rgba(12,74,110,0.04)]"
+          >
+            <div className="space-y-1.5">
+              <dt className="text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">{item.label}</dt>
+              <dd className="tabular text-price font-semibold leading-none text-ink">
+                {item.href ? (
+                  <Link
+                    href={item.href}
+                    className="rounded-xs underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-ink"
+                  >
+                    {item.value}
+                  </Link>
+                ) : (
+                  item.value
+                )}
+              </dd>
+            </div>
+            {item.note && (
+              <p className="border-t border-dashed border-[var(--pm-paper-border)]/70 pt-1.5 text-[0.6875rem] leading-snug text-muted">
+                {item.note}
+              </p>
+            )}
           </div>
         ))}
       </dl>
@@ -92,9 +105,9 @@ export function MetricsTable({
   return (
     <section className="flex min-w-0 flex-col gap-2">
       <h2 className="pm-eyebrow">{title}</h2>
-      <div className="overflow-hidden rounded-2xl bg-subtle/50 p-1.5">
+      <div className="overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface p-1.5 shadow-[0_1px_4px_rgba(12,74,110,0.035)]">
         <table className="w-full border-collapse text-left">
-          <tbody>
+          <tbody className="divide-y divide-dashed divide-[var(--pm-paper-border)]/60">
             {rows.map((row) => (
               <tr key={row.label} className="transition-colors hover:bg-surface/70">
                 <th scope="row" className="w-1/2 px-3.5 py-2.5 text-body-sm font-normal text-muted">
@@ -185,15 +198,22 @@ export function AdminPanel({
   padded?: boolean;
 }) {
   return (
-    <section className={classNames("flex min-w-0 flex-col rounded-2xl bg-subtle/50 p-5 sm:p-6", className)}>
-      <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+    <section
+      className={classNames(
+        "flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface shadow-[0_2px_8px_rgba(12,74,110,0.045)]",
+        className
+      )}
+    >
+      <div className="flex flex-col gap-1 bg-[var(--pm-paper-soft)]/50 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 className="font-display text-h4 font-bold leading-tight text-ink">{title}</h2>
           {description && <p className="text-caption text-muted">{description}</p>}
         </div>
         {aside && <div className="flex shrink-0 items-center gap-2 pt-1 sm:pt-0">{aside}</div>}
       </div>
-      <div className={classNames("min-w-0", !padded && "overflow-hidden rounded-xl bg-surface")}>{children}</div>
+      <div className={classNames("pm-receipt-tear min-w-0", padded ? "p-5 sm:p-6" : "overflow-hidden bg-surface")}>
+        {children}
+      </div>
     </section>
   );
 }

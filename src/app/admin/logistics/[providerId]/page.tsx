@@ -35,7 +35,7 @@ import {
   type ShiprocketPickupLocation
 } from "@/components/admin/LogisticsProviderUi";
 import { AdminPageHeader, MetricsTable, StatStrip } from "@/components/admin/Metrics";
-import { ErrorLine, Input, Loading, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
+import { ErrorLine, Input, Loading, PaperCutDivider, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
 import { adminFetchJson, openShipmentDocumentAsAdmin, type ShipmentDocType } from "@/components/admin/logistics-client";
 import { type ShipmentRowLite } from "@/components/admin/Order3plDispatchPanel";
 import { Button } from "@/components/ui/Button";
@@ -473,7 +473,7 @@ export default function AdminLogisticsProviderPage() {
       />
 
       {/* Provider Identity & Live State Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line/80 bg-surface p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface p-4 shadow-[0_2px_8px_rgba(12,74,110,0.04)] sm:p-5">
         <div className="flex flex-wrap items-center gap-4">
           <LogisticsProviderLogo providerId={provider.id} adapterType={provider.adapterType} name={provider.name} size="lg" />
           <div className="flex flex-wrap items-center gap-1.5">
@@ -552,6 +552,8 @@ export default function AdminLogisticsProviderPage() {
           }
         ]}
       />
+
+      <PaperCutDivider variant="receipt" label="Analytics & Trends" />
 
       {/* Charts Row */}
       <div className="grid gap-4 lg:grid-cols-2">

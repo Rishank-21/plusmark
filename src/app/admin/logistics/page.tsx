@@ -30,7 +30,7 @@ import { type OrderItemLineData, type OrderProductMetaData } from "@/components/
 import { type ShipmentRowLite } from "@/components/admin/Order3plDispatchPanel";
 import { adminFetchJson, openShipmentDocumentAsAdmin } from "@/components/admin/logistics-client";
 import { AdminPageHeader } from "@/components/admin/Metrics";
-import { Check as ToggleCheck, ErrorLine, Input, Loading, Pick, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
+import { Check as ToggleCheck, ErrorLine, Input, Loading, PaperCutDivider, Pick, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
 import { db, inr, when } from "@/lib/backend/admin";
 import { classNames } from "@/lib/format";
@@ -166,11 +166,18 @@ function AccordionCard({
   return (
     <div
       className={classNames(
-        "overflow-hidden rounded-2xl border bg-surface transition-colors",
-        open ? "border-line shadow-[0_1px_2px_rgba(18,16,14,0.04)]" : "border-line/70 hover:border-line"
+        "overflow-hidden rounded-2xl border bg-surface transition-all",
+        open
+          ? "border-[var(--pm-paper-border)] shadow-[0_3px_12px_rgba(12,74,110,0.06)]"
+          : "border-[var(--pm-board-mat-border)] shadow-[0_1px_4px_rgba(12,74,110,0.03)] hover:border-[var(--pm-paper-border)]"
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+      <div
+        className={classNames(
+          "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5",
+          open && "bg-[var(--pm-paper-soft)]/50"
+        )}
+      >
         <button
           type="button"
           aria-expanded={open}
@@ -200,7 +207,7 @@ function AccordionCard({
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
       </div>
 
-      {open && <div className="border-t border-line/60 bg-page/35 px-4 py-4 sm:px-5">{children}</div>}
+      {open && <div className="pm-receipt-tear bg-surface px-4 py-4 sm:px-5">{children}</div>}
     </div>
   );
 }
@@ -586,18 +593,18 @@ export default function AdminShippingPage() {
       {error && <ErrorLine message={error} onRetry={() => void loadAll()} />}
 
       {/* Calm editorial summary bar */}
-      <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <div className="mb-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <button
           type="button"
           onClick={() => {
             setTab("orders");
             setOrdersView("ready");
           }}
-          className="rounded-2xl border border-line/70 bg-surface px-4 py-3 text-left transition-colors hover:border-line hover:bg-subtle/25"
+          className="rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-4 py-3 text-left shadow-[0_1px_4px_rgba(12,74,110,0.04)] transition-colors hover:border-[var(--pm-paper-border)] hover:bg-[var(--pm-paper-soft)]/35"
         >
           <span className="block text-[0.6875rem] font-medium uppercase tracking-wider text-muted">Ready to Dispatch</span>
           <span className="mt-1 block text-h4 font-semibold tabular-nums text-ink">{readyOrders.length}</span>
-          <span className="mt-0.5 block text-caption text-muted">Orders awaiting courier</span>
+          <span className="mt-1 block border-t border-dashed border-[var(--pm-paper-border)]/60 pt-1 text-caption text-muted">Orders awaiting courier</span>
         </button>
 
         <button
@@ -606,11 +613,11 @@ export default function AdminShippingPage() {
             setTab("orders");
             setOrdersView("dispatched");
           }}
-          className="rounded-2xl border border-line/70 bg-surface px-4 py-3 text-left transition-colors hover:border-line hover:bg-subtle/25"
+          className="rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-4 py-3 text-left shadow-[0_1px_4px_rgba(12,74,110,0.04)] transition-colors hover:border-[var(--pm-paper-border)] hover:bg-[var(--pm-paper-soft)]/35"
         >
           <span className="block text-[0.6875rem] font-medium uppercase tracking-wider text-muted">Dispatched</span>
           <span className="mt-1 block text-h4 font-semibold tabular-nums text-ink">{dispatchedShipments.length}</span>
-          <span className="mt-0.5 block text-caption text-muted">AWBs &amp; tracking</span>
+          <span className="mt-1 block border-t border-dashed border-[var(--pm-paper-border)]/60 pt-1 text-caption text-muted">AWBs &amp; tracking</span>
         </button>
 
         <button
@@ -619,11 +626,11 @@ export default function AdminShippingPage() {
             setTab("settings");
             setSettingsView("warehouse");
           }}
-          className="rounded-2xl border border-line/70 bg-surface px-4 py-3 text-left transition-colors hover:border-line hover:bg-subtle/25"
+          className="rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-4 py-3 text-left shadow-[0_1px_4px_rgba(12,74,110,0.04)] transition-colors hover:border-[var(--pm-paper-border)] hover:bg-[var(--pm-paper-soft)]/35"
         >
           <span className="block text-[0.6875rem] font-medium uppercase tracking-wider text-muted">Dispatch Mode</span>
           <span className="mt-1 block truncate text-body-sm font-semibold text-ink">{modeSummary}</span>
-          <span className="mt-0.5 block truncate text-caption text-muted">
+          <span className="mt-1 block truncate border-t border-dashed border-[var(--pm-paper-border)]/60 pt-1 text-caption text-muted">
             {codEnabledDraft ? "COD + Prepaid" : "Prepaid Only (COD off)"} &middot;{" "}
             {settingsDraft.defaultFulfilmentMode === "manual"
               ? "Manual assign"
@@ -636,17 +643,19 @@ export default function AdminShippingPage() {
         <button
           type="button"
           onClick={() => setTab("rates")}
-          className="rounded-2xl border border-line/70 bg-surface px-4 py-3 text-left transition-colors hover:border-line hover:bg-subtle/25"
+          className="rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-4 py-3 text-left shadow-[0_1px_4px_rgba(12,74,110,0.04)] transition-colors hover:border-[var(--pm-paper-border)] hover:bg-[var(--pm-paper-soft)]/35"
         >
           <span className="block text-[0.6875rem] font-medium uppercase tracking-wider text-muted">Pincode Lookup</span>
           <span className="mt-1 block truncate text-body-sm font-semibold text-ink">
             {liveProviders.length > 0 ? liveProviders[0].name : "India Post"}
           </span>
-          <span className="mt-0.5 block truncate text-caption text-muted">
+          <span className="mt-1 block truncate border-t border-dashed border-[var(--pm-paper-border)]/60 pt-1 text-caption text-muted">
             {liveProviders.length > 0 ? "Primary · India Post fallback" : "India Post fallback"}
           </span>
         </button>
       </div>
+
+      <PaperCutDivider variant="zigzag" className="mb-4" />
 
       {/* Primary tab strip matching Storefront pills */}
       <div className="mb-5 flex w-fit flex-wrap gap-1.5 rounded-full bg-surface p-1.5 ring-1 ring-line/80" role="tablist">
@@ -1316,7 +1325,7 @@ export default function AdminShippingPage() {
                         <Link
                           key={p.id}
                           href={`/admin/logistics/${p.id}`}
-                          className="group flex flex-col justify-between gap-4 rounded-2xl border border-line/80 bg-surface p-5 transition-all hover:border-ink/40 hover:shadow-[0_6px_18px_rgba(18,16,14,0.06)]"
+                          className="group flex flex-col justify-between gap-4 rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface p-5 shadow-[0_2px_8px_rgba(12,74,110,0.04)] transition-all hover:border-[var(--pm-paper-border)] hover:shadow-[0_6px_18px_rgba(12,74,110,0.08)]"
                         >
                           <div className="space-y-3">
                             <div className="flex items-start justify-between gap-2">
@@ -1340,7 +1349,7 @@ export default function AdminShippingPage() {
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between border-t border-line/60 pt-3 text-caption">
+                          <div className="flex items-center justify-between border-t border-dashed border-[var(--pm-paper-border)]/70 pt-3 text-caption">
                             <div className="text-muted">
                               <span className="font-semibold text-ink">{provShipments.length}</span> shipments
                               {provShipments.length > 0 && ` · ${deliveredCnt} del · ${activeCnt} act`}
@@ -1354,6 +1363,8 @@ export default function AdminShippingPage() {
                       );
                     })}
                   </div>
+
+                  <PaperCutDivider variant="receipt" label="Webhook Diagnostics" className="my-1" />
 
                   <AccordionCard
                     open={showWebhooks}
@@ -1436,6 +1447,8 @@ export default function AdminShippingPage() {
                       ])}
                     />
                   </Section>
+
+                  <PaperCutDivider variant="receipt" label="Add / Edit Courier" className="my-1" />
 
                   <AccordionCard
                     open={showManualForm}
@@ -1524,6 +1537,8 @@ export default function AdminShippingPage() {
                     />
                   </AccordionCard>
 
+                  <PaperCutDivider variant="zigzag" />
+
                   <AccordionCard
                     open={whOpen.warehouse}
                     onToggle={() => setWhOpen((s) => ({ ...s, warehouse: !s.warehouse }))}
@@ -1592,6 +1607,8 @@ export default function AdminShippingPage() {
                       />
                     </div>
                   </AccordionCard>
+
+                  <PaperCutDivider variant="zigzag" />
 
                   <AccordionCard
                     open={whOpen.defaults}

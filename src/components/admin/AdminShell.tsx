@@ -171,8 +171,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const areaLabel = isAdminArea(area) ? ADMIN_AREA_LABELS[area] : ADMIN_AREA_LABELS[""];
 
   return (
-    <div data-surface="admin" style={shellStyle} className="min-h-dvh bg-subtle/35">
-      <header className="sticky top-0 z-50 border-b border-line/80 bg-surface/95 backdrop-blur">
+    <div data-surface="admin" style={shellStyle} className="pm-admin-canvas min-h-dvh">
+      <header className="sticky top-0 z-50 bg-surface/95 backdrop-blur">
         <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
           <button
             type="button"
@@ -232,10 +232,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         </div>
+        <div className="h-1 border-t border-dashed border-[var(--pm-paper-border)]/75 bg-[var(--pm-paper-tint)]" aria-hidden />
+        <div className="pm-admin-head-edge pointer-events-none -mb-[6px]" aria-hidden />
       </header>
 
       <aside
-        className="fixed bottom-0 left-0 top-0 hidden w-[15rem] border-r border-line/80 bg-surface pt-[var(--pm-admin-head)] lg:block"
+        className="fixed bottom-0 left-0 top-0 hidden w-[15rem] border-r border-dashed border-[var(--pm-paper-border)]/80 bg-surface pt-[var(--pm-admin-head)] lg:block"
         aria-label="Admin sections"
       >
         <div className="h-full overflow-y-auto pb-10">
@@ -349,10 +351,10 @@ function SidebarNav({ badges }: { badges: NavBadges }) {
       const items = catMatch
         ? section.items
         : section.items.filter(
-            (item) =>
-              item.label.toLowerCase().includes(q) ||
-              (item.keywords ?? "").toLowerCase().includes(q)
-          );
+          (item) =>
+            item.label.toLowerCase().includes(q) ||
+            (item.keywords ?? "").toLowerCase().includes(q)
+        );
       return { ...section, items };
     }).filter((section) => section.items.length > 0);
   }, [q]);
@@ -383,7 +385,7 @@ function SidebarNav({ badges }: { badges: NavBadges }) {
             const groupAlerts = sectionAlertCount(section.items);
 
             return (
-              <div key={section.id} className="flex flex-col gap-1">
+              <div key={section.id} className="flex flex-col gap-1 border-t border-dashed border-[var(--pm-paper-border)]/70 pt-3 first:border-t-0 first:pt-0">
                 <button
                   type="button"
                   onClick={() => toggleGroup(section.id)}

@@ -109,14 +109,55 @@ export function statusTone(status: string): string {
   return "grey";
 }
 
+/**
+ * Storefront-inspired artistic divider (perforated dashed receipt rule with diamond motif,
+ * serrated paper-cut zigzag seam, or side-notched bill tear line).
+ */
+export function PaperCutDivider({
+  variant = "receipt",
+  label,
+  className
+}: {
+  variant?: "receipt" | "zigzag" | "notch";
+  label?: string;
+  className?: string;
+}) {
+  if (variant === "zigzag") {
+    return (
+      <div className={classNames("relative py-1", className)} aria-hidden={!label}>
+        <div className="pm-paper-edge-hair" />
+        {label && (
+          <span className="mt-1.5 block text-center text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[var(--pm-paper-ink)]/70">
+            {label}
+          </span>
+        )}
+      </div>
+    );
+  }
+  if (variant === "notch") {
+    return <div className={classNames("pm-receipt-tear my-2", className)} aria-hidden />;
+  }
+  return (
+    <div className={classNames("flex items-center gap-3 py-1", className)} aria-hidden={!label}>
+      <span className="h-px flex-1 border-t border-dashed border-[var(--pm-paper-border)]" />
+      <span className="inline-flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[var(--pm-paper-ink)]/75">
+        <span className="size-1.5 rotate-45 rounded-[1px] bg-[var(--pm-paper-border)]" />
+        {label && <span>{label}</span>}
+        {label && <span className="size-1.5 rotate-45 rounded-[1px] bg-[var(--pm-paper-border)]" />}
+      </span>
+      <span className="h-px flex-1 border-t border-dashed border-[var(--pm-paper-border)]" />
+    </div>
+  );
+}
+
 export function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="min-w-0 rounded-2xl border border-line/80 bg-surface p-5 sm:p-6">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-2 pb-1">
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface shadow-[0_2px_8px_rgba(12,74,110,0.045)]">
+      <header className="flex flex-wrap items-center justify-between gap-2 bg-[var(--pm-paper-soft)]/55 px-5 py-3.5 sm:px-6">
         <h2 className="font-display text-h4 font-bold text-ink">{title}</h2>
         {aside && <div className="min-w-0 max-w-full">{aside}</div>}
       </header>
-      <div className="min-w-0">{children}</div>
+      <div className="pm-receipt-tear px-5 py-5 sm:px-6">{children}</div>
     </section>
   );
 }

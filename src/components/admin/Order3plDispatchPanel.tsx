@@ -295,7 +295,7 @@ export function Order3plDispatchPanel({
   return (
     <div className="flex flex-col gap-3">
       {shipments.length > 0 && (
-        <div className="flex flex-col divide-y divide-line/60 rounded-2xl border border-line/80 bg-surface">
+        <div className="flex flex-col divide-y divide-dashed divide-[var(--pm-paper-border)] overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface shadow-[0_1px_4px_rgba(12,74,110,0.035)]">
           {shipments.map((s) => {
             const scans = Array.isArray(s.tracking_events) ? s.tracking_events : [];
             const isExpanded = expandedScanId === s.id;
@@ -457,7 +457,7 @@ export function Order3plDispatchPanel({
                 </div>
 
                 {isExpanded && scans.length > 0 && (
-                  <ul className="mt-3 space-y-1.5 border-t border-line/60 pt-3 text-caption">
+                  <ul className="mt-3 space-y-1.5 border-t border-dashed border-[var(--pm-paper-border)] pt-3 text-caption">
                     {scans.map((sc, i) => (
                       <li key={i} className="flex flex-wrap items-baseline justify-between gap-2">
                         <span className="font-medium text-ink">
@@ -476,7 +476,7 @@ export function Order3plDispatchPanel({
       )}
 
       {canBook && showRatePicker && (
-        <div className="rounded-2xl border border-line/80 bg-surface p-3.5">
+        <div className="overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface p-3.5 shadow-[0_1px_4px_rgba(12,74,110,0.035)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
@@ -508,7 +508,7 @@ export function Order3plDispatchPanel({
           </div>
 
           {pickerOpen && (
-            <div className="mt-3 flex flex-col gap-3 border-t border-line/60 pt-3">
+            <div className="mt-3 flex flex-col gap-3 border-t border-dashed border-[var(--pm-paper-border)] pt-3">
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
                 <label className="flex flex-col gap-1">
                   <span className="text-[0.6875rem] font-medium text-muted">Weight (kg)</span>

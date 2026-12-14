@@ -31,37 +31,44 @@ export function ChartCard({
   className?: string;
 }) {
   return (
-    <section className={classNames("flex min-w-0 flex-col rounded-2xl border border-line/70 bg-surface p-4 sm:p-5", className)}>
-      <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
+    <section
+      className={classNames(
+        "flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface shadow-[0_2px_8px_rgba(12,74,110,0.045)]",
+        className
+      )}
+    >
+      <header className="flex flex-wrap items-start justify-between gap-2 bg-[var(--pm-paper-soft)]/50 px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
           <h3 className="font-display text-body font-bold text-ink sm:text-[1.0625rem]">{title}</h3>
           {subtitle && <p className="mt-0.5 text-caption text-muted">{subtitle}</p>}
         </div>
         {action && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{action}</div>}
       </header>
-      {kpis && kpis.length > 0 && (
-        <dl className="mb-3 flex flex-wrap gap-2">
-          {kpis.map((item) => (
-            <div
-              key={item.label}
-              className={classNames(
-                "rounded-xl px-2.5 py-1.5 text-caption",
-                item.tone === "good"
-                  ? "bg-emerald-50 text-emerald-900"
-                  : item.tone === "warn"
-                    ? "bg-amber-50 text-amber-900"
-                    : item.tone === "bad"
-                      ? "bg-red-50 text-red-900"
-                      : "bg-subtle/65 text-ink"
-              )}
-            >
-              <dt className="inline text-muted">{item.label}: </dt>
-              <dd className="tabular inline font-semibold">{item.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="pm-receipt-tear flex flex-1 flex-col p-4 sm:p-5">
+        {kpis && kpis.length > 0 && (
+          <dl className="mb-3 flex flex-wrap gap-2">
+            {kpis.map((item) => (
+              <div
+                key={item.label}
+                className={classNames(
+                  "rounded-xl border border-dashed px-2.5 py-1.5 text-caption",
+                  item.tone === "good"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    : item.tone === "warn"
+                      ? "border-amber-200 bg-amber-50 text-amber-900"
+                      : item.tone === "bad"
+                        ? "border-red-200 bg-red-50 text-red-900"
+                        : "border-[var(--pm-paper-border)] bg-[var(--pm-paper-soft)]/60 text-ink"
+                )}
+              >
+                <dt className="inline text-muted">{item.label}: </dt>
+                <dd className="tabular inline font-semibold">{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="min-w-0 flex-1">{children}</div>
+      </div>
     </section>
   );
 }

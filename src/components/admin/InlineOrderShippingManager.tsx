@@ -221,10 +221,10 @@ export function InlineOrderShippingManager({
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-0">
         {/* Left column: Products + Address */}
-        <div className="flex flex-col gap-3">
-          <div className="rounded-2xl bg-subtle/35 p-3.5">
+        <div className="flex flex-col gap-3 border-b border-dashed border-[var(--pm-paper-border)] pb-5 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-5">
+          <div className="rounded-2xl border border-[var(--pm-board-mat-border)] bg-page/70 p-3.5">
             <p className="mb-2.5 flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
               <Package className="size-3.5" aria-hidden />
               Products ({items.length})
@@ -272,7 +272,7 @@ export function InlineOrderShippingManager({
           </div>
 
           {addr && (
-            <div className="rounded-2xl bg-subtle/35 p-3.5 text-caption">
+            <div className="rounded-2xl border border-[var(--pm-board-mat-border)] bg-page/70 p-3.5 text-caption">
               <p className="mb-1 flex items-center gap-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">
                 <MapPin className="size-3.5" aria-hidden />
                 Delivery Address
@@ -292,7 +292,7 @@ export function InlineOrderShippingManager({
         </div>
 
         {/* Right column: Packing Flow + Auto-3PL / Manual Shipping */}
-        <div className="min-w-0">
+        <div className="min-w-0 lg:pl-5">
           <OrderFulfilmentModeCard
             orderId={liveOrder.id}
             orderStatus={liveOrder.status}
