@@ -14,7 +14,7 @@ import { CompareSimilarEditor } from "@/components/admin/CompareSimilarEditor";
 import { FrameSwitcherEditor, buildUpdatedFrameTags, resolveFourFrameSlots } from "@/components/admin/FrameSwitcherEditor";
 import { SpecBuilder } from "@/components/admin/SpecBuilder";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
-import { Area, Check, ErrorLine, Input, Loading, Pick, Section } from "@/components/admin/kit";
+import { Area, Check, ErrorLine, Input, Loading, PaperCutDivider, Pick, Section } from "@/components/admin/kit";
 import type {
   CategoryRecord,
   MediaItem,
@@ -97,7 +97,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
   const toast = useToast();
   const toastPushRef = useRef(toast.push);
   toastPushRef.current = toast.push;
-  const [editorMode, setEditorMode] = useState<"studio" | "classic">("studio");
+  const [editorMode, setEditorMode] = useState<"studio" | "classic">("classic");
   const [loading, setLoading] = useState(Boolean(slug));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1252,19 +1252,8 @@ export function ProductEditor({ slug }: { slug?: string }) {
   return (
     <div className="flex flex-col gap-5">
       {/* Top Workspace Switcher Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-full bg-subtle/70 p-1">
-          <button
-            type="button"
-            onClick={() => setEditorMode("studio")}
-            className={classNames(
-              "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-caption font-semibold transition-colors",
-              editorMode === "studio" ? "bg-primary text-onprimary" : "text-muted hover:text-ink"
-            )}
-          >
-            <LayoutTemplate className="size-3.5" aria-hidden />
-            Visual Studio
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-4 py-2.5 shadow-[0_1px_4px_rgba(15,23,42,0.04)]">
+        <div className="inline-flex rounded-full bg-subtle/80 p-1">
           <button
             type="button"
             onClick={() => setEditorMode("classic")}
@@ -1275,6 +1264,17 @@ export function ProductEditor({ slug }: { slug?: string }) {
           >
             <ListChecks className="size-3.5" aria-hidden />
             Quick Form
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditorMode("studio")}
+            className={classNames(
+              "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-caption font-semibold transition-colors",
+              editorMode === "studio" ? "bg-primary text-onprimary" : "text-muted hover:text-ink"
+            )}
+          >
+            <LayoutTemplate className="size-3.5" aria-hidden />
+            Visual Studio
           </button>
         </div>
 
@@ -1365,177 +1365,222 @@ export function ProductEditor({ slug }: { slug?: string }) {
         />
       ) : (
         <div className="flex flex-col gap-5">
-          <Section title="Basics & Overview">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <Input
-                  label="Product name *"
-                  placeholder="e.g. Eco Premium Non-Magnetic White Board"
-                  value={form.name}
-                  onChange={(e) => {
-                    set("name", e.target.value);
-                    if (!slug && (!form.slug || form.slug === slugify(form.name))) set("slug", slugify(e.target.value));
-                  }}
-                  required
-                />
-              </div>
+          {/* Quick Section Jump Bar */}
+          <nav
+            aria-label="Product sections"
+            className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface px-3.5 py-2.5 text-caption"
+          >
+            <span className="mr-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Jump:</span>
+            {[
+              ["sec-identity", "1. Identity"],
+              ["sec-copy", "2. Copy & Tags"],
+              ["sec-frames", "3. Frame Switch"],
+              ["sec-specs", "4. Specs"],
+              ["sec-media", "5. Photos & A+"],
+              ["sec-pricing", "6. GST & Links"],
+              ["sec-sizes", "7. Sizes & Parcel"],
+              ["sec-compare", "8. Compare"],
+              ["sec-seo", "9. SEO & Visibility"]
+            ].map(([hrefId, label]) => (
+              <a
+                key={hrefId}
+                href={`#${hrefId}`}
+                className="rounded-full bg-[var(--pm-paper-soft)] px-3 py-1 font-medium text-ink transition-colors hover:bg-[var(--pm-paper-tint)]"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
 
-              <PickerFieldButton
-                label="Category"
-                required
-                icon="category"
-                valueText={topCategories.find((c) => c.id === form.category_id)?.name}
-                placeholder="Click to choose from your Categories…"
-                subText={
-                  form.subcategory_ids.length > 0
-                    ? childCategories
-                      .filter((s) => form.subcategory_ids.includes(s.id))
-                      .map((s) => s.name)
-                      .join(", ")
-                    : "Choose from right-side category panel"
-                }
-                badge={form.category_id ? "Change" : "Required"}
-                onClick={() => setPickerDrawer("category")}
-              />
+          <div id="sec-identity" className="scroll-mt-24">
+            <Section title="1. Identity & Category" aside={<span className="text-caption text-muted">Core listing &amp; series placement</span>}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Input
+                    label="Product name *"
+                    placeholder="e.g. Eco Premium Non-Magnetic White Board"
+                    value={form.name}
+                    onChange={(e) => {
+                      set("name", e.target.value);
+                      if (!slug && (!form.slug || form.slug === slugify(form.name))) set("slug", slugify(e.target.value));
+                    }}
+                    required
+                  />
+                </div>
 
-              <div className="flex flex-col gap-1.5">
                 <PickerFieldButton
-                  label="Collection / Series"
-                  icon="collection"
-                  valueText={selectedSeries?.name}
-                  placeholder="Optional — choose Collection or Series…"
-                  subText={selectedSeries ? `${selectedSeries.kind === "collection" ? "Collection" : "Series"}${selectedSeries.frame ? ` · ${selectedSeries.frame}` : ""}` : "Groups products in collections & 4-frame switcher"}
-                  badge={selectedSeries ? (selectedSeries.kind === "collection" ? "Collection" : "Series") : "Browse"}
-                  onClick={() => setPickerDrawer("collection")}
+                  label="Category"
+                  required
+                  icon="category"
+                  valueText={topCategories.find((c) => c.id === form.category_id)?.name}
+                  placeholder="Click to choose from your Categories…"
+                  subText={
+                    form.subcategory_ids.length > 0
+                      ? childCategories
+                        .filter((s) => form.subcategory_ids.includes(s.id))
+                        .map((s) => s.name)
+                        .join(", ")
+                      : "Choose from right-side category panel"
+                  }
+                  badge={form.category_id ? "Change" : "Required"}
+                  onClick={() => setPickerDrawer("category")}
                 />
-                {selectedSeries && (
-                  <div className="flex flex-wrap gap-1.5">
-                    <Button type="button" size="sm" variant="secondary" onClick={() => applySeriesDefaults(selectedSeries, false)} className="h-7 rounded-full border border-line bg-page px-2.5 text-[0.6875rem]">
-                      <Sparkles className="size-3 text-primary" aria-hidden />
-                      Auto-fill {selectedSeries.name} specs
-                    </Button>
-                    {Boolean(selectedSeries.sizes?.length) && (
-                      <Button type="button" size="sm" variant="secondary" onClick={() => applySeriesDefaults(selectedSeries, true)} className="h-7 rounded-full border border-line bg-page px-2.5 text-[0.6875rem]">
-                        + Fill standard sizes
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
 
-              <Area
-                label="Short summary"
-                rows={3}
-                hint="Shown under the title, in quick-view cards and Google search preview."
-                placeholder="Write a crisp 1-2 line summary highlighting surface quality, frame and ideal use…"
-                value={form.blurb}
-                onChange={(e) => set("blurb", e.target.value)}
-                className="sm:col-span-2"
-              />
-
-              <Area
-                label="Full description / Overview"
-                rows={8}
-                hint="Detailed description shown on the product page."
-                placeholder="Describe writing face, aluminium frame grade, mounting hardware included, ideal classrooms/offices, and sizes…"
-                value={form.description}
-                onChange={(e) => set("description", e.target.value)}
-                className="sm:col-span-2 min-h-[12rem]"
-              />
-
-              <div className="flex flex-col gap-2 sm:col-span-2">
-                <Area
-                  label="Search keywords & tags"
-                  rows={3}
-                  hint="Comma-separated words customers search (e.g. whiteboard, magnetic board, marker board, office board, 3x4 board)."
-                  placeholder="white board, magnetic whiteboard, aluminium frame board, wall writing board…"
-                  value={form.tags
-                    .split(",")
-                    .map((t) => t.trim())
-                    .filter((t) => t && !isInternalFrameTag(t))
-                    .join(", ")}
-                  onChange={(e) => {
-                    const clean = e.target.value
-                      .split(",")
-                      .map((t) => t.trim())
-                      .filter((t) => t && !isInternalFrameTag(t));
-                    const internal = form.tags
-                      .split(",")
-                      .map((t) => t.trim())
-                      .filter((t) => t && isInternalFrameTag(t));
-                    set("tags", [...clean, ...internal].join(", "));
-                  }}
-                />
-                {form.tags
-                  .split(",")
-                  .map((t) => t.trim())
-                  .some((t) => t && !isInternalFrameTag(t)) && (
+                <div className="flex flex-col gap-1.5">
+                  <PickerFieldButton
+                    label="Collection / Series"
+                    icon="collection"
+                    valueText={selectedSeries?.name}
+                    placeholder="Optional — choose Collection or Series…"
+                    subText={selectedSeries ? `${selectedSeries.kind === "collection" ? "Collection" : "Series"}${selectedSeries.frame ? ` · ${selectedSeries.frame}` : ""}` : "Groups products in collections & 4-frame switcher"}
+                    badge={selectedSeries ? (selectedSeries.kind === "collection" ? "Collection" : "Series") : "Browse"}
+                    onClick={() => setPickerDrawer("collection")}
+                  />
+                  {selectedSeries && (
                     <div className="flex flex-wrap gap-1.5">
-                      {form.tags
-                        .split(",")
-                        .map((t) => t.trim())
-                        .filter((t) => t && !isInternalFrameTag(t))
-                        .slice(0, 20)
-                        .map((tag, idx) => (
-                          <span
-                            key={`${tag}-${idx}`}
-                            className="rounded-full border border-line bg-subtle/60 px-2.5 py-0.5 text-[0.6875rem] font-medium text-ink-soft"
-                          >
-                            {tag}
-                          </span>
-                        ))}
+                      <Button type="button" size="sm" variant="secondary" onClick={() => applySeriesDefaults(selectedSeries, false)} className="h-7 rounded-full border border-line bg-page px-2.5 text-[0.6875rem]">
+                        <Sparkles className="size-3 text-primary" aria-hidden />
+                        Auto-fill {selectedSeries.name} specs
+                      </Button>
+                      {Boolean(selectedSeries.sizes?.length) && (
+                        <Button type="button" size="sm" variant="secondary" onClick={() => applySeriesDefaults(selectedSeries, true)} className="h-7 rounded-full border border-line bg-page px-2.5 text-[0.6875rem]">
+                          + Fill standard sizes
+                        </Button>
+                      )}
                     </div>
                   )}
-              </div>
-
-              <div className="sm:col-span-2">
-                <FrameSwitcherEditor
-                  id={id}
-                  slug={form.slug}
-                  name={form.name}
-                  categoryId={form.category_id}
-                  seriesId={form.series_id}
-                  boardType={form.board_type}
-                  surfaceKind={form.surface_kind}
-                  doubleSided={form.double_sided}
-                  frame={form.frame}
-                  tagsText={form.tags}
-                  onChangeTagsText={(next) => set("tags", next)}
-                  products={products}
-                  seriesList={seriesList}
-                  onOpenFrameSidebar={(tierId, tierLabel, currentLinkedSlug) => {
-                    setFramePickerState({ tierId, tierLabel, currentLinkedSlug });
-                    setPickerDrawer("frame");
-                  }}
-                />
-              </div>
-
-              <details className="rounded-xl border border-line bg-page/60 p-3.5 sm:col-span-2">
-                <summary className="cursor-pointer select-none text-caption font-semibold text-ink">
-                  Advanced &amp; SEO Settings (URL Slug, Brand, Video)
-                </summary>
-                <p className="mt-1 text-[0.6875rem] text-muted">
-                  The product web link (URL slug) is generated automatically from the Product name. Edit only if you specifically want a custom URL.
-                </p>
-                <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  <Input
-                    label="Web URL Slug (Auto)"
-                    hint={slug ? `Live link: /product/${form.slug}` : `Auto link: /product/${form.slug || slugify(form.name) || "product-name"}`}
-                    value={form.slug}
-                    onChange={(e) => set("slug", e.target.value)}
-                    placeholder="auto-generated-from-name"
-                  />
-                  <Input label="Brand" value={form.brand} onChange={(e) => set("brand", e.target.value)} />
-                  <Input label="Video ID (optional)" value={form.video_id} onChange={(e) => set("video_id", e.target.value)} />
                 </div>
-              </details>
-            </div>
-          </Section>
 
-          <Section
-            title="Specifications & Live Website Preview"
-            aside={<span className="text-caption text-muted">Edit left · Live preview right</span>}
-          >
+                <details className="rounded-xl border border-dashed border-[var(--pm-paper-border)] bg-[var(--pm-paper-soft)]/70 p-3.5 sm:col-span-2">
+                  <summary className="cursor-pointer select-none text-caption font-semibold text-ink">
+                    URL Slug, Brand &amp; Video (Auto-generated)
+                  </summary>
+                  <p className="mt-1 text-[0.6875rem] text-muted">
+                    The product web link (URL slug) is generated automatically from the Product name. Edit only if you specifically want a custom URL.
+                  </p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    <Input
+                      label="Web URL Slug (Auto)"
+                      hint={slug ? `Live link: /product/${form.slug}` : `Auto link: /product/${form.slug || slugify(form.name) || "product-name"}`}
+                      value={form.slug}
+                      onChange={(e) => set("slug", e.target.value)}
+                      placeholder="auto-generated-from-name"
+                    />
+                    <Input label="Brand" value={form.brand} onChange={(e) => set("brand", e.target.value)} />
+                    <Input label="Video ID (optional)" value={form.video_id} onChange={(e) => set("video_id", e.target.value)} />
+                  </div>
+                </details>
+              </div>
+            </Section>
+          </div>
+
+          <PaperCutDivider variant="receipt" label="Customer Copy & Search" />
+
+          <div id="sec-copy" className="scroll-mt-24">
+            <Section title="2. Summary, Description & Keywords" aside={<span className="text-caption text-muted">Storefront copy &amp; search discovery</span>}>
+              <div className="grid gap-4">
+                <Area
+                  label="Short summary"
+                  rows={3}
+                  hint="Shown under the title, in quick-view cards and Google search preview."
+                  placeholder="Write a crisp 1-2 line summary highlighting surface quality, frame and ideal use…"
+                  value={form.blurb}
+                  onChange={(e) => set("blurb", e.target.value)}
+                />
+
+                <div className="border-t border-dashed border-[var(--pm-paper-border)]/75 pt-4">
+                  <Area
+                    label="Full description / Overview"
+                    rows={8}
+                    hint="Detailed description shown on the product page."
+                    placeholder="Describe writing face, aluminium frame grade, mounting hardware included, ideal classrooms/offices, and sizes…"
+                    value={form.description}
+                    onChange={(e) => set("description", e.target.value)}
+                    className="min-h-[12rem]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2 border-t border-dashed border-[var(--pm-paper-border)]/75 pt-4">
+                  <Area
+                    label="Search keywords & tags"
+                    rows={3}
+                    hint="Comma-separated words customers search (e.g. whiteboard, magnetic board, marker board, office board, 3x4 board)."
+                    placeholder="white board, magnetic whiteboard, aluminium frame board, wall writing board…"
+                    value={form.tags
+                      .split(",")
+                      .map((t) => t.trim())
+                      .filter((t) => t && !isInternalFrameTag(t))
+                      .join(", ")}
+                    onChange={(e) => {
+                      const clean = e.target.value
+                        .split(",")
+                        .map((t) => t.trim())
+                        .filter((t) => t && !isInternalFrameTag(t));
+                      const internal = form.tags
+                        .split(",")
+                        .map((t) => t.trim())
+                        .filter((t) => t && isInternalFrameTag(t));
+                      set("tags", [...clean, ...internal].join(", "));
+                    }}
+                  />
+                  {form.tags
+                    .split(",")
+                    .map((t) => t.trim())
+                    .some((t) => t && !isInternalFrameTag(t)) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {form.tags
+                          .split(",")
+                          .map((t) => t.trim())
+                          .filter((t) => t && !isInternalFrameTag(t))
+                          .slice(0, 20)
+                          .map((tag, idx) => (
+                            <span
+                              key={`${tag}-${idx}`}
+                              className="rounded-full border border-[var(--pm-board-mat-border)] bg-[var(--pm-paper-soft)] px-2.5 py-0.5 text-[0.6875rem] font-medium text-ink-soft"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                </div>
+              </div>
+            </Section>
+          </div>
+
+          <PaperCutDivider variant="zigzag" />
+
+          <div id="sec-frames" className="scroll-mt-24">
+            <Section title="3. Frame Switcher (4 Tiers)" aside={<span className="text-caption text-muted">Link alternative frame grades cleanly</span>}>
+              <FrameSwitcherEditor
+                id={id}
+                slug={form.slug}
+                name={form.name}
+                categoryId={form.category_id}
+                seriesId={form.series_id}
+                boardType={form.board_type}
+                surfaceKind={form.surface_kind}
+                doubleSided={form.double_sided}
+                frame={form.frame}
+                tagsText={form.tags}
+                onChangeTagsText={(next) => set("tags", next)}
+                products={products}
+                seriesList={seriesList}
+                onOpenFrameSidebar={(tierId, tierLabel, currentLinkedSlug) => {
+                  setFramePickerState({ tierId, tierLabel, currentLinkedSlug });
+                  setPickerDrawer("frame");
+                }}
+              />
+            </Section>
+          </div>
+
+          <PaperCutDivider variant="receipt" label="Specifications" />
+
+          <div id="sec-specs" className="scroll-mt-24">
+            <Section
+              title="4. Specifications & Live Website Preview"
+              aside={<span className="text-caption text-muted">Edit left · Live preview right</span>}
+            >
             <SpecBuilder
               specs={specs}
               onChange={setSpecs}
@@ -1562,22 +1607,26 @@ export function ProductEditor({ slug }: { slug?: string }) {
               }}
             />
           </Section>
+          </div>
 
-          <Section title="Photos">
+          <PaperCutDivider variant="receipt" label="Media & Showcase" />
+
+          <div id="sec-media" className="scroll-mt-24 space-y-4">
+          <Section title="5. Photos" aside={<span className="text-caption text-muted">Gallery thumbnails shown on storefront</span>}>
             <div className="flex flex-wrap gap-3">
               {media.map((m, i) => (
-                <div key={i} className="flex w-48 flex-col gap-2 rounded-2xl bg-surface p-2.5">
+                <div key={i} className="flex w-48 flex-col gap-2 rounded-2xl border border-[var(--pm-board-mat-border)] bg-page/70 p-2.5">
                   {m.public_id.trim() && (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={imageUrl(m.public_id.trim(), { fit: "scale", width: 400 })}
                       alt={m.alt}
                       referrerPolicy="no-referrer"
-                      className="h-28 w-full rounded-xl bg-subtle/40 object-contain"
+                      className="h-28 w-full rounded-xl border border-line/60 bg-white object-contain"
                     />
                   )}
                   <input
-                    className="h-8 rounded-xl border-0 bg-subtle/60 px-2.5 text-caption focus:bg-subtle focus:outline-none focus:ring-2 focus:ring-ink/15"
+                    className="h-8 rounded-xl border border-line bg-surface px-2.5 text-caption focus:border-ink focus:outline-none"
                     placeholder="Image ID, URL, or Google Drive link"
                     value={m.public_id}
                     onChange={(e) =>
@@ -1592,12 +1641,12 @@ export function ProductEditor({ slug }: { slug?: string }) {
                 </div>
               ))}
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label className="cursor-pointer rounded-full bg-surface px-4 py-2 text-body-sm font-medium text-ink transition-colors hover:bg-hair">
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-dashed border-[var(--pm-paper-border)] pt-3.5">
+              <label className="cursor-pointer rounded-full border border-line-strong bg-surface px-4 py-2 text-body-sm font-medium text-ink transition-colors hover:bg-subtle">
                 {uploading ? "Uploading…" : "Upload photos"}
                 <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="sr-only" onChange={(e) => void uploadImages(e.target.files, "product")} />
               </label>
-              <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-surface !text-ink hover:!bg-hair" onClick={() => setMedia([...media, { public_id: "", alt: "" }])}>Add link / id</Button>
+              <Button size="sm" variant="secondary" className="rounded-full border border-line bg-subtle/60 text-ink hover:bg-hair" onClick={() => setMedia([...media, { public_id: "", alt: "" }])}>Add link / id</Button>
             </div>
           </Section>
 
@@ -1653,9 +1702,13 @@ export function ProductEditor({ slug }: { slug?: string }) {
               <Button size="sm" variant="secondary" className="rounded-full !border-0 !bg-subtle !text-ink hover:!bg-hair" onClick={() => setAPlusMedia([...aPlusMedia, { public_id: "", alt: "" }])}>Add banner link</Button>
             </div>
           </Section>
+          </div>
 
-          <Section title="Price and tax">
-            <div className="grid gap-3.5 sm:grid-cols-4">
+          <PaperCutDivider variant="receipt" label="Pricing, GST & Links" />
+
+          <div id="sec-pricing" className="scroll-mt-24">
+          <Section title="6. Price Rules, Tax & Marketplace Sync" aside={<span className="text-caption text-muted">GST settings left/top · Marketplace sync below</span>}>
+            <div className="grid gap-3.5 rounded-xl border border-[var(--pm-board-mat-border)] bg-page/60 p-4 sm:grid-cols-4">
               <Pick label="Selling" value={form.price_mode} onChange={(v) => set("price_mode", v)} options={[["fixed", "Online at listed prices"], ["on_request", "Price on request"]]} />
               <Input label="GST rate (%)" type="number" step="0.01" value={form.gst_rate} onChange={(e) => set("gst_rate", e.target.value)} />
               <Input label="HSN code" value={form.hsn_code} onChange={(e) => set("hsn_code", e.target.value)} />
@@ -1665,7 +1718,9 @@ export function ProductEditor({ slug }: { slug?: string }) {
               <Check label="Needs data (shown as incomplete)" checked={form.needs_data} onChange={(v) => set("needs_data", v)} />
             </div>
 
-            <div className="mt-4 grid gap-3.5 rounded-2xl bg-surface p-3.5 sm:grid-cols-2">
+            <div className="my-4 border-t border-dashed border-[var(--pm-paper-border)]" />
+
+            <div className="grid gap-3.5 rounded-xl border border-[var(--pm-board-mat-border)] bg-page/60 p-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Input
                   label="Amazon product link"
@@ -1739,9 +1794,13 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </div>
             </div>
           </Section>
+          </div>
 
+          <PaperCutDivider variant="receipt" label="Sizes, Pricing & Parcel Dimensions" />
+
+          <div id="sec-sizes" className="scroll-mt-24">
           <Section
-            title="Sizes & Selling Prices"
+            title="7. Sizes, Selling Prices & Parcel Dimensions"
             aside={
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" className="rounded-full border border-line bg-page text-ink" onClick={addSingleVariant}>
@@ -2014,9 +2073,13 @@ export function ProductEditor({ slug }: { slug?: string }) {
               )}
             </details>
           </Section>
+          </div>
 
+          <PaperCutDivider variant="receipt" label="Compare & Cross-Sell" />
+
+          <div id="sec-compare" className="scroll-mt-24">
           <Section
-            title="Compare & Similar Products"
+            title="8. Compare & Similar Products"
             aside={<span className="text-caption text-muted">Pick with photos in Product Sidebar</span>}
           >
             <CompareSimilarEditor
@@ -2058,8 +2121,12 @@ export function ProductEditor({ slug }: { slug?: string }) {
               onOpenBoughtTogetherPicker={() => setPickerDrawer("bought_together")}
             />
           </Section>
+          </div>
 
-          <Section title="SEO & Google Merchant">
+          <PaperCutDivider variant="receipt" label="SEO & Store Visibility" />
+
+          <div id="sec-seo" className="scroll-mt-24 space-y-4">
+          <Section title="9. SEO & Google Merchant">
             <ProductSeoMerchantPanel
               name={form.name}
               slug={form.slug || slugify(form.name || "product")}
@@ -2101,13 +2168,14 @@ export function ProductEditor({ slug }: { slug?: string }) {
             />
           </Section>
 
-          <Section title="Visibility">
+          <Section title="10. Visibility & Store Controls">
             <div className="flex flex-wrap gap-6">
               <Check label="Published" checked={form.published} onChange={(v) => set("published", v)} />
               <Check label="Featured" checked={form.featured} onChange={(v) => set("featured", v)} />
               <Check label="Show customer reviews on storefront" checked={showReviews} onChange={setShowReviews} />
             </div>
           </Section>
+          </div>
         </div>
       )}
 
