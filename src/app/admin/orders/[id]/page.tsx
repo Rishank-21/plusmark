@@ -388,7 +388,12 @@ export default function AdminOrderPage() {
           <Section title="Shipping and tracking">
             {(() => {
               const shipmentsList = (d.shipments as Json[]) ?? [];
-              const hasActiveShipment = shipmentsList.some((sh) => sh.status !== "failed");
+              const hasActiveShipment = shipmentsList.some(
+                (sh) => sh.status !== "failed" && !(sh.status === "pending" && !sh.tracking_number)
+              );
+              const hasPendingOrderSync = shipmentsList.some(
+                (sh) => sh.status === "pending" && !sh.tracking_number && sh.provider === "shiprocket"
+              );
               const effectiveMode: "manual" | "auto_api" =
                 o.fulfilment_mode === "manual" ||
                 o.auto_dispatch_state === "skipped_manual" ||
@@ -409,6 +414,7 @@ export default function AdminOrderPage() {
                     autoDispatchError={o.auto_dispatch_error}
                     effectiveMode={effectiveMode}
                     hasActiveShipment={hasActiveShipment}
+                    hasPendingOrderSync={hasPendingOrderSync}
                     onReload={q.reload}
                   />
                   <Order3plDispatchPanel

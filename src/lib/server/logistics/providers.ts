@@ -62,6 +62,8 @@ export interface BookShipmentInput {
   serviceName?: string;
   schedulePickup?: boolean;
   notes?: string;
+  existingProviderOrderId?: string | null;
+  existingProviderShipmentId?: string | null;
 }
 
 export interface BookedShipmentOutput {
@@ -668,17 +670,13 @@ async function resolveShiprocketPickupLocation(
   return settings.pickupName?.trim() || "Primary";
 }
 
-async function shiprocketBook(
+async function buildShiprocketOrderPayload(
   cfg: ProviderConfigRecord,
   input: BookShipmentInput,
   settings: LogisticsSettings
-): Promise<BookedShipmentOutput> {
-  const token = await shiprocketToken(cfg.credentials);
-  const base = shiprocketBaseUrl(cfg.credentials);
-  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+): Promise<Record<string, unknown>> {
   const pickupLocation = await resolveShiprocketPickupLocation(cfg.credentials, settings);
-
-  const orderPayload = {
+  return {
     order_id: input.orderNumber,
     order_date: new Date(input.placedAt).toISOString().slice(0, 16).replace("T", " "),
     pickup_location: pickupLocation,
@@ -708,6 +706,21 @@ async function shiprocketBook(
     height: Math.max(1, Math.round(input.parcel.heightCm)),
     weight: Math.max(0.5, Math.round((input.parcel.weightGrams / 1000) * 100) / 100)
   };
+}
+
+/**
+ * Amazon-style Order Sync: creates ONLY the unshipped order in Shiprocket's
+ * Orders tab (`orders/create/adhoc`) without generating an AWB or pickup yet.
+ */
+async function shiprocketCreateOrderOnly(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): Promise<BookedShipmentOutput> {
+  const token = await shiprocketToken(cfg.credentials);
+  const base = shiprocketBaseUrl(cfg.credentials);
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+  const orderPayload = await buildShiprocketOrderPayload(cfg, input, settings);
 
   const createRes = await fetch(`${base}/orders/create/adhoc`, {
     method: "POST",
@@ -719,6 +732,61 @@ async function shiprocketBook(
   const created = JSON.parse(createTxt) as { order_id?: number; shipment_id?: number; message?: string };
   if (!created.shipment_id) {
     throw new Error(`Shiprocket did not return shipment_id: ${created.message || createTxt.slice(0, 180)}`);
+  }
+
+  return {
+    provider: cfg.id,
+    carrierId: cfg.id,
+    carrierName: "Shiprocket (Orders Tab)",
+    serviceName: "Awaiting AWB inside Shiprocket",
+    awb: "",
+    trackingUrl: "",
+    providerOrderId: String(created.order_id ?? input.orderNumber),
+    providerShipmentId: String(created.shipment_id),
+    labelUrl: null,
+    invoiceUrl: null,
+    manifestUrl: null,
+    pickupToken: null,
+    shippingCostInr: null,
+    etaFrom: null,
+    etaTo: null,
+    raw: { orderOnly: true, created }
+  };
+}
+
+async function shiprocketBook(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): Promise<BookedShipmentOutput> {
+  const token = await shiprocketToken(cfg.credentials);
+  const base = shiprocketBaseUrl(cfg.credentials);
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+
+  let created: { order_id?: number | string; shipment_id?: number | string; message?: string };
+  const reuseShipId = (input.existingProviderShipmentId ?? "").trim();
+  const reuseOrderId = (input.existingProviderOrderId ?? "").trim();
+
+  if (reuseShipId) {
+    const numShip = Number(reuseShipId);
+    const numOrder = Number(reuseOrderId);
+    created = {
+      shipment_id: Number.isFinite(numShip) && numShip > 0 ? numShip : reuseShipId,
+      order_id: reuseOrderId ? (Number.isFinite(numOrder) && numOrder > 0 ? numOrder : reuseOrderId) : undefined
+    };
+  } else {
+    const orderPayload = await buildShiprocketOrderPayload(cfg, input, settings);
+    const createRes = await fetch(`${base}/orders/create/adhoc`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(orderPayload)
+    });
+    const createTxt = await createRes.text();
+    if (!createRes.ok) throw new Error(`Shiprocket order create failed: ${sanitizeJsonError(createRes.status, createTxt)}`);
+    created = JSON.parse(createTxt) as { order_id?: number; shipment_id?: number; message?: string };
+    if (!created.shipment_id) {
+      throw new Error(`Shiprocket did not return shipment_id: ${created.message || createTxt.slice(0, 180)}`);
+    }
   }
 
   const awbRes = await fetch(`${base}/courier/assign/awb`, {
@@ -931,6 +999,96 @@ async function shiprocketTrack(cfg: ProviderConfigRecord, awb: string): Promise<
     eventTime: latest?.at ?? new Date().toISOString(),
     etaTo: td?.etd ? String(td.etd).slice(0, 10) : null,
     checkpoints: activities,
+    raw: json
+  };
+}
+
+export interface ShiprocketOrderSyncOutput {
+  providerOrderId: string;
+  providerShipmentId: string | null;
+  awb: string | null;
+  courierName: string | null;
+  trackingUrl: string | null;
+  labelUrl: string | null;
+  status: ShipmentStatus;
+  rawStatus: string;
+  activity: string;
+  raw: unknown;
+}
+
+/**
+ * Fetches an order pushed to Shiprocket (`orders/show/{id}`) to discover
+ * whether Admin subsequently accepted & generated an AWB inside Shiprocket UI.
+ */
+async function shiprocketSyncOrderById(
+  cfg: ProviderConfigRecord,
+  providerOrderId: string
+): Promise<ShiprocketOrderSyncOutput> {
+  const token = await shiprocketToken(cfg.credentials);
+  const base = shiprocketBaseUrl(cfg.credentials);
+  const res = await fetch(`${base}/orders/show/${encodeURIComponent(providerOrderId)}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Shiprocket order sync error: ${sanitizeJsonError(res.status, text)}`);
+  const json = JSON.parse(text) as { data?: Record<string, unknown> } & Record<string, unknown>;
+  const root = (json.data && typeof json.data === "object" ? json.data : json) as {
+    id?: number | string;
+    status?: string;
+    shipments?:
+      | {
+          id?: number | string;
+          shipment_id?: number | string;
+          awb?: string | null;
+          awb_code?: string | null;
+          courier_name?: string | null;
+          courier?: string | null;
+          shipment_status?: string | null;
+          status?: string | null;
+        }
+      | {
+          id?: number | string;
+          shipment_id?: number | string;
+          awb?: string | null;
+          awb_code?: string | null;
+          courier_name?: string | null;
+          courier?: string | null;
+          shipment_status?: string | null;
+          status?: string | null;
+        }[];
+  };
+  const shNode = Array.isArray(root.shipments) ? root.shipments[0] : root.shipments;
+  const awb = String(shNode?.awb || shNode?.awb_code || "").trim() || null;
+  const courierRaw = String(shNode?.courier_name || shNode?.courier || "").trim();
+  const providerShipmentId =
+    shNode?.shipment_id !== undefined || shNode?.id !== undefined
+      ? String(shNode?.shipment_id ?? shNode?.id)
+      : null;
+  const rawStatus = String(shNode?.shipment_status || shNode?.status || root.status || "NEW");
+  const normalized: ShipmentStatus = awb ? normalize3plStatus(rawStatus) : "pending";
+  const labelUrl =
+    awb && providerShipmentId
+      ? await fetchShiprocketDocumentUrl(cfg, {
+          docType: "label",
+          providerOrderId,
+          providerShipmentId
+        }).catch(() => null)
+      : null;
+
+  return {
+    providerOrderId: String(root.id ?? providerOrderId),
+    providerShipmentId,
+    awb,
+    courierName: courierRaw ? `Shiprocket · ${courierRaw}` : awb ? "Shiprocket" : null,
+    trackingUrl: awb
+      ? trackingUrlFromTemplate(LOGISTICS_PROVIDER_CATALOG.shiprocket.trackingUrlTemplate, awb)
+      : null,
+    labelUrl,
+    status: normalized === "pending" && awb ? "dispatched" : normalized,
+    rawStatus,
+    activity: awb
+      ? `AWB ${awb} assigned${courierRaw ? ` via ${courierRaw}` : ""} inside Shiprocket`
+      : `In Shiprocket Orders (${rawStatus}) — awaiting AWB assignment`,
     raw: json
   };
 }
@@ -1760,6 +1918,60 @@ export async function fetchProviderRates(
   if (adapter === "delhivery") return delhiveryRates(cfg, input);
   if (adapter === "amazon_shipping") return amazonRates(cfg, input, settings);
   return customRates(cfg, input);
+}
+
+export async function createOrderOnlyWithProvider(
+  cfg: ProviderConfigRecord,
+  input: BookShipmentInput,
+  settings: LogisticsSettings
+): Promise<BookedShipmentOutput> {
+  const adapter = resolveAdapterType(cfg.id, cfg.adapterType);
+  if (adapter !== "shiprocket") {
+    throw new Error(`Order-tab sync without AWB is currently supported for Shiprocket only (got ${cfg.name}).`);
+  }
+  if (!shouldBookRealProviderShipment(cfg)) {
+    const suffix = `${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+    return {
+      provider: cfg.id,
+      carrierId: cfg.id,
+      carrierName: `${cfg.name} (Sandbox Order Tab)`,
+      serviceName: "Sandbox Simulated Order Sync (No AWB)",
+      awb: "",
+      trackingUrl: "",
+      providerOrderId: `SR-ORD-${input.orderNumber}`,
+      providerShipmentId: `SR-SHP-${suffix}`,
+      labelUrl: null,
+      invoiceUrl: null,
+      manifestUrl: null,
+      pickupToken: null,
+      shippingCostInr: null,
+      etaFrom: null,
+      etaTo: null,
+      raw: { sandbox: true, orderOnly: true }
+    };
+  }
+  return shiprocketCreateOrderOnly(cfg, input, settings);
+}
+
+export async function syncShiprocketOrderWithProvider(
+  cfg: ProviderConfigRecord,
+  providerOrderId: string
+): Promise<ShiprocketOrderSyncOutput> {
+  if (!shouldBookRealProviderShipment(cfg)) {
+    return {
+      providerOrderId,
+      providerShipmentId: null,
+      awb: null,
+      courierName: null,
+      trackingUrl: null,
+      labelUrl: null,
+      status: "pending",
+      rawStatus: "SANDBOX_NEW",
+      activity: "Sandbox order awaiting AWB (switch Shiprocket to Live mode for real Shiprocket dashboard orders)",
+      raw: { sandbox: true, orderOnly: true }
+    };
+  }
+  return shiprocketSyncOrderById(cfg, providerOrderId);
 }
 
 export async function bookWithProvider(

@@ -559,9 +559,11 @@ export default function AdminShippingPage() {
   const modeSummary =
     settingsDraft.defaultFulfilmentMode === "manual"
       ? "Manual Shipping"
-      : settingsDraft.defaultFulfilmentMode === "auto_immediate"
-        ? "Auto-3PL (Immediate)"
-        : "Auto-3PL (After Window)";
+      : settingsDraft.autoDispatchAction === "push_order_only"
+        ? "Auto-3PL (Orders Tab Only)"
+        : settingsDraft.defaultFulfilmentMode === "auto_immediate"
+          ? "Auto-3PL (Immediate)"
+          : "Auto-3PL (After Window)";
 
   const cancelDelayMinutes =
     settingsDraft.useCancelWindowForAutoDispatch && cancelPolicy
@@ -909,7 +911,9 @@ export default function AdminShippingPage() {
                                   Track <ExternalLink className="size-3" aria-hidden />
                                 </a>
                               )}
-                              {s.tracking_number && s.provider && s.provider !== "manual" && (
+                              {(s.tracking_number || (s.provider === "shiprocket" && s.provider_order_id)) &&
+                                s.provider &&
+                                s.provider !== "manual" && (
                                 <Button
                                   size="sm"
                                   variant="secondary"
@@ -918,22 +922,24 @@ export default function AdminShippingPage() {
                                   onClick={() => void syncTrackRow(s.id)}
                                 >
                                   <RefreshCw className="size-3" aria-hidden />
-                                  Sync
+                                  {s.tracking_number ? "Sync" : "Sync AWB"}
                                 </Button>
                               )}
                               {s.provider && s.provider !== "manual" && (
                                 <>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    className="h-8 rounded-full px-3 text-caption"
-                                    onClick={() =>
-                                      void openShipmentDocumentAsAdmin(s.id, "label").catch((e: Error) => toast.push(e.message, "error"))
-                                    }
-                                  >
-                                    <Printer className="size-3" aria-hidden />
-                                    Label PDF
-                                  </Button>
+                                  {s.tracking_number && (
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      className="h-8 rounded-full px-3 text-caption"
+                                      onClick={() =>
+                                        void openShipmentDocumentAsAdmin(s.id, "label").catch((e: Error) => toast.push(e.message, "error"))
+                                      }
+                                    >
+                                      <Printer className="size-3" aria-hidden />
+                                      Label PDF
+                                    </Button>
+                                  )}
                                   <Button
                                     size="sm"
                                     variant="secondary"

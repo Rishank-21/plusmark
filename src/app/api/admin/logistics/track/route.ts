@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import type { LogisticsProviderId } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { trackWithProvider } from "@/lib/server/logistics/providers";
+import { applySyncedShiprocketOrder } from "@/lib/server/logistics/order-sync";
+import { syncShiprocketOrderWithProvider, trackWithProvider } from "@/lib/server/logistics/providers";
 import { adminBearerClient, bearerFromRequest, loadLogisticsState } from "@/lib/server/logistics/store";
 
 export const dynamic = "force-dynamic";
@@ -28,15 +29,15 @@ export async function POST(request: Request) {
 
   const row = sh as {
     id: string;
+    order_id: string;
     tracking_number: string | null;
     provider: string | null;
+    provider_order_id: string | null;
+    provider_shipment_id: string | null;
     carrier_id: string | null;
+    shipped_at: string | null;
     status: string;
   };
-  if (!row.tracking_number) {
-    return NextResponse.json({ error: "Shipment has no tracking AWB number to sync." }, { status: 400 });
-  }
-
   const provId = (
     row.provider && row.provider !== "manual"
       ? row.provider
@@ -50,6 +51,29 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (!row.tracking_number) {
+      if (provId === "shiprocket" && row.provider_order_id) {
+        const synced = await syncShiprocketOrderWithProvider(provCfg, row.provider_order_id);
+        const applied = await applySyncedShiprocketOrder({
+          shipmentRow: row,
+          synced,
+          actorUserId: auth.userId
+        });
+        return NextResponse.json({
+          ok: true,
+          mode: provCfg.mode,
+          tracked: {
+            status: synced.status,
+            activity: synced.activity,
+            location: null,
+            awbAssigned: applied.awbAssigned,
+            awb: synced.awb
+          }
+        });
+      }
+      return NextResponse.json({ error: "Shipment has no tracking AWB number to sync." }, { status: 400 });
+    }
+
     const tracked = await trackWithProvider(provCfg, row.tracking_number, row.status);
     const { data: syncRes, error: rpcErr } = await client.rpc("admin_sync_shipment_tracking", {
       p_shipment_id: row.id,

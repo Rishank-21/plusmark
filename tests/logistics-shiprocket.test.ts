@@ -11,11 +11,13 @@ import {
 import {
   bookWithProvider,
   cancelWithProvider,
+  createOrderOnlyWithProvider,
   fetchProviderRates,
   fetchShiprocketDocumentUrl,
   shiprocketPostcodeLookup,
   shouldBookRealProviderShipment,
   shouldUseRealProviderApi,
+  syncShiprocketOrderWithProvider,
   testProviderConnection,
   trackWithProvider,
   type ProviderConfigRecord
@@ -499,5 +501,132 @@ describe("Shiprocket Full API Lifecycle (Sandbox Keys vs Offline Mock)", () => {
     );
     expect(booked.awb).toBe("AWB991");
     expect(seenPayloads[0]?.pickup_location).toBe("warehouse");
+  });
+
+  it("supports Amazon-style Order-Only Shiprocket sync, AWB reuse, and /orders/show sync", async () => {
+    expect(normalizeLogisticsSettings(null).autoDispatchAction).toBe("book_awb");
+    expect(normalizeLogisticsSettings({ autoDispatchAction: "push_order_only" }).autoDispatchAction).toBe("push_order_only");
+
+    const endpoints: string[] = [];
+    let showCallCount = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (inputUrl) => {
+      const url = typeof inputUrl === "string" ? inputUrl : inputUrl.toString();
+      endpoints.push(url);
+      if (url.endsWith("/auth/login")) {
+        return new Response(JSON.stringify({ token: "sr_order_only_jwt" }), { status: 200 });
+      }
+      if (url.endsWith("/orders/create/adhoc")) {
+        return new Response(JSON.stringify({ order_id: 7771, shipment_id: 8881 }), { status: 200 });
+      }
+      if (url.includes("/orders/show/7771")) {
+        showCallCount += 1;
+        if (showCallCount === 1) {
+          return new Response(
+            JSON.stringify({ data: { id: 7771, status: "NEW", shipments: { id: 8881, awb: null, shipment_status: "NEW" } } }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            data: {
+              id: 7771,
+              status: "READY TO SHIP",
+              shipments: { id: 8881, awb: "SR_DASH_AWB1", courier_name: "Blue Dart", shipment_status: "PICKUP SCHEDULED" }
+            }
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith("/courier/generate/label")) {
+        return new Response(JSON.stringify({ label_url: "https://shiprocket.co/label/sr_dash_awb1.pdf" }), { status: 200 });
+      }
+      if (url.endsWith("/courier/assign/awb")) {
+        return new Response(JSON.stringify({ response: { data: { awb_code: "REUSED_AWB_1", courier_name: "Delhivery" } } }), {
+          status: 200
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const srCfg: ProviderConfigRecord = {
+      id: "shiprocket",
+      adapterType: "shiprocket",
+      name: "Shiprocket",
+      enabled: true,
+      mode: "live",
+      priority: 1,
+      credentials: { email: "sync@plusmark.in", password: "pw", pickupLocation: "warehouse" },
+      webhook_secret: null
+    };
+
+    const orderOnly = await createOrderOnlyWithProvider(
+      srCfg,
+      {
+        orderId: "ord-sync-1",
+        orderNumber: "PM-2612-2001",
+        placedAt: "2026-12-14T10:00:00Z",
+        paymentMethod: "razorpay",
+        totalInr: 1800,
+        customerEmail: "cust@example.com",
+        shippingAddress: {
+          recipientName: "Asha Mehta",
+          phone: "9898989898",
+          line1: "101 Ashram Rd",
+          city: "Ahmedabad",
+          state: "Gujarat",
+          pincode: "380009"
+        },
+        items: [{ name: "Notice Board", sku: "NB1", quantity: 1, unitPriceInr: 1800 }],
+        parcel: { weightGrams: 3000, lengthCm: 90, breadthCm: 60, heightCm: 6 }
+      },
+      DEFAULT_LOGISTICS_SETTINGS
+    );
+    expect(orderOnly.awb).toBe("");
+    expect(orderOnly.providerOrderId).toBe("7771");
+    expect(orderOnly.providerShipmentId).toBe("8881");
+    expect(endpoints.some((u) => u.endsWith("/courier/assign/awb"))).toBe(false);
+
+    // 1st /orders/show before AWB assigned in Shiprocket
+    const syncBefore = await syncShiprocketOrderWithProvider(srCfg, "7771");
+    expect(syncBefore.awb).toBeNull();
+    expect(syncBefore.status).toBe("pending");
+
+    // 2nd /orders/show after AWB assigned inside Shiprocket UI
+    const syncAfter = await syncShiprocketOrderWithProvider(srCfg, "7771");
+    expect(syncAfter.awb).toBe("SR_DASH_AWB1");
+    expect(syncAfter.courierName).toBe("Shiprocket · Blue Dart");
+    expect(syncAfter.labelUrl).toBe("https://shiprocket.co/label/sr_dash_awb1.pdf");
+    expect(syncAfter.status).toBe("dispatched");
+
+    // Assigning AWB later from Plusmark reuses shipment_id 8881 without recreating order
+    const createCountBefore = endpoints.filter((u) => u.endsWith("/orders/create/adhoc")).length;
+    const reusedBook = await bookWithProvider(
+      srCfg,
+      {
+        orderId: "ord-sync-1",
+        orderNumber: "PM-2612-2001",
+        placedAt: "2026-12-14T10:00:00Z",
+        paymentMethod: "razorpay",
+        totalInr: 1800,
+        customerEmail: "cust@example.com",
+        shippingAddress: {
+          recipientName: "Asha Mehta",
+          phone: "9898989898",
+          line1: "101 Ashram Rd",
+          city: "Ahmedabad",
+          state: "Gujarat",
+          pincode: "380009"
+        },
+        items: [{ name: "Notice Board", sku: "NB1", quantity: 1, unitPriceInr: 1800 }],
+        parcel: { weightGrams: 3000, lengthCm: 90, breadthCm: 60, heightCm: 6 },
+        existingProviderOrderId: "7771",
+        existingProviderShipmentId: "8881",
+        schedulePickup: false
+      },
+      DEFAULT_LOGISTICS_SETTINGS
+    );
+    const createCountAfter = endpoints.filter((u) => u.endsWith("/orders/create/adhoc")).length;
+    expect(createCountAfter).toBe(createCountBefore);
+    expect(reusedBook.awb).toBe("REUSED_AWB_1");
   });
 });

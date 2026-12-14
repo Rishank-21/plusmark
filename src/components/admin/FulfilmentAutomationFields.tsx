@@ -5,6 +5,7 @@ import { formatWindowDuration, normalizePrepaidCancellationPolicy, type PrepaidC
 import {
   AUTO_COURIER_RULE_OPTIONS,
   type AutoCourierRule,
+  type AutoDispatchAction,
   type AutoDispatchState,
   type DefaultFulfilmentMode,
   type LogisticsSettings,
@@ -39,6 +40,7 @@ export function describeFulfilmentStatus({
   autoDispatchEligibleAt,
   orderStatus,
   hasShipment,
+  hasPendingOrderSync = false,
   nowMs = Date.now()
 }: {
   fulfilmentMode?: string | null;
@@ -46,6 +48,7 @@ export function describeFulfilmentStatus({
   autoDispatchEligibleAt?: string | null;
   orderStatus?: string | null;
   hasShipment?: boolean;
+  hasPendingOrderSync?: boolean;
   nowMs?: number;
 }): FulfilmentDisplay {
   const mode = (fulfilmentMode || "inherit") as OrderFulfilmentOverride;
@@ -59,6 +62,17 @@ export function describeFulfilmentStatus({
       label: "Cancelled",
       tone: "grey",
       detail: "Auto-3PL dispatch cancelled",
+      remainingMs: 0,
+      countdownText: null
+    };
+  }
+
+  if (hasPendingOrderSync) {
+    return {
+      effectiveMode: mode === "manual" ? "manual" : "auto_api",
+      label: "In Shiprocket · No AWB",
+      tone: "amber",
+      detail: "Order pushed to Shiprocket Orders tab — assign AWB inside Shiprocket or in Plusmark",
       remainingMs: 0,
       countdownText: null
     };
@@ -241,6 +255,24 @@ export function FulfilmentAutomationFields({
         )}
 
         <div className="sm:col-span-2 lg:col-span-3 grid gap-3 sm:grid-cols-2">
+          {settings.defaultFulfilmentMode !== "manual" && (
+            <div className="sm:col-span-2">
+              <Pick
+                label="When Auto-3PL runs (Fulfilment Workflow)"
+                value={settings.autoDispatchAction}
+                onChange={(v) => onChange({ autoDispatchAction: v as AutoDispatchAction })}
+                options={[
+                  ["book_awb", "Full Auto — Create Order + Assign AWB + Label + Pickup (Recommended)"],
+                  ["push_order_only", "Amazon-Style Sync — Push Order Only to Shiprocket Orders Tab (AWB/Label inside Shiprocket)"]
+                ]}
+                hint={
+                  settings.autoDispatchAction === "push_order_only"
+                    ? "Orders appear in Shiprocket Orders tab without cutting courier charges; accept & generate AWB/label inside Shiprocket or assign later in Plusmark."
+                    : "Fully automated: creates order in Shiprocket, picks courier, assigns AWB, schedules pickup, and fetches Label PDF."
+                }
+              />
+            </div>
+          )}
           <Check
             label="Hold 3PL booking until customer cancel window finishes"
             checked={settings.useCancelWindowForAutoDispatch}

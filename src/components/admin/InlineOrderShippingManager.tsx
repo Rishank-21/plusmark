@@ -152,7 +152,12 @@ export function InlineOrderShippingManager({
     onReload();
   };
 
-  const hasActiveShipment = shipments.some((s) => s.status !== "failed");
+  const hasBookedShipment = shipments.some(
+    (s) => s.status !== "failed" && !(s.status === "pending" && !s.tracking_number)
+  );
+  const hasPendingOrderSync = shipments.some(
+    (s) => s.status === "pending" && !s.tracking_number && s.provider === "shiprocket"
+  );
   const effectiveMode: "manual" | "auto_api" =
     liveOrder.fulfilment_mode === "manual" ||
     liveOrder.auto_dispatch_state === "skipped_manual" ||
@@ -301,7 +306,8 @@ export function InlineOrderShippingManager({
             autoDispatchEligibleAt={liveOrder.auto_dispatch_eligible_at}
             autoDispatchError={liveOrder.auto_dispatch_error}
             effectiveMode={effectiveMode}
-            hasActiveShipment={hasActiveShipment}
+            hasActiveShipment={hasBookedShipment}
+            hasPendingOrderSync={hasPendingOrderSync}
             onReload={handleReload}
           />
 
@@ -310,7 +316,7 @@ export function InlineOrderShippingManager({
             orderStatus={liveOrder.status}
             deliveryPincode={addr?.pincode}
             shipments={shipments}
-            showRatePicker={!hasActiveShipment && !ship.id}
+            showRatePicker={!hasBookedShipment && !ship.id}
             onEditShipment={(s) =>
               setShip({
                 id: s.id,

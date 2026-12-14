@@ -131,6 +131,7 @@ export function getProviderCatalogMeta(
 
 export type DefaultFulfilmentMode = "auto_after_cancel_window" | "manual" | "auto_immediate";
 export type OrderFulfilmentOverride = "inherit" | "manual" | "auto_api";
+export type AutoDispatchAction = "book_awb" | "push_order_only";
 export type AutoCourierRule =
   | "cheapest"
   | "fastest"
@@ -184,6 +185,8 @@ export interface LogisticsSettings {
   preferredCourierNames: string;
   /** Automatically request carrier pickup when auto-booking AWB */
   autoSchedulePickup: boolean;
+  /** Whether Auto-3PL books full AWB+Label+Pickup or Amazon-style Order-Tab sync only */
+  autoDispatchAction: AutoDispatchAction;
 }
 
 export const DEFAULT_LOGISTICS_SETTINGS: LogisticsSettings = {
@@ -212,7 +215,8 @@ export const DEFAULT_LOGISTICS_SETTINGS: LogisticsSettings = {
   autoDispatchDelayMinutes: 60,
   autoCourierRule: "cheapest",
   preferredCourierNames: "Delhivery, Blue Dart, Xpressbees",
-  autoSchedulePickup: true
+  autoSchedulePickup: true,
+  autoDispatchAction: "book_awb"
 };
 
 export function normalizeLogisticsSettings(raw: unknown): LogisticsSettings {
@@ -279,7 +283,9 @@ export function normalizeLogisticsSettings(raw: unknown): LogisticsSettings {
         ? r.preferredCourierNames.trim()
         : DEFAULT_LOGISTICS_SETTINGS.preferredCourierNames,
     autoSchedulePickup:
-      typeof r.autoSchedulePickup === "boolean" ? r.autoSchedulePickup : DEFAULT_LOGISTICS_SETTINGS.autoSchedulePickup
+      typeof r.autoSchedulePickup === "boolean" ? r.autoSchedulePickup : DEFAULT_LOGISTICS_SETTINGS.autoSchedulePickup,
+    autoDispatchAction:
+      r.autoDispatchAction === "push_order_only" ? "push_order_only" : DEFAULT_LOGISTICS_SETTINGS.autoDispatchAction
   };
 }
 

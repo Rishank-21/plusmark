@@ -89,6 +89,20 @@ export function Order3plDispatchPanel({
 }) {
   const toast = useToast();
   const canBook = ["ready_to_dispatch", "processing", "dispatched"].includes(orderStatus);
+  const canSyncOrderOnly = ![
+    "cancelled",
+    "delivered",
+    "return_requested",
+    "returned",
+    "refund_processing",
+    "refunded",
+    "payment_pending",
+    "payment_failed"
+  ].includes(orderStatus);
+  const hasAnyShiprocketRow = shipments.some((s) => s.status !== "failed" && s.provider === "shiprocket");
+  const pendingShiprocketOrder = shipments.find(
+    (s) => s.status === "pending" && !s.tracking_number && s.provider === "shiprocket"
+  );
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [weightKg, setWeightKg] = useState("3.5");
@@ -214,7 +228,8 @@ export function Order3plDispatchPanel({
             courierCode,
             serviceName,
             parcel: buildParcel(),
-            schedulePickup
+            schedulePickup,
+            ...(pendingShiprocketOrder?.id && provider === "shiprocket" ? { shipmentId: pendingShiprocketOrder.id } : {})
           })
         }
       );
@@ -231,6 +246,40 @@ export function Order3plDispatchPanel({
       onReload();
     } catch (e) {
       toast.push(e instanceof Error ? e.message : "Could not book courier.", "error");
+    } finally {
+      setBookingKey(null);
+    }
+  };
+
+  const pushOrderOnlyToShiprocket = async () => {
+    const key = "shiprocket:order_only";
+    setBookingKey(key);
+    try {
+      const res = await adminFetchJson<{
+        ok: boolean;
+        orderOnly?: boolean;
+        mode: string;
+        booked: { providerOrderId?: string | null; carrierName: string; raw?: { sandbox?: boolean } };
+      }>("/api/admin/logistics/book", {
+        method: "POST",
+        body: JSON.stringify({
+          orderId,
+          provider: "shiprocket",
+          orderOnly: true,
+          parcel: buildParcel()
+        })
+      });
+      const isSandboxSync = res.booked?.raw?.sandbox === true;
+      toast.push(
+        isSandboxSync
+          ? `Sandbox simulated Shiprocket Orders Tab (#${res.booked.providerOrderId || "test"}). Switch Shiprocket to Live mode to view in your real Shiprocket Orders tab.`
+          : `Pushed to Shiprocket Orders tab (#${res.booked.providerOrderId || "created"}) — accept & generate AWB inside Shiprocket or assign here later.`,
+        "success"
+      );
+      setPickerOpen(false);
+      onReload();
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "Could not push order to Shiprocket.", "error");
     } finally {
       setBookingKey(null);
     }
@@ -300,6 +349,7 @@ export function Order3plDispatchPanel({
             const scans = Array.isArray(s.tracking_events) ? s.tracking_events : [];
             const isExpanded = expandedScanId === s.id;
             const is3pl = Boolean(s.provider && s.provider !== "manual");
+            const isOrderTabSync = Boolean(is3pl && s.status === "pending" && !s.tracking_number);
             const payload = s.provider_payload && typeof s.provider_payload === "object" ? s.provider_payload : {};
             const isSandbox = payload.sandbox === true || /\(sandbox\)/i.test(s.carrier_name ?? "");
             return (
@@ -308,11 +358,23 @@ export function Order3plDispatchPanel({
                   <div className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2 text-body-sm">
                       <span className="font-semibold text-ink">{s.carrier_name || "Courier"}</span>
-                      <Pill tone={statusTone(s.status)}>{s.status.replace(/_/g, " ")}</Pill>
+                      <Pill tone={isOrderTabSync ? "amber" : statusTone(s.status)}>
+                        {isOrderTabSync ? "Order Tab · No AWB" : s.status.replace(/_/g, " ")}
+                      </Pill>
                       {is3pl && <Pill tone={isSandbox ? "grey" : "green"}>{isSandbox ? "Sandbox" : "Live 3PL"}</Pill>}
                       {s.service_name && <span className="text-caption text-muted">{s.service_name}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
+                      {s.provider_order_id && (
+                        <span>
+                          Order ID: <span className="font-mono font-medium text-ink">#{s.provider_order_id}</span>
+                        </span>
+                      )}
+                      {s.provider_shipment_id && (
+                        <span>
+                          Shipment ID: <span className="font-mono text-ink">#{s.provider_shipment_id}</span>
+                        </span>
+                      )}
                       {s.tracking_number && (
                         <span>
                           AWB:{" "}
@@ -346,7 +408,7 @@ export function Order3plDispatchPanel({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {s.tracking_number && is3pl && (
+                    {(s.tracking_number || (s.provider === "shiprocket" && s.provider_order_id)) && is3pl && (
                       <Button
                         size="sm"
                         variant="secondary"
@@ -356,22 +418,24 @@ export function Order3plDispatchPanel({
                         onClick={() => void syncTrack(s.id)}
                       >
                         <RefreshCw className="size-3" aria-hidden />
-                        Sync Track
+                        {isOrderTabSync ? "Sync AWB from Shiprocket" : "Sync Track"}
                       </Button>
                     )}
                     {is3pl && (
                       <>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="h-8 rounded-full px-3 text-caption"
-                          loading={downloadingDoc === `${s.id}:label`}
-                          disabled={Boolean(downloadingDoc)}
-                          onClick={() => void downloadDoc(s.id, "label")}
-                        >
-                          <Printer className="size-3" aria-hidden />
-                          {isSandbox ? "Test Label" : "Label PDF"}
-                        </Button>
+                        {s.tracking_number && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-8 rounded-full px-3 text-caption"
+                            loading={downloadingDoc === `${s.id}:label`}
+                            disabled={Boolean(downloadingDoc)}
+                            onClick={() => void downloadDoc(s.id, "label")}
+                          >
+                            <Printer className="size-3" aria-hidden />
+                            {isSandbox ? "Test Label" : "Label PDF"}
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="secondary"
@@ -383,7 +447,7 @@ export function Order3plDispatchPanel({
                           <FileText className="size-3" aria-hidden />
                           {isSandbox ? "Order Invoice" : "SR Invoice PDF"}
                         </Button>
-                        {!isSandbox && (
+                        {s.tracking_number && !isSandbox && (
                           <Button
                             size="sm"
                             variant="quiet"
@@ -475,6 +539,28 @@ export function Order3plDispatchPanel({
         </div>
       )}
 
+      {!canBook && canSyncOrderOnly && showRatePicker && !hasAnyShiprocketRow && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--pm-paper-border)] bg-[var(--pm-paper-soft)]/70 px-4 py-3">
+          <div>
+            <p className="text-caption font-semibold text-ink">Amazon-style option: Push to Shiprocket Orders tab now</p>
+            <p className="text-[0.6875rem] text-muted">
+              Sends this order into Shiprocket without assigning AWB or deducting courier balance — accept &amp; label inside Shiprocket, or book here at Ready to dispatch.
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            loading={bookingKey === "shiprocket:order_only"}
+            disabled={Boolean(bookingKey)}
+            onClick={() => void pushOrderOnlyToShiprocket()}
+            className="h-8 rounded-full px-3.5 text-caption"
+          >
+            Push Order Only (Shiprocket)
+          </Button>
+        </div>
+      )}
+
       {canBook && showRatePicker && (
         <div className="overflow-hidden rounded-2xl border border-[var(--pm-board-mat-border)] bg-surface p-3.5 shadow-[0_1px_4px_rgba(12,74,110,0.035)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -484,22 +570,41 @@ export function Order3plDispatchPanel({
               className="inline-flex items-center gap-2 text-body-sm font-medium text-ink hover:opacity-80"
             >
               <Truck className="size-4 text-muted" aria-hidden />
-              <span>Book via Shiprocket / 3PL &amp; Choose Courier Partner</span>
+              <span>
+                {pendingShiprocketOrder
+                  ? "Assign Courier & AWB to Synced Shiprocket Order"
+                  : "Book via Shiprocket / 3PL & Choose Courier Partner"}
+              </span>
               {deliveryPincode && <span className="text-caption text-muted">(PIN {deliveryPincode})</span>}
               <ChevronDown className={classNames("size-4 text-muted transition-transform", pickerOpen && "rotate-180")} aria-hidden />
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {!pickerOpen && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  loading={loadingRates}
-                  onClick={() => void checkRates(false)}
-                  className="h-8 rounded-full px-3 text-caption"
-                >
-                  Choose Courier
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    loading={loadingRates}
+                    onClick={() => void checkRates(false)}
+                    className="h-8 rounded-full px-3 text-caption"
+                  >
+                    {pendingShiprocketOrder ? "Assign Courier Here" : "Choose Courier"}
+                  </Button>
+                  {!hasAnyShiprocketRow && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="quiet"
+                      loading={bookingKey === "shiprocket:order_only"}
+                      disabled={Boolean(bookingKey)}
+                      onClick={() => void pushOrderOnlyToShiprocket()}
+                      className="h-8 rounded-full px-3 text-caption"
+                    >
+                      Push Order Only (No AWB)
+                    </Button>
+                  )}
+                </>
               )}
               <Link href="/admin/logistics?tab=settings" className="text-caption text-muted underline underline-offset-4 hover:text-ink">
                 3PL settings
@@ -769,6 +874,19 @@ export function Order3plDispatchPanel({
                 >
                   Auto-Pick Shiprocket
                 </Button>
+                {!hasAnyShiprocketRow && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="quiet"
+                    loading={bookingKey === "shiprocket:order_only"}
+                    disabled={Boolean(bookingKey)}
+                    onClick={() => void pushOrderOnlyToShiprocket()}
+                    className="h-8 rounded-full px-3 text-caption"
+                  >
+                    Push Order Only (No AWB)
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="sm"

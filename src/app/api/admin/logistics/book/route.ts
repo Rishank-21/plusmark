@@ -5,7 +5,8 @@ import {
   type ParcelDimensions
 } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { bookWithProvider } from "@/lib/server/logistics/providers";
+import { persistOrderOnlySyncShipment } from "@/lib/server/logistics/order-sync";
+import { bookWithProvider, createOrderOnlyWithProvider } from "@/lib/server/logistics/providers";
 import { adminBearerClient, bearerFromRequest, fetchVariantDimensionsMap, loadLogisticsState } from "@/lib/server/logistics/store";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export async function POST(request: Request) {
     schedulePickup?: boolean;
     notes?: string;
     shipmentId?: string;
+    orderOnly?: boolean;
   };
 
   if (!body.orderId || !body.provider) {
@@ -73,9 +75,35 @@ export async function POST(request: Request) {
       line_total_inr?: number;
       hsn_code?: string | null;
     }[];
+    shipments?: {
+      id: string;
+      status: string;
+      provider?: string | null;
+      provider_order_id?: string | null;
+      provider_shipment_id?: string | null;
+      tracking_number?: string | null;
+    }[];
   };
 
-  if (!["ready_to_dispatch", "processing", "dispatched"].includes(d.order.status)) {
+  if (body.orderOnly) {
+    if (
+      [
+        "cancelled",
+        "delivered",
+        "return_requested",
+        "returned",
+        "refund_processing",
+        "refunded",
+        "payment_pending",
+        "payment_failed"
+      ].includes(d.order.status)
+    ) {
+      return NextResponse.json(
+        { error: `Cannot sync an order in "${d.order.status.replace(/_/g, " ")}" status to Shiprocket.` },
+        { status: 400 }
+      );
+    }
+  } else if (!["ready_to_dispatch", "processing", "dispatched"].includes(d.order.status)) {
     return NextResponse.json(
       { error: `Mark order as "Ready to dispatch" first before assigning a delivery partner (current: "${d.order.status.replace(/_/g, " ")}").` },
       { status: 400 }
@@ -113,36 +141,71 @@ export async function POST(request: Request) {
   }
 
   try {
+    const baseInput = {
+      orderId: d.order.id,
+      orderNumber: d.order.order_number,
+      placedAt: d.order.placed_at,
+      paymentMethod: (d.order.payment_method === "cod" ? "cod" : "razorpay") as "cod" | "razorpay",
+      totalInr: Number(d.order.total_inr ?? 0),
+      customerEmail: d.order.email,
+      shippingAddress: {
+        recipientName: addr.recipient_name || addr.recipientName || "Customer",
+        phone: addr.phone || state.settings.phone,
+        line1: addr.line1 || "",
+        line2: addr.line2 || null,
+        city: addr.city || "",
+        state: addr.state || "",
+        pincode: String(addr.pincode)
+      },
+      items: (d.items ?? []).map((it) => ({
+        name: it.name,
+        sku: it.sku || "BOARD",
+        quantity: it.quantity,
+        unitPriceInr: Number(it.unit_price_inr ?? 0) || Math.round(Number(it.line_total_inr ?? 0) / Math.max(1, it.quantity)),
+        hsnCode: it.hsn_code ?? null
+      })),
+      parcel,
+      courierCode: body.courierCode,
+      serviceName: body.serviceName,
+      schedulePickup: body.schedulePickup !== false,
+      notes: body.notes
+    };
+
+    if (body.orderOnly) {
+      const booked = await createOrderOnlyWithProvider(provCfg, baseInput, state.settings);
+      const shipmentId = await persistOrderOnlySyncShipment({
+        orderId: d.order.id,
+        orderNumber: d.order.order_number,
+        booked,
+        parcel,
+        note: body.notes,
+        actorUserId: auth.userId,
+        existingShipmentId: body.shipmentId || null
+      });
+      return NextResponse.json({
+        ok: true,
+        orderOnly: true,
+        shipmentId,
+        mode: provCfg.mode,
+        booked
+      });
+    }
+
+    const pendingOrderSync = (d.shipments ?? []).find(
+      (sh) =>
+        (body.shipmentId ? sh.id === body.shipmentId : true) &&
+        sh.status === "pending" &&
+        !sh.tracking_number &&
+        sh.provider === body.provider &&
+        sh.provider_shipment_id
+    );
+
     const booked = await bookWithProvider(
       provCfg,
       {
-        orderId: d.order.id,
-        orderNumber: d.order.order_number,
-        placedAt: d.order.placed_at,
-        paymentMethod: d.order.payment_method === "cod" ? "cod" : "razorpay",
-        totalInr: Number(d.order.total_inr ?? 0),
-        customerEmail: d.order.email,
-        shippingAddress: {
-          recipientName: addr.recipient_name || addr.recipientName || "Customer",
-          phone: addr.phone || state.settings.phone,
-          line1: addr.line1 || "",
-          line2: addr.line2 || null,
-          city: addr.city || "",
-          state: addr.state || "",
-          pincode: String(addr.pincode)
-        },
-        items: (d.items ?? []).map((it) => ({
-          name: it.name,
-          sku: it.sku || "BOARD",
-          quantity: it.quantity,
-          unitPriceInr: Number(it.unit_price_inr ?? 0) || Math.round(Number(it.line_total_inr ?? 0) / Math.max(1, it.quantity)),
-          hsnCode: it.hsn_code ?? null
-        })),
-        parcel,
-        courierCode: body.courierCode,
-        serviceName: body.serviceName,
-        schedulePickup: body.schedulePickup !== false,
-        notes: body.notes
+        ...baseInput,
+        existingProviderOrderId: pendingOrderSync?.provider_order_id ?? null,
+        existingProviderShipmentId: pendingOrderSync?.provider_shipment_id ?? null
       },
       state.settings
     );
@@ -169,7 +232,7 @@ export async function POST(request: Request) {
       p_eta_to: booked.etaTo,
       p_note: body.notes?.trim() || (provCfg.mode === "sandbox" ? "Booked via 3PL Sandbox" : `Booked via ${provCfg.name}`),
       p_provider_payload: booked.raw,
-      p_shipment_id: body.shipmentId || null
+      p_shipment_id: pendingOrderSync?.id || body.shipmentId || null
     });
 
     if (rpcErr) {
@@ -178,6 +241,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
+      orderOnly: false,
       shipmentId,
       mode: provCfg.mode,
       booked

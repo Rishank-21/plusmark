@@ -6,7 +6,8 @@ import {
   type ServiceabilityQuote
 } from "@/lib/logistics/types";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { bookWithProvider, fetchProviderRates } from "@/lib/server/logistics/providers";
+import { persistOrderOnlySyncShipment } from "@/lib/server/logistics/order-sync";
+import { bookWithProvider, createOrderOnlyWithProvider, fetchProviderRates } from "@/lib/server/logistics/providers";
 import {
   adminBearerClient,
   bearerFromRequest,
@@ -183,38 +184,62 @@ export async function POST(request: Request) {
         enabledProviders.find((p) => p.id === state.settings.defaultProvider) ??
         enabledProviders[0];
 
-      const booked = await bookWithProvider(
-        provCfg,
-        {
+      const shipInput = {
+        orderId: o.id,
+        orderNumber: o.order_number,
+        placedAt: o.placed_at,
+        paymentMethod: (o.payment_method === "cod" ? "cod" : "razorpay") as "cod" | "razorpay",
+        totalInr: Number(o.total_inr ?? 0),
+        customerEmail: o.email,
+        shippingAddress: {
+          recipientName: addr.recipient_name || addr.recipientName || "Customer",
+          phone: addr.phone || state.settings.phone,
+          line1: addr.line1 || "",
+          line2: addr.line2 || null,
+          city: addr.city || "",
+          state: addr.state || "",
+          pincode: deliveryPin
+        },
+        items: items.map((it) => ({
+          name: it.name,
+          sku: it.sku || "BOARD",
+          quantity: it.quantity,
+          unitPriceInr: Number(it.unit_price_inr ?? 0) || Math.round(Number(it.line_total_inr ?? 0) / Math.max(1, it.quantity)),
+          hsnCode: it.hsn_code ?? null
+        })),
+        parcel,
+        courierCode: chosen?.courierCode,
+        serviceName: chosen?.serviceName,
+        schedulePickup: state.settings.autoSchedulePickup
+      };
+
+      const shiprocketProv =
+        provCfg.id === "shiprocket" || provCfg.adapterType === "shiprocket"
+          ? provCfg
+          : enabledProviders.find((p) => p.id === "shiprocket" || p.adapterType === "shiprocket") ?? null;
+
+      if (state.settings.autoDispatchAction === "push_order_only" && shiprocketProv) {
+        const syncedOrder = await createOrderOnlyWithProvider(shiprocketProv, shipInput, state.settings);
+        await persistOrderOnlySyncShipment({
           orderId: o.id,
           orderNumber: o.order_number,
-          placedAt: o.placed_at,
-          paymentMethod: o.payment_method === "cod" ? "cod" : "razorpay",
-          totalInr: Number(o.total_inr ?? 0),
-          customerEmail: o.email,
-          shippingAddress: {
-            recipientName: addr.recipient_name || addr.recipientName || "Customer",
-            phone: addr.phone || state.settings.phone,
-            line1: addr.line1 || "",
-            line2: addr.line2 || null,
-            city: addr.city || "",
-            state: addr.state || "",
-            pincode: deliveryPin
-          },
-          items: items.map((it) => ({
-            name: it.name,
-            sku: it.sku || "BOARD",
-            quantity: it.quantity,
-            unitPriceInr: Number(it.unit_price_inr ?? 0) || Math.round(Number(it.line_total_inr ?? 0) / Math.max(1, it.quantity)),
-            hsnCode: it.hsn_code ?? null
-          })),
+          booked: syncedOrder,
           parcel,
-          courierCode: chosen?.courierCode,
-          serviceName: chosen?.serviceName,
-          schedulePickup: state.settings.autoSchedulePickup
-        },
-        state.settings
-      );
+          note: "Auto-pushed to Shiprocket Orders tab (Amazon-style sync; AWB pending)",
+          actorUserId: auth.userId
+        });
+        assigned.push({
+          orderId: o.id,
+          orderNumber: o.order_number,
+          awb: "ORDER_ONLY",
+          carrier: syncedOrder.carrierName,
+          shippingCostInr: null,
+          strategyReason: `Shiprocket Order #${syncedOrder.providerOrderId || o.order_number} (AWB pending)`
+        });
+        continue;
+      }
+
+      const booked = await bookWithProvider(provCfg, shipInput, state.settings);
 
       await client.rpc("admin_upsert_3pl_shipment", {
         p_order_id: o.id,

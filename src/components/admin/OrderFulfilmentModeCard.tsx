@@ -20,6 +20,7 @@ interface OrderFulfilmentModeCardProps {
   autoDispatchError?: string | null;
   effectiveMode: "manual" | "auto_api";
   hasActiveShipment: boolean;
+  hasPendingOrderSync?: boolean;
   onReload: () => void;
 }
 
@@ -47,6 +48,7 @@ export function OrderFulfilmentModeCard({
   autoDispatchError,
   effectiveMode,
   hasActiveShipment,
+  hasPendingOrderSync = false,
   onReload
 }: OrderFulfilmentModeCardProps) {
   const toast = useToast();
@@ -71,6 +73,7 @@ export function OrderFulfilmentModeCard({
     autoDispatchEligibleAt,
     orderStatus,
     hasShipment: hasActiveShipment,
+    hasPendingOrderSync,
     nowMs
   });
 
@@ -97,7 +100,12 @@ export function OrderFulfilmentModeCard({
           });
           if (res.assigned && res.assigned.length > 0) {
             const hit = res.assigned[0];
-            toast.push(`Ready to Dispatch → Auto-Assigned ${hit.carrier} · AWB ${hit.awb}`, "success");
+            toast.push(
+              hit.awb === "ORDER_ONLY"
+                ? `Ready to Dispatch → Pushed to ${hit.carrier} (accept & label in Shiprocket)`
+                : `Ready to Dispatch → Auto-Assigned ${hit.carrier} · AWB ${hit.awb}`,
+              "success"
+            );
             onReload();
             return;
           }
@@ -171,7 +179,12 @@ export function OrderFulfilmentModeCard({
       });
       if (res.assigned && res.assigned.length > 0) {
         const hit = res.assigned[0];
-        toast.push(`Booked ${hit.carrier} · AWB ${hit.awb}`, "success");
+        toast.push(
+          hit.awb === "ORDER_ONLY"
+            ? `Pushed to ${hit.carrier} (Orders tab — awaiting AWB)`
+            : `Booked ${hit.carrier} · AWB ${hit.awb}`,
+          "success"
+        );
       } else if (res.failed && res.failed.length > 0) {
         toast.push(res.failed[0].error || "Could not book courier.", "error");
       } else {
@@ -187,7 +200,9 @@ export function OrderFulfilmentModeCard({
 
   const headlineCopy = hasActiveShipment
     ? "Shipment details are recorded below."
-    : orderStatus === "cancelled"
+    : hasPendingOrderSync
+      ? "Order is inside Shiprocket's Orders tab (no AWB yet) — accept & book inside Shiprocket, or mark Ready to dispatch to assign courier here."
+      : orderStatus === "cancelled"
       ? "Order was cancelled — no courier will be booked."
       : !dispatchUnlocked
         ? isPaidBlocked
