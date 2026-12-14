@@ -101,14 +101,19 @@ export default function AdminSettingsPage() {
   const [s, setS] = useState<Json | null>(null);
   const [allowCustomerGstin, setAllowCustomerGstin] = useState(true);
   const [cancelPolicy, setCancelPolicy] = useState<PrepaidCancellationPolicy>(() => normalizePrepaidCancellationPolicy(null));
+  const [customFreeWindow, setCustomFreeWindow] = useState(false);
   const [logisticsSettings, setLogisticsSettings] = useState<LogisticsSettings>(() => normalizeLogisticsSettings(null));
   const [zone, setZone] = useState({ state: "", fee_inr: "", eta_min_days: "", eta_max_days: "" });
 
   useEffect(() => {
     if (q.data) {
+      const p = q.data.cancelPolicy;
       setS(q.data.s);
       setAllowCustomerGstin(q.data.gstConfig.allowCustomerGstin);
-      setCancelPolicy(q.data.cancelPolicy);
+      setCancelPolicy(p);
+      setCustomFreeWindow(
+        p.customerCancelEnabled && p.cancelWindowMinutes > 0 && p.freeWindowMinutes !== p.cancelWindowMinutes
+      );
       setLogisticsSettings(q.data.logisticsSettings);
     }
   }, [q.data]);
@@ -121,6 +126,15 @@ export default function AdminSettingsPage() {
   if (q.error) return <ErrorLine message={q.error} onRetry={q.reload} />;
   if (!q.data || !s) return <Loading what="Loading settings" />;
   const n = (v: unknown) => (v === "" || v === null || v === undefined ? null : Number(v));
+
+  const applyCancelWindowMinutes = (mins: number) => {
+    const cleanMins = Math.max(0, Math.round(mins) || 0);
+    setCancelPolicy((cur) => ({
+      ...cur,
+      cancelWindowMinutes: cleanMins,
+      freeWindowMinutes: cleanMins > 0 && !customFreeWindow ? cleanMins : cur.freeWindowMinutes
+    }));
+  };
 
   const saveStoreAndPolicies = async () => {
     check(
@@ -249,7 +263,14 @@ export default function AdminSettingsPage() {
                 <Check
                   label="Allow customers to cancel orders online"
                   checked={cancelPolicy.customerCancelEnabled}
-                  onChange={(v) => setCancelPolicy((cur) => ({ ...cur, customerCancelEnabled: v }))}
+                  onChange={(v) =>
+                    setCancelPolicy((cur) => ({
+                      ...cur,
+                      customerCancelEnabled: v,
+                      freeWindowMinutes:
+                        v && cur.cancelWindowMinutes > 0 && !customFreeWindow ? cur.cancelWindowMinutes : cur.freeWindowMinutes
+                    }))
+                  }
                 />
                 <span className="rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink ring-1 ring-line/80">
                   {!cancelPolicy.customerCancelEnabled
@@ -269,9 +290,7 @@ export default function AdminSettingsPage() {
                       min="0"
                       step="5"
                       value={String(cancelPolicy.cancelWindowMinutes)}
-                      onChange={(e) =>
-                        setCancelPolicy((cur) => ({ ...cur, cancelWindowMinutes: Math.max(0, Number(e.target.value) || 0) }))
-                      }
+                      onChange={(e) => applyCancelWindowMinutes(Number(e.target.value))}
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -279,7 +298,7 @@ export default function AdminSettingsPage() {
                       <button
                         key={lbl}
                         type="button"
-                        onClick={() => setCancelPolicy((cur) => ({ ...cur, cancelWindowMinutes: mins }))}
+                        onClick={() => applyCancelWindowMinutes(mins)}
                         className={
                           cancelPolicy.cancelWindowMinutes === mins
                             ? "rounded-full bg-ink px-3 py-1 text-caption font-medium text-surface"
@@ -294,58 +313,94 @@ export default function AdminSettingsPage() {
               )}
             </div>
 
-            <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Check
-                  label="Charge a fixed fee on prepaid orders cancelled after the free window"
-                  checked={cancelPolicy.enabled}
-                  onChange={(v) => setCancelPolicy((cur) => ({ ...cur, enabled: v }))}
-                />
-                <span className="rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink ring-1 ring-line/80">
-                  {cancelPolicy.enabled && cancelPolicy.chargeInr > 0 ? "Fee after window" : "Always 100% refund"}
-                </span>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Input
-                  label="Charge label (bill & email)"
-                  value={cancelPolicy.chargeName}
-                  onChange={(e) => setCancelPolicy((cur) => ({ ...cur, chargeName: e.target.value }))}
-                  placeholder="Cancellation & Handling Charge"
-                />
-                <Input
-                  label="Fee amount (₹)"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={String(cancelPolicy.chargeInr)}
-                  onChange={(e) => setCancelPolicy((cur) => ({ ...cur, chargeInr: Math.max(0, Number(e.target.value) || 0) }))}
-                />
-                <Input
-                  label="Free refund window (minutes)"
-                  type="number"
-                  min="0"
-                  step="5"
-                  value={String(cancelPolicy.freeWindowMinutes)}
-                  onChange={(e) => setCancelPolicy((cur) => ({ ...cur, freeWindowMinutes: Math.max(0, Number(e.target.value) || 0) }))}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {WINDOW_PRESETS.map(([lbl, mins]) => (
-                  <button
-                    key={lbl}
-                    type="button"
-                    onClick={() => setCancelPolicy((cur) => ({ ...cur, freeWindowMinutes: mins }))}
-                    className={
-                      cancelPolicy.freeWindowMinutes === mins
-                        ? "rounded-full bg-ink px-3 py-1 text-caption font-medium text-surface"
-                        : "rounded-full bg-surface px-3 py-1 text-caption text-ink-soft ring-1 ring-line/80 hover:text-ink"
-                    }
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {(() => {
+              const hasTopWindowLimit = cancelPolicy.customerCancelEnabled && cancelPolicy.cancelWindowMinutes > 0;
+              const showSeparateFreeWindow = !hasTopWindowLimit || customFreeWindow;
+
+              return (
+                <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Check
+                      label="Charge a fixed fee on prepaid orders cancelled after the free window"
+                      checked={cancelPolicy.enabled}
+                      onChange={(v) => setCancelPolicy((cur) => ({ ...cur, enabled: v }))}
+                    />
+                    <span className="rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink ring-1 ring-line/80">
+                      {cancelPolicy.enabled && cancelPolicy.chargeInr > 0
+                        ? `₹${cancelPolicy.chargeInr} fee after ${formatWindowDuration(cancelPolicy.freeWindowMinutes)}`
+                        : "Always 100% refund"}
+                    </span>
+                  </div>
+
+                  {cancelPolicy.enabled && (
+                    <>
+                      <div className={classNames("grid gap-3", showSeparateFreeWindow ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+                        <Input
+                          label="Charge label (bill & email)"
+                          value={cancelPolicy.chargeName}
+                          onChange={(e) => setCancelPolicy((cur) => ({ ...cur, chargeName: e.target.value }))}
+                          placeholder="Cancellation & Handling Charge"
+                        />
+                        <Input
+                          label="Fee amount (₹)"
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={String(cancelPolicy.chargeInr)}
+                          onChange={(e) => setCancelPolicy((cur) => ({ ...cur, chargeInr: Math.max(0, Number(e.target.value) || 0) }))}
+                        />
+                        {showSeparateFreeWindow && (
+                          <Input
+                            label="Free refund window (minutes)"
+                            type="number"
+                            min="0"
+                            step="5"
+                            value={String(cancelPolicy.freeWindowMinutes)}
+                            onChange={(e) => setCancelPolicy((cur) => ({ ...cur, freeWindowMinutes: Math.max(0, Number(e.target.value) || 0) }))}
+                          />
+                        )}
+                      </div>
+
+                      {hasTopWindowLimit && (
+                        <Check
+                          label={
+                            customFreeWindow
+                              ? `Separate free-refund window active (uncheck to match ${formatWindowDuration(cancelPolicy.cancelWindowMinutes)} above)`
+                              : `Uses the same ${formatWindowDuration(cancelPolicy.cancelWindowMinutes)} window above as the free window — check only if you want a different fee-free window`
+                          }
+                          checked={customFreeWindow}
+                          onChange={(checked) => {
+                            setCustomFreeWindow(checked);
+                            if (!checked) {
+                              setCancelPolicy((cur) => ({ ...cur, freeWindowMinutes: cur.cancelWindowMinutes }));
+                            }
+                          }}
+                        />
+                      )}
+
+                      {showSeparateFreeWindow && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {WINDOW_PRESETS.map(([lbl, mins]) => (
+                            <button
+                              key={lbl}
+                              type="button"
+                              onClick={() => setCancelPolicy((cur) => ({ ...cur, freeWindowMinutes: mins }))}
+                              className={
+                                cancelPolicy.freeWindowMinutes === mins
+                                  ? "rounded-full bg-ink px-3 py-1 text-caption font-medium text-surface"
+                                  : "rounded-full bg-surface px-3 py-1 text-caption text-ink-soft ring-1 ring-line/80 hover:text-ink"
+                              }
+                            >
+                              {lbl}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
