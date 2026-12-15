@@ -104,7 +104,8 @@ interface DbProviderRow {
 function buildProviderPair(
   id: string,
   row: DbProviderRow | undefined,
-  fallback?: ProviderConfigRecord
+  fallback?: ProviderConfigRecord,
+  persistInternalCreds?: (patch: Record<string, string>) => Promise<void>
 ): { rec: ProviderConfigRecord; pub: PublicProviderView } {
   const adapterType = resolveAdapterType(id, row?.adapter_type ?? fallback?.adapterType);
   const isBuiltin = (BUILTIN_PROVIDER_IDS as readonly string[]).includes(id);
@@ -130,7 +131,8 @@ function buildProviderPair(
     mode: row?.mode === "live" ? "live" : "sandbox",
     priority: row?.priority ?? fallback?.priority ?? 20,
     credentials: mergedCreds,
-    webhook_secret: row?.webhook_secret || env.webhookSecret
+    webhook_secret: row?.webhook_secret || env.webhookSecret,
+    ...(persistInternalCreds ? { persistInternalCreds } : {})
   };
 
   const maskedCreds: Record<string, string> = {};
@@ -199,8 +201,26 @@ export async function loadLogisticsState(client: SupabaseClient): Promise<{
   const publicProviders: PublicProviderView[] = [];
   const seenIds = new Set<string>();
 
+  const makePersister = (id: string, row: DbProviderRow | undefined) =>
+    row
+      ? async (patch: Record<string, string>) => {
+          try {
+            const baseCreds =
+              row.credentials && typeof row.credentials === "object"
+                ? ({ ...row.credentials } as Record<string, unknown>)
+                : {};
+            Object.assign(baseCreds, patch);
+            row.credentials = baseCreds;
+            await client.from("logistics_providers").update({ credentials: baseCreds }).eq("id", id);
+          } catch {
+            /* ignore token cache persistence failures */
+          }
+        }
+      : undefined;
+
   for (const def of DEFAULT_PROVIDERS) {
-    const { rec, pub } = buildProviderPair(def.id, byId.get(def.id), def);
+    const row = byId.get(def.id);
+    const { rec, pub } = buildProviderPair(def.id, row, def, makePersister(def.id, row));
     providers.push(rec);
     publicProviders.push(pub);
     seenIds.add(def.id);
@@ -208,7 +228,7 @@ export async function loadLogisticsState(client: SupabaseClient): Promise<{
 
   for (const row of dbRows) {
     if (seenIds.has(row.id)) continue;
-    const { rec, pub } = buildProviderPair(row.id, row);
+    const { rec, pub } = buildProviderPair(row.id, row, undefined, makePersister(row.id, row));
     providers.push(rec);
     publicProviders.push(pub);
   }

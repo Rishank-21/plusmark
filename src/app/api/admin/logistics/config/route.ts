@@ -23,14 +23,25 @@ function mergeCredentialEdits(
   incoming: Record<string, unknown> | undefined
 ): Record<string, string> {
   const nextCreds: Record<string, string> = { ...existing };
+  let invalidateTokenCache = false;
   if (incoming && typeof incoming === "object") {
     for (const [k, rawVal] of Object.entries(incoming)) {
-      if (typeof rawVal !== "string") continue;
+      if (k.startsWith("_") || typeof rawVal !== "string") continue;
       if (isMaskedPlaceholder(rawVal)) continue;
       const trimmed = rawVal.trim();
+      if (k === "email" || k === "password" || k === "apiBaseUrl" || k === "pickupLocation") {
+        if ((nextCreds[k] ?? "") !== trimmed) invalidateTokenCache = true;
+      }
       if (trimmed) nextCreds[k] = trimmed;
       else delete nextCreds[k];
     }
+  }
+  if (invalidateTokenCache) {
+    delete nextCreds._cachedToken;
+    delete nextCreds._cachedTokenExpiresAt;
+    delete nextCreds._cachedTokenHash;
+    delete nextCreds._cachedPickupLocation;
+    delete nextCreds._cachedPickupHash;
   }
   return nextCreds;
 }

@@ -24,6 +24,7 @@ export interface ProviderConfigRecord {
   priority: number;
   credentials: Record<string, string>;
   webhook_secret: string | null;
+  persistInternalCreds?: (patch: Record<string, string>) => Promise<void>;
 }
 
 export interface RateLookupInput {
@@ -125,6 +126,43 @@ export interface LiveTrackingOutput {
 
 const shiprocketTokenCache = new Map<string, { token: string; expiresAt: number }>();
 const amazonTokenCache = new Map<string, { token: string; expiresAt: number }>();
+
+function shiprocketCredHash(creds: Record<string, string>): string {
+  const raw = `${shiprocketBaseUrl(creds)}|${(creds.email ?? "").trim()}|${(creds.password ?? "").trim()}`;
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function parseRetryDelayMs(res: Response, attempt: number): number {
+  const retryAfter = res.headers.get("retry-after");
+  if (retryAfter) {
+    const sec = Number(retryAfter);
+    if (Number.isFinite(sec) && sec > 0) return Math.min(2500, Math.max(200, Math.round(sec * 1000)));
+  }
+  return attempt === 0 ? 300 : 850;
+}
+
+async function fetchWith429Retry(url: string, init: RequestInit, maxRetries = 2): Promise<Response> {
+  let attempt = 0;
+  while (true) {
+    const res = await fetch(url, init);
+    if (
+      attempt < maxRetries &&
+      (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504)
+    ) {
+      await res.text().catch(() => "");
+      const waitMs = parseRetryDelayMs(res, attempt);
+      attempt += 1;
+      await new Promise((r) => setTimeout(r, waitMs));
+      continue;
+    }
+    return res;
+  }
+}
 
 function chargeableWeightKg(parcel: ParcelDimensions): number {
   const actualKg = Math.max(0.5, parcel.weightGrams / 1000);
@@ -506,19 +544,34 @@ export function shouldBookRealProviderShipment(cfg: ProviderConfigRecord): boole
   return allow === "true" || allow === "1" || allow === "yes";
 }
 
-async function shiprocketToken(creds: Record<string, string>): Promise<string> {
+async function shiprocketToken(
+  creds: Record<string, string>,
+  opts?: { forceRefresh?: boolean; persist?: (patch: Record<string, string>) => Promise<void> }
+): Promise<string> {
   const email = (creds.email ?? "").trim();
   const password = (creds.password ?? "").trim();
   const base = shiprocketBaseUrl(creds);
   if (!email || !password) {
     throw new Error("Shiprocket API User email & password are required.");
   }
-  const cacheKey = `${base}:${email}:${password.slice(0, 4)}`;
-  const cached = shiprocketTokenCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.token;
+  const fp = shiprocketCredHash(creds);
+  const cacheKey = `${base}:${email}:${fp}`;
+  if (!opts?.forceRefresh) {
+    const cached = shiprocketTokenCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.token;
+    }
+    const dbToken = (creds._cachedToken ?? "").trim();
+    const dbExp = Number(creds._cachedTokenExpiresAt ?? 0);
+    if (dbToken && dbExp > Date.now() + 60_000 && creds._cachedTokenHash === fp) {
+      shiprocketTokenCache.set(cacheKey, { token: dbToken, expiresAt: dbExp });
+      return dbToken;
+    }
+  } else {
+    shiprocketTokenCache.delete(cacheKey);
   }
-  const res = await fetch(`${base}/auth/login`, {
+
+  const res = await fetchWith429Retry(`${base}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password })
@@ -527,16 +580,48 @@ async function shiprocketToken(creds: Record<string, string>): Promise<string> {
   if (!res.ok) throw new Error(`Shiprocket Auth failed (${sanitizeJsonError(res.status, text)})`);
   const json = JSON.parse(text) as { token?: string };
   if (!json.token) throw new Error("Shiprocket auth returned no bearer token.");
-  shiprocketTokenCache.set(cacheKey, { token: json.token, expiresAt: Date.now() + 8 * 86_400_000 });
+  const expiresAt = Date.now() + 8 * 86_400_000;
+  shiprocketTokenCache.set(cacheKey, { token: json.token, expiresAt });
+  creds._cachedToken = json.token;
+  creds._cachedTokenExpiresAt = String(expiresAt);
+  creds._cachedTokenHash = fp;
+  if (opts?.persist) {
+    await opts.persist({
+      _cachedToken: json.token,
+      _cachedTokenExpiresAt: String(expiresAt),
+      _cachedTokenHash: fp
+    });
+  }
   return json.token;
 }
 
-export async function shiprocketPickupLocations(creds: Record<string, string>): Promise<ShiprocketPickupLocation[]> {
-  const token = await shiprocketToken(creds);
+async function shiprocketAuthFetch(
+  creds: Record<string, string>,
+  path: string,
+  init: RequestInit = {},
+  persist?: (patch: Record<string, string>) => Promise<void>
+): Promise<Response> {
   const base = shiprocketBaseUrl(creds);
-  const res = await fetch(`${base}/settings/company/pickup`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+  let token = await shiprocketToken(creds, { persist });
+  const buildHeaders = (tk: string): HeadersInit => ({
+    Accept: "application/json",
+    ...(init.headers ?? {}),
+    Authorization: `Bearer ${tk}`
   });
+  let res = await fetchWith429Retry(`${base}${path}`, { ...init, headers: buildHeaders(token) });
+  if (res.status === 401) {
+    await res.text().catch(() => "");
+    token = await shiprocketToken(creds, { forceRefresh: true, persist });
+    res = await fetchWith429Retry(`${base}${path}`, { ...init, headers: buildHeaders(token) });
+  }
+  return res;
+}
+
+export async function shiprocketPickupLocations(
+  creds: Record<string, string>,
+  persist?: (patch: Record<string, string>) => Promise<void>
+): Promise<ShiprocketPickupLocation[]> {
+  const res = await shiprocketAuthFetch(creds, "/settings/company/pickup", {}, persist);
   const text = await res.text();
   if (!res.ok) throw new Error(`Shiprocket pickup lookup failed: ${sanitizeJsonError(res.status, text)}`);
   const json = JSON.parse(text) as {
@@ -569,11 +654,10 @@ export async function shiprocketPostcodeLookup(
   creds: Record<string, string>,
   postcode: string
 ): Promise<{ city: string | null; state: string | null } | null> {
-  const token = await shiprocketToken(creds);
-  const base = shiprocketBaseUrl(creds);
-  const res = await fetch(`${base}/open/postcode/details?postcode=${encodeURIComponent(postcode)}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
-  }).catch(() => null);
+  const res = await shiprocketAuthFetch(
+    creds,
+    `/open/postcode/details?postcode=${encodeURIComponent(postcode)}`
+  ).catch(() => null);
   if (!res || !res.ok) return null;
   const json = (await res.json().catch(() => ({}))) as {
     postcode_details?: { city?: string; district?: string; state?: string };
@@ -587,8 +671,6 @@ export async function shiprocketPostcodeLookup(
 }
 
 async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput): Promise<ServiceabilityQuote[]> {
-  const token = await shiprocketToken(cfg.credentials);
-  const base = shiprocketBaseUrl(cfg.credentials);
   const billKg = chargeableWeightKg(input.parcel);
   const qs = new URLSearchParams({
     pickup_postcode: input.pickupPincode,
@@ -600,9 +682,12 @@ async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput
     breadth: String(Math.max(1, Math.round(input.parcel.breadthCm))),
     height: String(Math.max(1, Math.round(input.parcel.heightCm)))
   });
-  const res = await fetch(`${base}/courier/serviceability/?${qs.toString()}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
-  });
+  const res = await shiprocketAuthFetch(
+    cfg.credentials,
+    `/courier/serviceability/?${qs.toString()}`,
+    {},
+    cfg.persistInternalCreds
+  );
   const text = await res.text();
   if (!res.ok) throw new Error(`Shiprocket serviceability error: ${sanitizeJsonError(res.status, text)}`);
   const json = JSON.parse(text) as {
@@ -651,19 +736,30 @@ async function shiprocketRates(cfg: ProviderConfigRecord, input: RateLookupInput
 
 async function resolveShiprocketPickupLocation(
   creds: Record<string, string>,
-  settings: LogisticsSettings
+  settings: LogisticsSettings,
+  persist?: (patch: Record<string, string>) => Promise<void>
 ): Promise<string> {
   const configured = creds.pickupLocation?.trim();
   if (configured) return configured;
+  const fp = shiprocketCredHash(creds);
+  if (creds._cachedPickupLocation?.trim() && creds._cachedPickupHash === fp) {
+    return creds._cachedPickupLocation.trim();
+  }
   try {
-    const locations = await shiprocketPickupLocations(creds);
+    const locations = await shiprocketPickupLocations(creds, persist);
     const active = locations.filter((l) => l.pickupLocation && (l.status === undefined || l.status === 2 || l.status === 1));
     const pool = active.length > 0 ? active : locations.filter((l) => Boolean(l.pickupLocation));
     const byName = pool.find((l) => l.pickupLocation.toLowerCase() === settings.pickupName.trim().toLowerCase());
-    if (byName) return byName.pickupLocation;
     const byPin = pool.find((l) => l.pinCode.trim() === settings.pincode.trim());
-    if (byPin) return byPin.pickupLocation;
-    if (pool[0]?.pickupLocation) return pool[0].pickupLocation;
+    const chosen = byName?.pickupLocation || byPin?.pickupLocation || pool[0]?.pickupLocation || "";
+    if (chosen) {
+      creds._cachedPickupLocation = chosen;
+      creds._cachedPickupHash = fp;
+      if (persist) {
+        await persist({ _cachedPickupLocation: chosen, _cachedPickupHash: fp });
+      }
+      return chosen;
+    }
   } catch {
     // Fall back to configured warehouse label if Shiprocket pickup list cannot be fetched
   }
@@ -675,7 +771,11 @@ async function buildShiprocketOrderPayload(
   input: BookShipmentInput,
   settings: LogisticsSettings
 ): Promise<Record<string, unknown>> {
-  const pickupLocation = await resolveShiprocketPickupLocation(cfg.credentials, settings);
+  const pickupLocation = await resolveShiprocketPickupLocation(
+    cfg.credentials,
+    settings,
+    cfg.persistInternalCreds
+  );
   return {
     order_id: input.orderNumber,
     order_date: new Date(input.placedAt).toISOString().slice(0, 16).replace("T", " "),
@@ -717,16 +817,18 @@ async function shiprocketCreateOrderOnly(
   input: BookShipmentInput,
   settings: LogisticsSettings
 ): Promise<BookedShipmentOutput> {
-  const token = await shiprocketToken(cfg.credentials);
-  const base = shiprocketBaseUrl(cfg.credentials);
-  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
   const orderPayload = await buildShiprocketOrderPayload(cfg, input, settings);
 
-  const createRes = await fetch(`${base}/orders/create/adhoc`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(orderPayload)
-  });
+  const createRes = await shiprocketAuthFetch(
+    cfg.credentials,
+    "/orders/create/adhoc",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(orderPayload)
+    },
+    cfg.persistInternalCreds
+  );
   const createTxt = await createRes.text();
   if (!createRes.ok) throw new Error(`Shiprocket order create failed: ${sanitizeJsonError(createRes.status, createTxt)}`);
   const created = JSON.parse(createTxt) as { order_id?: number; shipment_id?: number; message?: string };
@@ -759,7 +861,7 @@ async function shiprocketBook(
   input: BookShipmentInput,
   settings: LogisticsSettings
 ): Promise<BookedShipmentOutput> {
-  const token = await shiprocketToken(cfg.credentials);
+  const token = await shiprocketToken(cfg.credentials, { persist: cfg.persistInternalCreds });
   const base = shiprocketBaseUrl(cfg.credentials);
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 
@@ -776,11 +878,16 @@ async function shiprocketBook(
     };
   } else {
     const orderPayload = await buildShiprocketOrderPayload(cfg, input, settings);
-    const createRes = await fetch(`${base}/orders/create/adhoc`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(orderPayload)
-    });
+    const createRes = await shiprocketAuthFetch(
+      cfg.credentials,
+      "/orders/create/adhoc",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(orderPayload)
+      },
+      cfg.persistInternalCreds
+    );
     const createTxt = await createRes.text();
     if (!createRes.ok) throw new Error(`Shiprocket order create failed: ${sanitizeJsonError(createRes.status, createTxt)}`);
     created = JSON.parse(createTxt) as { order_id?: number; shipment_id?: number; message?: string };

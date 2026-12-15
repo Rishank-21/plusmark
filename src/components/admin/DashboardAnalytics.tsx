@@ -16,6 +16,7 @@ import {
   type TrendPoint
 } from "@/components/admin/AdminCharts";
 import { AdminPageHeader } from "@/components/admin/Metrics";
+import { SupabaseProReadinessCard } from "@/components/admin/SupabaseProReadinessCard";
 import { ErrorLine, Loading, Pill, SimpleTable, statusTone } from "@/components/admin/kit";
 import { ButtonLink } from "@/components/ui/Button";
 import { categories } from "@/lib/catalog";
@@ -493,6 +494,8 @@ export function DashboardAnalytics() {
               </dd>
             </div>
           </dl>
+
+          <SupabaseProReadinessCard />
 
           {/* 2. Trend + Funnel */}
           <div className="grid gap-4 lg:grid-cols-3">

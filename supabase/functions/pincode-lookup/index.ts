@@ -94,7 +94,20 @@ async function fetchIndiaPost(pincode: string): Promise<NormalizedPlace | null> 
 }
 
 // deno-lint-ignore no-explicit-any
-async function lookupViaProvider(prov: any, pincode: string, originPin: string): Promise<NormalizedPlace | null> {
+const shiprocketEdgeTokenCache = new Map<string, { token: string; expiresAt: number }>();
+
+function srCredHash(base: string, email: string, password: string): string {
+  const raw = `${base}|${email}|${password}`;
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+// deno-lint-ignore no-explicit-any
+async function lookupViaProvider(db: ReturnType<typeof adminClient>, prov: any, pincode: string, originPin: string): Promise<NormalizedPlace | null> {
   const adapter = String(prov.adapter_type || prov.id || "custom");
   const creds = (prov.credentials ?? {}) as Record<string, string>;
 
@@ -157,31 +170,73 @@ async function lookupViaProvider(prov: any, pincode: string, originPin: string):
     const password = (creds.password ?? "").trim();
     const base = (creds.apiBaseUrl ?? "").trim().replace(/\/+$/, "") || "https://apiv2.shiprocket.in/v1/external";
     if (!email || !password) return null;
+    const fp = srCredHash(base, email, password);
+    const cacheKey = `${base}:${email}:${fp}`;
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 6000);
     try {
-      const authRes = await fetch(`${base}/auth/login`, {
-        method: "POST",
-        signal: ctrl.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password })
-      });
-      const authJson = await authRes.json().catch(() => ({}));
-      if (!authRes.ok || !authJson?.token) return null;
-
-      const [pcRes, svcRes] = await Promise.all([
-        fetch(`${base}/open/postcode/details?postcode=${pincode}`, {
-          signal: ctrl.signal,
-          headers: { Authorization: `Bearer ${authJson.token}`, Accept: "application/json" }
-        }).catch(() => null),
-        fetch(
-          `${base}/courier/serviceability/?pickup_postcode=${encodeURIComponent(originPin)}&delivery_postcode=${pincode}&weight=1&cod=0`,
-          {
-            signal: ctrl.signal,
-            headers: { Authorization: `Bearer ${authJson.token}`, Accept: "application/json" }
+      const getToken = async (forceRefresh = false): Promise<string | null> => {
+        if (!forceRefresh) {
+          const mem = shiprocketEdgeTokenCache.get(cacheKey);
+          if (mem && mem.expiresAt > Date.now()) return mem.token;
+          const dbTok = String(creds._cachedToken ?? "").trim();
+          const dbExp = Number(creds._cachedTokenExpiresAt ?? 0);
+          if (dbTok && dbExp > Date.now() + 60_000 && creds._cachedTokenHash === fp) {
+            shiprocketEdgeTokenCache.set(cacheKey, { token: dbTok, expiresAt: dbExp });
+            return dbTok;
           }
-        ).catch(() => null)
-      ]);
+        } else {
+          shiprocketEdgeTokenCache.delete(cacheKey);
+        }
+        const authRes = await fetch(`${base}/auth/login`, {
+          method: "POST",
+          signal: ctrl.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        const authJson = await authRes.json().catch(() => ({}));
+        if (!authRes.ok || !authJson?.token) return null;
+        const expiresAt = Date.now() + 8 * 86_400_000;
+        shiprocketEdgeTokenCache.set(cacheKey, { token: authJson.token, expiresAt });
+        try {
+          const nextCreds = {
+            ...creds,
+            _cachedToken: authJson.token,
+            _cachedTokenExpiresAt: String(expiresAt),
+            _cachedTokenHash: fp
+          };
+          await db.from("logistics_providers").update({ credentials: nextCreds }).eq("id", prov.id);
+        } catch {
+          /* non-fatal cache persist */
+        }
+        return authJson.token;
+      };
+
+      let token = await getToken(false);
+      if (!token) return null;
+
+      const queryOnce = (tk: string) =>
+        Promise.all([
+          fetch(`${base}/open/postcode/details?postcode=${pincode}`, {
+            signal: ctrl.signal,
+            headers: { Authorization: `Bearer ${tk}`, Accept: "application/json" }
+          }).catch(() => null),
+          fetch(
+            `${base}/courier/serviceability/?pickup_postcode=${encodeURIComponent(originPin)}&delivery_postcode=${pincode}&weight=1&cod=0`,
+            {
+              signal: ctrl.signal,
+              headers: { Authorization: `Bearer ${tk}`, Accept: "application/json" }
+            }
+          ).catch(() => null)
+        ]);
+
+      let [pcRes, svcRes] = await queryOnce(token);
+      if (pcRes?.status === 401 || svcRes?.status === 401) {
+        token = await getToken(true);
+        if (token) {
+          [pcRes, svcRes] = await queryOnce(token);
+        }
+      }
       const pcJson = pcRes?.ok ? await pcRes.json().catch(() => ({})) : {};
       const svcJson = svcRes?.ok ? await svcRes.json().catch(() => ({})) : {};
       const det = pcJson?.postcode_details ?? {};
@@ -322,7 +377,7 @@ Deno.serve(async (req) => {
 
   // 1. Try configured courier providers first (live or sandbox with real API enabled, e.g. Shiprocket at priority 1)
   for (const prov of eligibleProviders) {
-    const hit = await lookupViaProvider(prov, pincode, originPin);
+    const hit = await lookupViaProvider(db, prov, pincode, originPin);
     if (hit) {
       return json(req, { status: "found", place: hit }, 200);
     }
