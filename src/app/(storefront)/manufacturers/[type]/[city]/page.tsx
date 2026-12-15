@@ -1,10 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Building2, CheckCircle2, FileText, MapPin, Truck } from "lucide-react";
-import { ensureLiveCatalog } from "@/lib/backend/server";
+import { MapPin } from "lucide-react";
 import { HubProductGrid } from "@/components/seo/HubProductGrid";
+import {
+  CompactFaqAccordion,
+  VisualHeaderMedia,
+  VisualHighlightStrip,
+  VisualIconMetrics,
+  VisualMediaTile
+} from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
+import { ensureLiveCatalog } from "@/lib/backend/server";
 import { products } from "@/lib/catalog";
 import { formatInr } from "@/lib/format";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
@@ -61,14 +68,23 @@ export default async function ManufacturerCityPage({
   const cityHub = getCitySupplyHub(citySlug);
   if (!boardType || !cityHub) notFound();
 
-  const matchedProducts = products
-    .filter((p) => p.published && boardType.matchesProduct(p))
-    .sort(compareShowcaseProducts);
+  const published = products.filter((p) => p.published).sort(compareShowcaseProducts);
+  const matchedProducts = published.filter(boardType.matchesProduct);
   const stats = summarizeTypeCatalog(matchedProducts);
   const copy = buildManufacturerCityCopy(boardType, cityHub, stats);
 
+  const leadProduct = matchedProducts.find((p) => p.media.length > 0) ?? matchedProducts[0] ?? null;
   const peerCities = getPeerCitiesInZone(cityHub, 10);
-  const otherTypes = BOARD_MANUFACTURER_TYPES.filter((t) => t.slug !== boardType.slug);
+  const otherTypes = BOARD_MANUFACTURER_TYPES.filter((t) => t.slug !== boardType.slug).map((t) => {
+    const items = published.filter(t.matchesProduct);
+    const tStats = summarizeTypeCatalog(items);
+    return {
+      type: t,
+      count: items.length,
+      minPrice: tStats.minPriceInr,
+      thumb: items.find((p) => p.media.length > 0) ?? items[0] ?? null
+    };
+  });
 
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
@@ -82,6 +98,8 @@ export default async function ManufacturerCityPage({
     path: `/manufacturers/${boardType.slug}/${cityHub.slug}`,
     products: matchedProducts
   });
+
+  const gstBadge = cityHub.gstMode.startsWith("CGST") ? "CGST + SGST" : "IGST Invoice";
 
   return (
     <>
@@ -109,151 +127,128 @@ export default async function ManufacturerCityPage({
           { label: cityHub.city }
         ]}
         title={copy.headline}
-        lead={copy.subLead}
+        lead={`${cityHub.dispatchWindow} · ${gstBadge} (${boardType.gstRateLabel}) · ${matchedProducts.length} models`}
+        compact
+        bordered={false}
+        media={
+          <VisualHeaderMedia
+            product={leadProduct}
+            fallbackAlt={copy.headline}
+            badge={stats.minPriceInr !== null ? `From ${formatInr(stats.minPriceInr)}` : boardType.badge}
+          />
+        }
         aside={
           <div className="flex flex-wrap gap-2">
             <Link
               href={`/shop/${boardType.categorySlug}`}
               className="rounded-full bg-primary px-4 py-2 text-body-sm font-semibold text-onprimary hover:bg-primary-strong"
             >
-              Order {boardType.shortLabel} to {cityHub.city}
+              Order to {cityHub.city}
             </Link>
             <Link
               href="/contact"
               className="rounded-full border border-line bg-surface px-4 py-2 text-body-sm font-medium text-ink hover:border-primary/50"
             >
-              Bulk &amp; Institutional Quote
+              Bulk Quote
             </Link>
           </div>
         }
       />
 
-      <Section id="city-specs" title={`${boardType.name} supply & engineering in ${cityHub.city}`}>
-        <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <div className="flex items-center gap-2 text-caption font-semibold uppercase tracking-wider text-muted">
-              <Truck className="size-4 text-primary" aria-hidden />
-              <span>Dispatch &amp; Packaging</span>
-            </div>
-            <p className="mt-2 font-display text-body font-bold text-ink">{cityHub.dispatchWindow}</p>
-            <p className="mt-1.5 text-caption leading-relaxed text-muted">{copy.freightNote}</p>
-          </div>
+      <VisualIconMetrics
+        items={[
+          {
+            icon: "tag",
+            term: "Factory Price",
+            detail: stats.minPriceInr !== null ? `From ${formatInr(stats.minPriceInr)}` : "Factory Quote",
+            sub: `${matchedProducts.length} models available`
+          },
+          {
+            icon: "truck",
+            term: `${cityHub.city} ETA`,
+            detail: cityHub.dispatchWindow,
+            sub: `PIN ${cityHub.pincodeHint}`
+          },
+          {
+            icon: "receipt",
+            term: "GST Billing",
+            detail: `${gstBadge} · ${boardType.gstRateLabel}`,
+            sub: `HSN ${boardType.hsnCode}`
+          },
+          {
+            icon: "users",
+            term: "Top Buyers",
+            detail: boardType.typicalBuyers[0] ?? "Schools & Offices",
+            sub: boardType.typicalBuyers.slice(1, 3).join(" · ")
+          }
+        ]}
+      />
 
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <div className="flex items-center gap-2 text-caption font-semibold uppercase tracking-wider text-muted">
-              <FileText className="size-4 text-primary" aria-hidden />
-              <span>GST Billing &amp; Factory Pricing</span>
-            </div>
-            <p className="mt-2 font-display text-body font-bold text-ink">
-              {stats.minPriceInr !== null ? `From ${formatInr(stats.minPriceInr)}` : "Factory Direct"}
-              {stats.maxPriceInr !== null && stats.maxPriceInr > (stats.minPriceInr ?? 0)
-                ? ` – ${formatInr(stats.maxPriceInr)}`
-                : ""}
-            </p>
-            <p className="mt-1.5 text-caption leading-relaxed text-muted">
-              {copy.billingSummary}. Enter your {cityHub.state} GSTIN at checkout for input credit.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <div className="flex items-center gap-2 text-caption font-semibold uppercase tracking-wider text-muted">
-              <Building2 className="size-4 text-primary" aria-hidden />
-              <span>Key Buyers in {cityHub.city}</span>
-            </div>
-            <ul className="mt-2 space-y-1.5 text-caption text-ink-soft">
-              {boardType.typicalBuyers.map((buyer) => (
-                <li key={buyer} className="flex items-start gap-1.5">
-                  <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
-                  <span>{buyer}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-line bg-surface p-5">
-          <p className="text-caption font-semibold uppercase tracking-wider text-muted">
-            Factory Quality &amp; Material Highlights
-          </p>
-          <p className="mt-1.5 text-body-sm text-ink">{boardType.surfaceSpec}</p>
-          <p className="mt-1 text-caption text-muted">Frame: {boardType.frameSpec}</p>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-3">
-            {boardType.engineeringChecklist.map((pt) => (
-              <li key={pt} className="flex items-start gap-1.5 text-caption text-ink-soft">
-                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
-                <span>{pt}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </Section>
-
-      <Section id="city-type-products" title={`Order ${boardType.pluralName.toLowerCase()} for ${cityHub.city} (${matchedProducts.length})`}>
+      <Section id="city-type-products" title={`Order ${boardType.pluralName} for ${cityHub.city}`} bordered={false}>
         <HubProductGrid products={matchedProducts} />
       </Section>
 
-      <Section id="cross-links" title={`Explore more boards in ${cityHub.city} & nearby hubs`}>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <h3 className="font-display text-body font-bold text-ink">
-              Other boards &amp; equipment supplied to {cityHub.city}
-            </h3>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {otherTypes.map((ot) => (
-                <Link
-                  key={ot.slug}
-                  href={`/manufacturers/${ot.slug}/${cityHub.slug}`}
-                  className="rounded-full border border-line bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:border-primary hover:text-primary"
-                >
-                  {ot.shortLabel} in {cityHub.city}
-                </Link>
-              ))}
-              <Link
-                href={`/boards-in/${cityHub.slug}`}
-                className="rounded-full bg-subtle px-3 py-1 text-caption font-semibold text-primary hover:underline"
-              >
-                All {cityHub.city} Boards Hub →
-              </Link>
-            </div>
-          </div>
+      <Section id="city-highlights" title={`Why Plusmark in ${cityHub.city}`} tone="sand" bordered={false}>
+        <VisualHighlightStrip items={boardType.engineeringChecklist} />
+      </Section>
 
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <h3 className="flex items-center gap-1.5 font-display text-body font-bold text-ink">
-              <MapPin className="size-4 text-primary" aria-hidden />
-              <span>
-                {boardType.shortLabel} across {cityHub.zone} &amp; Metros
-              </span>
-            </h3>
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {peerCities.map((pc) => (
-                <Link
-                  key={pc.slug}
-                  href={`/manufacturers/${boardType.slug}/${pc.slug}`}
-                  className="rounded-full border border-line bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:border-primary hover:text-primary"
-                >
-                  {boardType.shortLabel} in {pc.city}
-                </Link>
-              ))}
-              <Link
-                href={`/manufacturers/${boardType.slug}`}
-                className="rounded-full bg-subtle px-3 py-1 text-caption font-semibold text-primary hover:underline"
-              >
-                All {CITY_SUPPLY_HUBS.length} Cities →
-              </Link>
-            </div>
-          </div>
+      <Section id="other-city-categories" title={`More products supplied to ${cityHub.city}`} bordered={false}>
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {otherTypes.slice(0, 6).map(({ type, count, minPrice, thumb }) => (
+            <VisualMediaTile
+              key={type.slug}
+              href={`/manufacturers/${type.slug}/${cityHub.slug}`}
+              eyebrow={type.badge}
+              title={`${type.shortLabel} in ${cityHub.city}`}
+              meta={`${count} models${minPrice !== null ? ` · From ${formatInr(minPrice)}` : ""}`}
+              product={thumb}
+              icon="factory"
+            />
+          ))}
+        </div>
+
+        <div className="mt-6 flex flex-wrap gap-1.5">
+          {otherTypes.slice(6).map(({ type }) => (
+            <Link
+              key={type.slug}
+              href={`/manufacturers/${type.slug}/${cityHub.slug}`}
+              className="rounded-full bg-subtle/70 px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
+            >
+              {type.shortLabel} in {cityHub.city}
+            </Link>
+          ))}
+          <Link
+            href={`/boards-in/${cityHub.slug}`}
+            className="rounded-full bg-primary-soft px-3 py-1 text-caption font-semibold text-primary"
+          >
+            All {cityHub.city} Hub →
+          </Link>
         </div>
       </Section>
 
-      <Section id="city-type-faq" title={`${boardType.name} delivery & GST FAQ — ${cityHub.city}`} bordered={false}>
-        <div className="divide-y divide-line rounded-2xl border border-line bg-surface px-5 sm:px-6">
-          {copy.faqs.map((item) => (
-            <div key={item.question} className="py-4">
-              <h3 className="text-body-sm font-semibold text-ink">{item.question}</h3>
-              <p className="pt-1.5 text-body-sm leading-relaxed text-muted">{item.answer}</p>
-            </div>
+      <Section id="nearby-hubs" title={`${boardType.shortLabel} in nearby ${cityHub.zone} hubs`} tone="sand" bordered={false}>
+        <div className="flex flex-wrap gap-2">
+          {peerCities.map((pc) => (
+            <Link
+              key={pc.slug}
+              href={`/manufacturers/${boardType.slug}/${pc.slug}`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
+            >
+              <MapPin className="size-3 text-primary" aria-hidden />
+              <span>{pc.city}</span>
+            </Link>
           ))}
+          <Link
+            href={`/manufacturers/${boardType.slug}`}
+            className="rounded-full bg-page px-3.5 py-1.5 text-caption font-semibold text-primary"
+          >
+            All {CITY_SUPPLY_HUBS.length} Cities →
+          </Link>
         </div>
+      </Section>
+
+      <Section id="city-type-faq" title="Delivery & GST FAQ" bordered={false}>
+        <CompactFaqAccordion faqs={copy.faqs} />
       </Section>
     </>
   );

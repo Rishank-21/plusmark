@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { HubProductGrid } from "@/components/seo/HubProductGrid";
+import { VisualHeaderMedia, VisualMediaTile } from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
-import { USE_CASE_HUBS } from "@/lib/seo-use-cases";
+import { ensureLiveCatalog } from "@/lib/backend/server";
+import { products } from "@/lib/catalog";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { USE_CASE_HUBS } from "@/lib/seo-use-cases";
+import { compareShowcaseProducts } from "@/lib/showcase-order";
 
 export const metadata: Metadata = pageMetadata({
   title: "Shop Boards by Application — Kids, Schools, Coaching, Offices & Factories",
@@ -13,7 +17,21 @@ export const metadata: Metadata = pageMetadata({
   keywords: USE_CASE_HUBS.flatMap((h) => h.keywords.slice(0, 3))
 });
 
-export default function UseCaseDirectoryPage() {
+export default async function UseCaseDirectoryPage() {
+  await ensureLiveCatalog();
+  const published = products.filter((p) => p.published).sort(compareShowcaseProducts);
+
+  const cards = USE_CASE_HUBS.map((hub) => {
+    const matched = published.filter(hub.matchProduct);
+    return {
+      hub,
+      count: matched.length,
+      thumb: matched.find((p) => p.media.length > 0) ?? matched[0] ?? null
+    };
+  });
+
+  const leadProduct = published.find((p) => p.slug === "metallic-premium-white-board") ?? published[0] ?? null;
+
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: "Boards by Application", path: "/for" }
@@ -28,32 +46,38 @@ export default function UseCaseDirectoryPage() {
       />
       <PageHeader
         trail={[{ label: "Home", href: "/" }, { label: "Boards by Application" }]}
-        title="Find the right board for kids, classrooms, coaching or offices"
-        lead="Not sure which Plusmark series name fits your wall? Browse by real room setting, surface performance, and standard Indian sizes."
+        title="Shop by Application & Space"
+        lead={`${USE_CASE_HUBS.length} curated setups for homes, classrooms, coaching halls, societies & factories.`}
+        compact
+        bordered={false}
+        media={<VisualHeaderMedia product={leadProduct} fallbackAlt="Plusmark boards by setup" badge="18 Applications" />}
+        aside={
+          <Link
+            href="/shop"
+            className="w-fit rounded-full bg-primary px-4 py-2 text-body-sm font-semibold text-onprimary hover:bg-primary-strong"
+          >
+            All Products
+          </Link>
+        }
       />
-      <Section id="use-cases" title="Choose your setup" bordered={false}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {USE_CASE_HUBS.map((hub) => (
-            <Link
+      <Section id="use-cases" title="Pick your setting" tone="sand" bordered={false}>
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {cards.map(({ hub, count, thumb }) => (
+            <VisualMediaTile
               key={hub.slug}
               href={`/for/${hub.slug}`}
-              className="group flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-6 transition-colors hover:border-primary/50"
-            >
-              <div className="flex flex-col gap-2">
-                <span className="w-fit rounded-full bg-subtle px-2.5 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted">
-                  {hub.badge}
-                </span>
-                <h2 className="font-display text-h3 font-bold text-ink group-hover:text-primary">
-                  {hub.title}
-                </h2>
-                <p className="text-body-sm leading-relaxed text-muted">{hub.lead}</p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-caption font-semibold text-ink">
-                View recommended boards <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
-              </span>
-            </Link>
+              eyebrow={hub.badge}
+              title={hub.title}
+              meta={`${count} boards`}
+              product={thumb}
+              icon="sparkles"
+            />
           ))}
         </div>
+      </Section>
+
+      <Section id="top-usecase-products" title="Popular setups ordered online" bordered={false}>
+        <HubProductGrid products={published.slice(0, 8)} />
       </Section>
     </>
   );

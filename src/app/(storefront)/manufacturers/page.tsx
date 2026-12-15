@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Factory, MapPin, ShieldCheck } from "lucide-react";
-import { ensureLiveCatalog } from "@/lib/backend/server";
+import { MapPin } from "lucide-react";
+import { HubProductGrid } from "@/components/seo/HubProductGrid";
+import {
+  VisualHeaderMedia,
+  VisualIconMetrics,
+  VisualMediaTile
+} from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
+import { ensureLiveCatalog } from "@/lib/backend/server";
 import { products } from "@/lib/catalog";
 import { formatInr } from "@/lib/format";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { CITY_SUPPLY_HUBS, INDIA_ZONES } from "@/lib/seo-cities";
 import { BOARD_MANUFACTURER_TYPES, summarizeTypeCatalog } from "@/lib/seo-manufacturers";
+import { compareShowcaseProducts } from "@/lib/showcase-order";
 
 export const metadata: Metadata = pageMetadata({
   title: "Writing Board, Notice Board & School Bench Manufacturer — All India",
@@ -27,15 +34,25 @@ export const metadata: Metadata = pageMetadata({
 export default async function ManufacturersDirectoryPage() {
   await ensureLiveCatalog();
 
-  const published = products.filter((p) => p.published);
+  const published = products.filter((p) => p.published).sort(compareShowcaseProducts);
   const lines = BOARD_MANUFACTURER_TYPES.map((type) => {
     const matched = published.filter(type.matchesProduct);
     return {
       type,
       productCount: matched.length,
+      leadProduct: matched.find((p) => p.media.length > 0) ?? matched[0] ?? null,
       stats: summarizeTypeCatalog(matched)
     };
   });
+
+  const featuredProducts = lines
+    .map((l) => l.leadProduct)
+    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .filter((p, idx, arr) => arr.findIndex((x) => x.slug === p.slug) === idx)
+    .slice(0, 8);
+
+  const heroProduct =
+    published.find((p) => p.slug === "metallic-premium-white-board") ?? featuredProducts[0] ?? null;
 
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
@@ -52,75 +69,73 @@ export default async function ManufacturersDirectoryPage() {
 
       <PageHeader
         trail={[{ label: "Home", href: "/" }, { label: "Manufacturers" }]}
-        title="Plusmark Board & Furniture Manufacturing Lines"
-        lead={`Factory-direct production from Shahwadi Gam, Narolgam, Ahmedabad — shipping ${BOARD_MANUFACTURER_TYPES.length} writing, notice & classroom categories across ${CITY_SUPPLY_HUBS.length} Indian cities with official GST tax invoicing.`}
+        title="Factory-Direct Boards & Furniture"
+        lead={`Crafted in Narolgam, Ahmedabad · ${BOARD_MANUFACTURER_TYPES.length} lines delivered across ${CITY_SUPPLY_HUBS.length} cities.`}
+        compact
+        bordered={false}
+        media={<VisualHeaderMedia product={heroProduct} fallbackAlt="Plusmark manufactured boards" badge="Ahmedabad Plant" />}
         aside={
           <div className="flex flex-wrap gap-2">
             <Link
-              href="/boards-in"
+              href="/shop"
               className="rounded-full bg-primary px-4 py-2 text-body-sm font-semibold text-onprimary hover:bg-primary-strong"
             >
-              Browse {CITY_SUPPLY_HUBS.length} Cities
+              Shop All Products
             </Link>
             <Link
-              href="/contact"
+              href="/boards-in"
               className="rounded-full border border-line bg-surface px-4 py-2 text-body-sm font-medium text-ink hover:border-primary/50"
             >
-              B2B &amp; Tender Enquiry
+              Browse {CITY_SUPPLY_HUBS.length} Cities
             </Link>
           </div>
         }
       />
 
-      <Section id="manufacturing-lines" title="Select a manufactured board or product line">
+      <VisualIconMetrics
+        items={[
+          { icon: "factory", term: "Origin", detail: "Narolgam, Ahmedabad", sub: "In-house press & framing" },
+          { icon: "layers", term: "Lines", detail: `${BOARD_MANUFACTURER_TYPES.length} Categories`, sub: "Boards, stands & benches" },
+          { icon: "map", term: "Delivery", detail: `${CITY_SUPPLY_HUBS.length} Indian Cities`, sub: "7 Pan-India zones" },
+          { icon: "receipt", term: "Tax Invoice", detail: "CGST/SGST & IGST", sub: "Full B2B ITC credit" }
+        ]}
+      />
+
+      <Section id="manufacturing-lines" title="Browse by manufactured line" tone="sand" bordered={false}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {lines.map(({ type, productCount, stats }) => (
-            <Link
+          {lines.map(({ type, productCount, leadProduct, stats }) => (
+            <VisualMediaTile
               key={type.slug}
               href={`/manufacturers/${type.slug}`}
-              className="group flex flex-col justify-between gap-3 rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-primary/50"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-subtle px-2.5 py-0.5 text-[0.6875rem] font-semibold text-primary">
-                    <Factory className="size-3" aria-hidden />
-                    {type.badge}
-                  </span>
-                  <span className="text-caption text-muted">HSN {type.hsnCode}</span>
-                </div>
-                <h2 className="mt-2.5 font-display text-h3 font-bold text-ink group-hover:text-primary">
-                  {type.pluralName}
-                </h2>
-                <p className="mt-1.5 text-body-sm leading-relaxed text-muted">{type.leadCopy}</p>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-caption">
-                <span className="font-semibold text-ink">
-                  {productCount} models
-                  {stats.minPriceInr !== null ? ` · From ${formatInr(stats.minPriceInr)}` : ""}
-                </span>
-                <span className="inline-flex items-center gap-1 font-medium text-primary">
-                  All {CITY_SUPPLY_HUBS.length} cities
-                  <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
-                </span>
-              </div>
-            </Link>
+              eyebrow={`${type.badge} · HSN ${type.hsnCode}`}
+              title={type.pluralName}
+              meta={`${productCount} models${stats.minPriceInr !== null ? ` · From ${formatInr(stats.minPriceInr)}` : ""}`}
+              product={leadProduct}
+              icon="factory"
+            />
           ))}
         </div>
       </Section>
 
-      <Section id="zone-city-directory" title="Pan-India delivery network by trade zone" bordered={false}>
+      {featuredProducts.length > 0 && (
+        <Section id="flagship-products" title="Popular factory-direct models" bordered={false}>
+          <HubProductGrid products={featuredProducts} />
+        </Section>
+      )}
+
+      <Section id="zone-city-directory" title="Select delivery city across India" tone="sand" bordered={false}>
         <div className="grid gap-4 md:grid-cols-2">
           {INDIA_ZONES.map((zone) => {
             const cities = CITY_SUPPLY_HUBS.filter((c) => c.zone === zone);
             return (
-              <div key={zone} className="rounded-2xl border border-line bg-surface p-5">
+              <div key={zone} className="rounded-xl bg-surface p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="flex items-center gap-1.5 font-display text-body font-bold text-ink">
                     <MapPin className="size-4 text-primary" aria-hidden />
                     <span>{zone}</span>
                   </h3>
                   <span className="rounded-full bg-subtle px-2.5 py-0.5 text-caption font-medium text-muted">
-                    {cities.length} cities
+                    {cities.length}
                   </span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -128,7 +143,7 @@ export default async function ManufacturersDirectoryPage() {
                     <Link
                       key={c.slug}
                       href={`/boards-in/${c.slug}`}
-                      className="rounded-full border border-line bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:border-primary hover:text-primary"
+                      className="rounded-full bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
                     >
                       {c.city}
                     </Link>
@@ -138,10 +153,6 @@ export default async function ManufacturersDirectoryPage() {
             );
           })}
         </div>
-        <p className="mt-4 inline-flex items-center gap-1.5 text-caption text-muted">
-          <ShieldCheck className="size-4 text-primary" aria-hidden />
-          Every order ships directly from Plusmark Ahmedabad with live AWB tracking and compliant GST input credit billing.
-        </p>
       </Section>
     </>
   );

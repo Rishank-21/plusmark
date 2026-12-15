@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Factory, MapPin, Truck } from "lucide-react";
+import { HubProductGrid } from "@/components/seo/HubProductGrid";
+import { VisualHeaderMedia, VisualIconMetrics } from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
-import { CITY_SUPPLY_HUBS, INDIA_ZONES } from "@/lib/seo-cities";
+import { ensureLiveCatalog } from "@/lib/backend/server";
+import { products } from "@/lib/catalog";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { CITY_SUPPLY_HUBS, INDIA_ZONES } from "@/lib/seo-cities";
+import { compareShowcaseProducts } from "@/lib/showcase-order";
 
 export const metadata: Metadata = pageMetadata({
   title: `Pan-India Whiteboard & Notice Board Supply — ${CITY_SUPPLY_HUBS.length} Indian Cities`,
@@ -12,7 +17,13 @@ export const metadata: Metadata = pageMetadata({
   keywords: CITY_SUPPLY_HUBS.slice(0, 20).map((c) => `whiteboard in ${c.city.toLowerCase()}`)
 });
 
-export default function CityDirectoryPage() {
+export default async function CityDirectoryPage() {
+  await ensureLiveCatalog();
+  const topShowcase = products
+    .filter((p) => p.published && ["white-boards", "chalk-boards", "notice-boards", "acrylic-door-cover-notice-boards"].includes(p.categoryId))
+    .sort(compareShowcaseProducts)
+    .slice(0, 8);
+
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: "City Supply Hubs", path: "/boards-in" }
@@ -27,18 +38,34 @@ export default function CityDirectoryPage() {
       />
       <PageHeader
         trail={[{ label: "Home", href: "/" }, { label: "City Supply Hubs" }]}
-        title={`Direct Ahmedabad factory supply across ${CITY_SUPPLY_HUBS.length} Indian cities`}
-        lead="Every board is packed with edge & corner armour at our Narolgam plant and dispatched across Gujarat, Maharashtra, Rajasthan, Delhi NCR, UP, Bihar, South, East & North-East India with valid GST billing."
+        title={`Pan-India Supply Across ${CITY_SUPPLY_HUBS.length} Cities`}
+        lead="Factory-direct Ahmedabad dispatch · Corner-armoured shipping · Full GST input credit invoice."
+        compact
+        bordered={false}
+        media={<VisualHeaderMedia product={topShowcase[0] ?? null} fallbackAlt="Pan-India Plusmark board supply" badge={`${CITY_SUPPLY_HUBS.length} Cities`} />}
         aside={
           <Link
             href="/manufacturers"
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-body-sm font-semibold text-onprimary hover:bg-primary-strong"
           >
             <Factory className="size-4" aria-hidden />
-            Browse All Board Manufacturer Lines
+            Browse 14 Board Lines
           </Link>
         }
       />
+
+      <VisualIconMetrics
+        items={[
+          { icon: "factory", term: "Origin Plant", detail: "Narolgam, Ahmedabad", sub: "Same-day local pickup" },
+          { icon: "map", term: "Coverage", detail: `${CITY_SUPPLY_HUBS.length} Indian Cities`, sub: "7 Pan-India zones" },
+          { icon: "package", term: "Safety", detail: "Corner Armour", sub: "Damage replacement cover" },
+          { icon: "receipt", term: "GST Billing", detail: "CGST/SGST & IGST", sub: "B2B input credit" }
+        ]}
+      />
+
+      <Section id="popular-india-boards" title="Most dispatched boards pan-India" tone="sand" bordered={false}>
+        <HubProductGrid products={topShowcase} />
+      </Section>
 
       {INDIA_ZONES.map((zone, zoneIdx) => {
         const zoneCities = CITY_SUPPLY_HUBS.filter((c) => c.zone === zone);
@@ -46,15 +73,16 @@ export default function CityDirectoryPage() {
           <Section
             key={zone}
             id={`zone-${zoneIdx}`}
-            title={`${zone} (${zoneCities.length} cities)`}
-            bordered={zoneIdx < INDIA_ZONES.length - 1}
+            title={`${zone} (${zoneCities.length})`}
+            tone={zoneIdx % 2 === 1 ? "sand" : "canvas"}
+            bordered={false}
           >
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
               {zoneCities.map((hub) => (
                 <Link
                   key={hub.slug}
                   href={`/boards-in/${hub.slug}`}
-                  className="group flex flex-col justify-between gap-2.5 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-primary/50"
+                  className="group flex flex-col justify-between gap-2 rounded-lg bg-surface p-4 transition-shadow hover:shadow-card"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -68,14 +96,13 @@ export default function CityDirectoryPage() {
                         </span>
                       )}
                     </div>
-                    <h2 className="mt-1 font-display text-h3 font-bold text-ink group-hover:text-primary">
+                    <h2 className="mt-1 font-display text-body font-bold text-ink group-hover:text-primary">
                       {hub.city}
                     </h2>
-                    <p className="mt-1 text-caption text-muted">{hub.regionTag}</p>
                   </div>
-                  <p className="inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-ink-soft">
-                    <Truck className="size-3.5 text-muted" aria-hidden />
-                    <span>{hub.dispatchWindow}</span>
+                  <p className="inline-flex items-center gap-1.5 text-caption text-muted">
+                    <Truck className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{hub.dispatchWindow}</span>
                   </p>
                 </Link>
               ))}

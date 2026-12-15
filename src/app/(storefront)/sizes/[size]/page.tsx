@@ -1,21 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ensureLiveCatalog } from "@/lib/backend/server";
 import { HubProductGrid } from "@/components/seo/HubProductGrid";
+import {
+  CompactFaqAccordion,
+  VisualHeaderMedia,
+  VisualIconMetrics
+} from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
+import { ProductImage } from "@/components/ui/ProductImage";
+import { ensureLiveCatalog } from "@/lib/backend/server";
 import { getCategory, getSeries, products } from "@/lib/catalog";
 import { DEMO_PRICING_ENABLED } from "@/lib/config";
 import { formatInr } from "@/lib/format";
-import { compareShowcaseProducts } from "@/lib/showcase-order";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
 import { buildItemListJsonLd } from "@/lib/seo-schema";
 import { findMatchingSizeVariant, getSizeVariantHub, SIZE_VARIANT_HUBS } from "@/lib/seo-sizes";
+import { compareShowcaseProducts } from "@/lib/showcase-order";
 
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return SIZE_VARIANT_HUBS.map((s) => ({ size: s.slug }));
+  return SIZE_VARIANT_HUBS.map((sz) => ({ size: sz.slug }));
 }
 
 export async function generateMetadata({
@@ -30,7 +36,7 @@ export async function generateMetadata({
     title: hub.seoTitle,
     path: `/sizes/${hub.slug}`,
     description: hub.seoDescription,
-    keywords: [...hub.keywords, ...hub.altLabels]
+    keywords: hub.keywords
   });
 }
 
@@ -56,6 +62,8 @@ export default async function SizeDetailPage({
         .filter((m) => !m.product.enquiryOnly && m.variant.priceMode !== "on_request" && m.variant.priceInr !== null)
         .map((m) => Number(m.variant.priceInr))
     : [];
+
+  const leadProduct = matchedProducts.find((p) => p.media.length > 0) ?? matchedProducts[0] ?? null;
 
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
@@ -93,69 +101,66 @@ export default async function SizeDetailPage({
           { label: "Sizes", href: "/sizes" },
           { label: hub.label }
         ]}
-        title={`${hub.label} Boards (${hub.cmLabel}) — Sizes, Prices & Frame Grades`}
-        lead={hub.idealRoom}
+        title={`${hub.label} Boards`}
+        lead={`${hub.cmLabel} · ${hub.sqFt} sq.ft · ${matches.length} factory models`}
+        compact
+        bordered={false}
+        media={<VisualHeaderMedia product={leadProduct} fallbackAlt={`${hub.label} boards`} badge={hub.cmLabel} />}
         aside={
           <div className="flex flex-wrap gap-2">
             <Link
-              href="/guides/whiteboard-sizes-and-price-guide-india"
+              href="/sizes"
               className="rounded-full bg-primary px-4 py-2 text-body-sm font-semibold text-onprimary hover:bg-primary-strong"
             >
-              Read Full Size Chart
+              All 13 Sizes
             </Link>
             <Link
-              href="/sizes"
+              href="/guides/whiteboard-sizes-and-price-guide-india"
               className="rounded-full border border-line bg-surface px-4 py-2 text-body-sm font-medium text-ink hover:border-primary/50"
             >
-              All 13 Sizes
+              Size Chart
             </Link>
           </div>
         }
       />
 
-      <Section id="size-specs" title={`${hub.label} quick specs`}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <p className="text-caption uppercase tracking-wider text-muted">Dimensions</p>
-            <p className="mt-1 font-display text-h3 font-bold text-ink">{hub.label}</p>
-            <p className="text-caption text-muted">{hub.cmLabel} · {hub.sqFt} sq.ft</p>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <p className="text-caption uppercase tracking-wider text-muted">Also Searched As</p>
-            <p className="mt-1 font-display text-h3 font-bold text-ink">{hub.altLabels[0] ?? hub.label}</p>
-            <p className="text-caption text-muted">{hub.altLabels.slice(1).join(" · ") || hub.cmLabel}</p>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <p className="text-caption uppercase tracking-wider text-muted">Viewing Distance</p>
-            <p className="mt-1 font-display text-h3 font-bold text-ink">{hub.viewingDistance}</p>
-            <p className="text-caption text-muted">Recommended clarity zone</p>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <p className="text-caption uppercase tracking-wider text-muted">Price Range (Incl. GST)</p>
-            <p className="mt-1 font-display text-h3 font-bold text-ink">
-              {pricedValues.length > 0
+      <VisualIconMetrics
+        items={[
+          { icon: "ruler", term: "Dimensions", detail: `${hub.label} (${hub.cmLabel})`, sub: `${hub.sqFt} sq.ft footprint` },
+          { icon: "users", term: "Viewing Zone", detail: hub.viewingDistance, sub: hub.altLabels[0] ?? hub.cmLabel },
+          {
+            icon: "tag",
+            term: "Price Range",
+            detail:
+              pricedValues.length > 0
                 ? `${formatInr(Math.min(...pricedValues))} – ${formatInr(Math.max(...pricedValues))}`
-                : "Factory Quote"}
-            </p>
-            <p className="text-caption text-muted">{matches.length} models built in {hub.label}</p>
-          </div>
-        </div>
-      </Section>
+                : "On Request",
+            sub: "Incl. GST invoice"
+          },
+          { icon: "layers", term: "Available", detail: `${matches.length} Models`, sub: "Click card for Quick View" }
+        ]}
+      />
+
+      {matchedProducts.length > 0 && (
+        <Section id="size-products-grid" title={`Shop ${hub.label} models`} bordered={false}>
+          <HubProductGrid products={matchedProducts.slice(0, 16)} />
+        </Section>
+      )}
 
       {matches.length > 0 && (
-        <Section id="size-price-table" title={`Compare all ${hub.label} boards side-by-side`}>
-          <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+        <Section id="size-price-table" title={`Compare ${hub.label} prices & frames`} tone="sand" bordered={false}>
+          <div className="overflow-x-auto rounded-xl bg-surface">
             <table className="w-full min-w-[640px] text-left text-body-sm">
-              <thead className="bg-subtle/60 text-caption font-semibold uppercase tracking-wider text-muted">
+              <thead className="border-b border-line text-caption font-semibold uppercase tracking-wider text-muted">
                 <tr>
-                  <th className="px-5 py-3">Model &amp; Grade</th>
+                  <th className="px-5 py-3">Board</th>
                   <th className="px-4 py-3">Category / Surface</th>
                   <th className="px-4 py-3">SKU</th>
                   <th className="px-4 py-3">Price (Incl. GST)</th>
-                  <th className="px-5 py-3 text-right">Select Size</th>
+                  <th className="px-5 py-3 text-right">Select</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-line/70">
                 {matches.map(({ product: p, variant: v }) => {
                   const cat = getCategory(p.categoryId);
                   const ser = getSeries(p.seriesId);
@@ -164,24 +169,29 @@ export default async function SizeDetailPage({
                   const href = `/product/${p.slug}?size=${encodeURIComponent(v.size.label)}`;
                   return (
                     <tr key={p.id} className="hover:bg-subtle/35">
-                      <td className="px-5 py-3.5">
-                        <Link href={href} className="font-semibold text-ink hover:text-primary">
-                          {p.name}
+                      <td className="px-5 py-3">
+                        <Link href={href} className="flex items-center gap-3 font-semibold text-ink hover:text-primary">
+                          <span className="size-11 shrink-0 overflow-hidden rounded-md bg-page">
+                            <ProductImage asset={p.media[0] ?? null} name={p.name} categoryId={p.categoryId} sizes="44px" className="size-full object-contain p-1" />
+                          </span>
+                          <span>
+                            <span className="block">{p.name}</span>
+                            {ser && <span className="block text-caption font-normal text-muted">{ser.name}</span>}
+                          </span>
                         </Link>
-                        {ser && <p className="text-caption text-muted">{ser.name}</p>}
                       </td>
-                      <td className="px-4 py-3.5 text-caption text-ink-soft">
+                      <td className="px-4 py-3 text-caption text-ink-soft">
                         <p>{cat?.name ?? p.categoryId}</p>
                         <p className="text-muted">{p.surface}</p>
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-caption text-muted">{v.sku}</td>
-                      <td className="px-4 py-3.5 font-semibold text-ink">
+                      <td className="px-4 py-3 font-mono text-caption text-muted">{v.sku}</td>
+                      <td className="px-4 py-3 font-semibold text-ink">
                         {showPrice ? formatInr(Number(v.priceInr)) : "On request"}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-5 py-3 text-right">
                         <Link
                           href={href}
-                          className="inline-flex items-center rounded-full bg-subtle px-3.5 py-1.5 text-caption font-semibold text-ink hover:bg-ink hover:text-page"
+                          className="inline-flex items-center rounded-full bg-subtle px-3.5 py-1.5 text-caption font-semibold text-ink hover:bg-primary hover:text-onprimary"
                         >
                           Open {hub.label} →
                         </Link>
@@ -195,21 +205,8 @@ export default async function SizeDetailPage({
         </Section>
       )}
 
-      {matchedProducts.length > 0 && (
-        <Section id="size-products-grid" title={`${hub.label} visual catalogue`}>
-          <HubProductGrid products={matchedProducts.slice(0, 16)} />
-        </Section>
-      )}
-
-      <Section id="size-faq" title={`${hub.label} sizing questions`} bordered={false}>
-        <div className="divide-y divide-line rounded-2xl border border-line bg-surface px-5 sm:px-6">
-          {hub.faqs.map((item) => (
-            <div key={item.question} className="py-4">
-              <h3 className="text-body-sm font-semibold text-ink">{item.question}</h3>
-              <p className="pt-1.5 text-body-sm leading-relaxed text-muted">{item.answer}</p>
-            </div>
-          ))}
-        </div>
+      <Section id="size-faq" title={`${hub.label} quick questions`} bordered={false}>
+        <CompactFaqAccordion faqs={hub.faqs} />
       </Section>
     </>
   );

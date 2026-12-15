@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckCircle2, Factory, FileText, MapPin, PackageCheck } from "lucide-react";
-import { ensureLiveCatalog } from "@/lib/backend/server";
+import { MapPin } from "lucide-react";
+import { CategoryCampaignBanner } from "@/components/commerce/CategoryCampaignBanner";
 import { HubProductGrid } from "@/components/seo/HubProductGrid";
+import {
+  CompactFaqAccordion,
+  VisualHeaderMedia,
+  VisualHighlightStrip,
+  VisualIconMetrics
+} from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
+import { ensureLiveCatalog } from "@/lib/backend/server";
 import { products } from "@/lib/catalog";
 import { formatInr } from "@/lib/format";
+import { posterForCategorySlug } from "@/lib/poster-library";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
 import { CITY_SUPPLY_HUBS, INDIA_ZONES } from "@/lib/seo-cities";
 import { BOARD_MANUFACTURER_TYPES, getManufacturerType, summarizeTypeCatalog } from "@/lib/seo-manufacturers";
@@ -56,6 +64,8 @@ export default async function ManufacturerTypePage({
     .filter((p) => p.published && boardType.matchesProduct(p))
     .sort(compareShowcaseProducts);
   const stats = summarizeTypeCatalog(matchedProducts);
+  const leadProduct = matchedProducts.find((p) => p.media.length > 0) ?? matchedProducts[0] ?? null;
+  const campaignPoster = posterForCategorySlug(boardType.categorySlug);
 
   const faqs = [
     {
@@ -71,7 +81,7 @@ export default async function ManufacturerTypePage({
     },
     {
       question: `Which cities across India does Plusmark deliver ${boardType.shortLabel.toLowerCase()} to?`,
-      answer: `Plusmark delivers to all major metros, industrial estates, and coaching hubs including Ahmedabad, Surat, Vadodara, Mumbai, Pune, Delhi NCR, Jaipur, Kota, Bengaluru, Hyderabad, Chennai, Kolkata, Lucknow, and Patna.`
+      answer: `Plusmark delivers to ${CITY_SUPPLY_HUBS.length} cities across India including Ahmedabad, Surat, Vadodara, Mumbai, Pune, Delhi NCR, Jaipur, Kota, Bengaluru, Hyderabad, Chennai, Kolkata, Lucknow, and Patna.`
     }
   ];
 
@@ -111,8 +121,17 @@ export default async function ManufacturerTypePage({
           { label: "Manufacturers", href: "/manufacturers" },
           { label: boardType.name }
         ]}
-        title={`${boardType.name} Manufacturer in India — Plusmark`}
-        lead={boardType.leadCopy}
+        title={`${boardType.name} Manufacturer`}
+        lead={`${boardType.badge} · ${matchedProducts.length} models · Pan-India dispatch from Ahmedabad.`}
+        compact
+        bordered={false}
+        media={
+          <VisualHeaderMedia
+            product={leadProduct}
+            fallbackAlt={boardType.pluralName}
+            badge={stats.minPriceInr !== null ? `From ${formatInr(stats.minPriceInr)}` : boardType.badge}
+          />
+        }
         aside={
           <div className="flex flex-wrap gap-2">
             <Link
@@ -125,68 +144,61 @@ export default async function ManufacturerTypePage({
               href="/contact"
               className="rounded-full border border-line bg-surface px-4 py-2 text-body-sm font-medium text-ink hover:border-primary/50"
             >
-              Request Bulk Factory Quote
+              Bulk Quote
             </Link>
           </div>
         }
       />
 
-      <Section id="specs" title="Manufacturing & dispatch specifications">
-        <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <div className="flex items-center gap-2 text-caption font-semibold uppercase tracking-wider text-muted">
-              <Factory className="size-4 text-primary" aria-hidden />
-              <span>Surface &amp; Frame</span>
-            </div>
-            <p className="mt-2 text-body-sm font-semibold text-ink">{boardType.surfaceSpec}</p>
-            <p className="mt-1.5 text-caption text-muted">{boardType.frameSpec}</p>
-          </div>
+      <VisualIconMetrics
+        items={[
+          {
+            icon: "tag",
+            term: "Starting Price",
+            detail: stats.minPriceInr !== null ? `From ${formatInr(stats.minPriceInr)}` : "On Request",
+            sub: `${matchedProducts.length} factory models`
+          },
+          {
+            icon: "ruler",
+            term: "Popular Sizes",
+            detail: boardType.recommendedSizes[0] ?? "Custom Sizes",
+            sub: boardType.recommendedSizes.slice(1, 3).join(" · ")
+          },
+          {
+            icon: "receipt",
+            term: "GST & HSN",
+            detail: boardType.gstRateLabel,
+            sub: `HSN ${boardType.hsnCode} · ITC bill`
+          },
+          {
+            icon: "package",
+            term: "Pan-India Supply",
+            detail: `${CITY_SUPPLY_HUBS.length} Cities`,
+            sub: "Edge-protected transit"
+          }
+        ]}
+      />
 
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <div className="flex items-center gap-2 text-caption font-semibold uppercase tracking-wider text-muted">
-              <PackageCheck className="size-4 text-primary" aria-hidden />
-              <span>Transit Packaging</span>
-            </div>
-            <p className="mt-2 text-body-sm font-semibold text-ink">{boardType.packagingSpec}</p>
-            <p className="mt-1.5 text-caption text-muted">
-              Recommended sizes: {boardType.recommendedSizes.join(" · ")}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-line bg-surface p-5">
-            <div className="flex items-center gap-2 text-caption font-semibold uppercase tracking-wider text-muted">
-              <FileText className="size-4 text-primary" aria-hidden />
-              <span>GST Billing &amp; Pricing</span>
-            </div>
-            <p className="mt-2 font-display text-body font-bold text-ink">
-              {stats.minPriceInr !== null ? `From ${formatInr(stats.minPriceInr)}` : "Factory Quote"} · {boardType.gstRateLabel}
-            </p>
-            <p className="mt-1.5 text-caption text-muted">
-              HSN {boardType.hsnCode} · Full CGST+SGST (Gujarat) &amp; IGST (Pan-India) credit invoice.
-            </p>
-          </div>
-        </div>
-
-        <ul className="mt-5 grid gap-2.5 rounded-2xl border border-line bg-surface p-5 md:grid-cols-3">
-          {boardType.engineeringChecklist.map((point) => (
-            <li key={point} className="flex items-start gap-2 text-body-sm text-ink-soft">
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-              <span>{point}</span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-
-      <Section id="catalog-models" title={`Factory-direct ${boardType.pluralName.toLowerCase()} (${matchedProducts.length} models)`}>
+      <Section id="catalog-models" title={`Shop ${boardType.pluralName}`} bordered={false}>
         <HubProductGrid products={matchedProducts} />
       </Section>
 
-      <Section id="city-supply-matrix" title={`${boardType.name} manufacturer & supplier in all ${CITY_SUPPLY_HUBS.length} Indian cities`}>
+      {campaignPoster && (
+        <div className="pm-shell pb-10">
+          <CategoryCampaignBanner poster={campaignPoster} hrefOverride={`/shop/${boardType.categorySlug}`} />
+        </div>
+      )}
+
+      <Section id="specs-highlights" title="Build & buyer highlights" tone="sand" bordered={false}>
+        <VisualHighlightStrip items={boardType.engineeringChecklist} />
+      </Section>
+
+      <Section id="city-supply-matrix" title={`${boardType.shortLabel} by Indian city`} bordered={false}>
         <div className="grid gap-4 md:grid-cols-2">
           {INDIA_ZONES.map((zone) => {
             const cities = CITY_SUPPLY_HUBS.filter((c) => c.zone === zone);
             return (
-              <div key={zone} className="rounded-2xl border border-line bg-surface p-5">
+              <div key={zone} className="rounded-xl bg-surface p-4 sm:p-5">
                 <h3 className="flex items-center gap-1.5 font-display text-body font-bold text-ink">
                   <MapPin className="size-4 text-primary" aria-hidden />
                   <span>{zone}</span>
@@ -196,9 +208,9 @@ export default async function ManufacturerTypePage({
                     <Link
                       key={c.slug}
                       href={`/manufacturers/${boardType.slug}/${c.slug}`}
-                      className="rounded-full border border-line bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:border-primary hover:text-primary"
+                      className="rounded-full bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
                     >
-                      {boardType.shortLabel} in {c.city}
+                      {c.city}
                     </Link>
                   ))}
                 </div>
@@ -208,15 +220,8 @@ export default async function ManufacturerTypePage({
         </div>
       </Section>
 
-      <Section id="manufacturer-faq" title={`${boardType.name} manufacturing FAQ`} bordered={false}>
-        <div className="divide-y divide-line rounded-2xl border border-line bg-surface px-5 sm:px-6">
-          {faqs.map((item) => (
-            <div key={item.question} className="py-4">
-              <h3 className="text-body-sm font-semibold text-ink">{item.question}</h3>
-              <p className="pt-1.5 text-body-sm leading-relaxed text-muted">{item.answer}</p>
-            </div>
-          ))}
-        </div>
+      <Section id="manufacturer-faq" title="Common questions" tone="sand" bordered={false}>
+        <CompactFaqAccordion faqs={faqs} />
       </Section>
     </>
   );

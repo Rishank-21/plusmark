@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Clock } from "lucide-react";
+import { HubProductGrid } from "@/components/seo/HubProductGrid";
+import { VisualHeaderMedia, VisualMediaTile } from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
-import { SEO_GUIDES } from "@/lib/seo-guides";
+import { ensureLiveCatalog } from "@/lib/backend/server";
+import { getProduct, products } from "@/lib/catalog";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { SEO_GUIDES } from "@/lib/seo-guides";
+import { compareShowcaseProducts } from "@/lib/showcase-order";
 
 export const metadata: Metadata = pageMetadata({
   title: "Buying Guides & Blog — Whiteboards, Ceramic, Chalkboards & School Benches",
@@ -13,7 +17,16 @@ export const metadata: Metadata = pageMetadata({
   keywords: SEO_GUIDES.flatMap((g) => g.keywords.slice(0, 2))
 });
 
-export default function GuidesIndexPage() {
+export default async function GuidesIndexPage() {
+  await ensureLiveCatalog();
+  const published = products.filter((p) => p.published).sort(compareShowcaseProducts);
+
+  const cards = SEO_GUIDES.map((guide) => {
+    const thumb =
+      guide.relatedProductSlugs.map((s) => getProduct(s)).find((p) => Boolean(p)) ?? published[0] ?? null;
+    return { guide, thumb };
+  });
+
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: "Buying Guides & Blog", path: "/guides" }
@@ -28,39 +41,38 @@ export default function GuidesIndexPage() {
       />
       <PageHeader
         trail={[{ label: "Home", href: "/" }, { label: "Guides & Blog" }]}
-        title="Plusmark Buying Guides & Display Knowledge Base"
-        lead="Practical comparisons on board surfaces, sizing charts, maintenance, stands, lockable notice cabinets and institutional school supply across India."
+        title="Board Buying Guides"
+        lead={`${SEO_GUIDES.length} visual buyer guides covering sizing, surfaces, stands & society cabinets.`}
+        compact
+        bordered={false}
+        media={<VisualHeaderMedia product={published[0] ?? null} fallbackAlt="Plusmark buyer guides" badge={`${SEO_GUIDES.length} Guides`} />}
+        aside={
+          <Link
+            href="/sizes"
+            className="w-fit rounded-full bg-primary px-4 py-2 text-body-sm font-semibold text-onprimary hover:bg-primary-strong"
+          >
+            Compare Sizes
+          </Link>
+        }
       />
-      <Section id="guides-list" title="All articles" bordered={false}>
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {SEO_GUIDES.map((guide) => (
-            <Link
+      <Section id="guides-list" title="Pick a buying topic" tone="sand" bordered={false}>
+        <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+          {cards.map(({ guide, thumb }) => (
+            <VisualMediaTile
               key={guide.slug}
               href={`/guides/${guide.slug}`}
-              className="group flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-6 transition-colors hover:border-primary/50"
-            >
-              <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-2 text-caption text-muted">
-                  <span className="inline-flex items-center gap-1 font-semibold text-primary">
-                    <BookOpen className="size-3.5" aria-hidden />
-                    {guide.category}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="size-3.5" aria-hidden />
-                    {guide.readMinutes} min
-                  </span>
-                </div>
-                <h2 className="font-display text-h3 font-bold leading-snug text-ink group-hover:text-primary">
-                  {guide.title}
-                </h2>
-                <p className="text-body-sm leading-relaxed text-muted">{guide.summary}</p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-caption font-semibold text-ink">
-                Read full guide <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
-              </span>
-            </Link>
+              eyebrow={`${guide.category} · ${guide.readMinutes} min`}
+              title={guide.title}
+              meta="Open guide"
+              product={thumb}
+              icon="layers"
+            />
           ))}
         </div>
+      </Section>
+
+      <Section id="featured-boards-guides" title="Popular boards featured across guides" bordered={false}>
+        <HubProductGrid products={published.slice(0, 8)} />
       </Section>
     </>
   );
