@@ -1,8 +1,8 @@
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const DEFAULT_ALLOWED_ORIGINS = [
-  "https://plusmarkretail.in",
-  "https://www.plusmarkretail.in",
+  "https://plusmarkretail.com",
+  "https://www.plusmarkretail.com",
   "https://plusmark-storefront.palhariom698.workers.dev",
   "https://plusmark-admin.palhariom698.workers.dev"
 ];

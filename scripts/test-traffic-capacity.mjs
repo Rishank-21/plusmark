@@ -30,7 +30,7 @@ const args = new Map(
   })
 );
 
-const storeBase = env.NEXT_PUBLIC_SITE_URL || "https://plusmarkretail.in";
+const storeBase = env.NEXT_PUBLIC_SITE_URL || "https://plusmarkretail.com";
 const adminBase = env.NEXT_PUBLIC_ADMIN_APP_URL || "https://plusmark-admin.palhariom698.workers.dev";
 const sbUrl = env.NEXT_PUBLIC_SUPABASE_URL;
 const sbKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

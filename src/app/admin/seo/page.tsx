@@ -517,7 +517,7 @@ export default function AdminSeoPage() {
                   <p className="font-bold">Storefront URL is currently pointing to {cleanOrigin}</p>
                   <p className="mt-0.5 text-caption text-amber-900">
                     For maximum Google rankings &amp; Google Merchant verification, attach your custom domain (e.g.{" "}
-                    <code>plusmarkretail.in</code>) and set <code>NEXT_PUBLIC_SITE_URL</code> so canonical links, sitemap, and XML feeds match your brand domain.
+                    <code>plusmarkretail.com</code>) and set <code>NEXT_PUBLIC_SITE_URL</code> so canonical links, sitemap, and XML feeds match your brand domain.
                   </p>
                 </div>
               </div>
