@@ -8,14 +8,14 @@ import { Breadcrumbs } from "@/components/ui/Nav";
 export { Breadcrumbs };
 
 const HELP_LINKS = [
-  { label: "Boards by Application", href: "/for" },
+  { label: "By Application", href: "/for" },
   { label: "Shop by Size", href: "/sizes" },
-  { label: "Notice Board Colours", href: "/colors" },
-  { label: "Buying Guides & Blog", href: "/guides" },
-  { label: "Board Manufacturers (India)", href: "/manufacturers" },
-  { label: "Cities Served (Pan-India)", href: "/boards-in" },
+  { label: "Board Colours", href: "/colors" },
+  { label: "Buying Guides", href: "/guides" },
+  { label: "Manufacturers", href: "/manufacturers" },
+  { label: "Cities Served", href: "/boards-in" },
   { label: "Track an order", href: "/track-order" },
-  { label: "Contact & support", href: "/contact" },
+  { label: "Contact", href: "/contact" },
   { label: "FAQ", href: "/faq" }
 ];
 

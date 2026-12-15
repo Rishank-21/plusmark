@@ -61,7 +61,7 @@ export default async function UseCaseDirectoryPage() {
         }
       />
       <Section id="use-cases" title="Pick your setting" tone="sand" bordered={false}>
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3">
           {cards.map(({ hub, count, thumb }) => (
             <VisualMediaTile
               key={hub.slug}

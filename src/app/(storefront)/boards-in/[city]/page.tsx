@@ -150,8 +150,8 @@ export default async function CityDetailPage({
       </Section>
 
       <Section id="city-board-types" title={`Shop by board type in ${hub.city}`} tone="sand" bordered={false}>
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {cityLines.slice(0, 9).map(({ type, count, stats, thumb }) => (
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3">
+          {cityLines.slice(0, 6).map(({ type, count, stats, thumb }) => (
             <VisualMediaTile
               key={type.slug}
               href={`/manufacturers/${type.slug}/${hub.slug}`}
@@ -163,26 +163,26 @@ export default async function CityDetailPage({
             />
           ))}
         </div>
-        <div className="mt-5 flex flex-wrap gap-1.5">
-          {cityLines.slice(9).map(({ type }) => (
+        <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:mt-5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          {cityLines.slice(6).map(({ type }) => (
             <Link
               key={type.slug}
               href={`/manufacturers/${type.slug}/${hub.slug}`}
-              className="rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
+              className="shrink-0 rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
             >
-              {type.shortLabel} in {hub.city}
+              {type.shortLabel}
             </Link>
           ))}
         </div>
       </Section>
 
       <Section id="nearby-city-hubs" title={`Nearby supply cities in ${hub.zone}`} bordered={false}>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
           {getPeerCitiesInZone(hub, 12).map((peer) => (
             <Link
               key={peer.slug}
               href={`/boards-in/${peer.slug}`}
-              className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
             >
               <MapPin className="size-3 text-primary" aria-hidden />
               <span>{peer.city}</span>

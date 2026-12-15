@@ -150,14 +150,14 @@ export default async function SizeDetailPage({
       {matches.length > 0 && (
         <Section id="size-price-table" title={`Compare ${hub.label} prices & frames`} tone="sand" bordered={false}>
           <div className="overflow-x-auto rounded-xl bg-surface">
-            <table className="w-full min-w-[640px] text-left text-body-sm">
-              <thead className="border-b border-line text-caption font-semibold uppercase tracking-wider text-muted">
+            <table className="w-full text-left text-caption sm:text-body-sm">
+              <thead className="border-b border-line text-[0.6875rem] font-semibold uppercase tracking-wider text-muted sm:text-caption">
                 <tr>
-                  <th className="px-5 py-3">Board</th>
-                  <th className="px-4 py-3">Category / Surface</th>
-                  <th className="px-4 py-3">SKU</th>
-                  <th className="px-4 py-3">Price (Incl. GST)</th>
-                  <th className="px-5 py-3 text-right">Select</th>
+                  <th className="px-3 py-2.5 sm:px-5 sm:py-3">Board</th>
+                  <th className="hidden px-4 py-3 sm:table-cell">Category / Surface</th>
+                  <th className="hidden px-4 py-3 md:table-cell">SKU</th>
+                  <th className="px-3 py-2.5 sm:px-4 sm:py-3">Price</th>
+                  <th className="px-3 py-2.5 text-right sm:px-5 sm:py-3">Select</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/70">
@@ -169,31 +169,31 @@ export default async function SizeDetailPage({
                   const href = `/product/${p.slug}?size=${encodeURIComponent(v.size.label)}`;
                   return (
                     <tr key={p.id} className="hover:bg-subtle/35">
-                      <td className="px-5 py-3">
-                        <Link href={href} className="flex items-center gap-3 font-semibold text-ink hover:text-primary">
-                          <span className="size-11 shrink-0 overflow-hidden rounded-md bg-page">
+                      <td className="px-3 py-2.5 sm:px-5 sm:py-3">
+                        <Link href={href} className="flex items-center gap-2.5 font-semibold text-ink hover:text-primary sm:gap-3">
+                          <span className="size-9 shrink-0 overflow-hidden rounded-md bg-page sm:size-11">
                             <ProductImage asset={p.media[0] ?? null} name={p.name} categoryId={p.categoryId} sizes="44px" className="size-full object-contain p-1" />
                           </span>
-                          <span>
-                            <span className="block">{p.name}</span>
-                            {ser && <span className="block text-caption font-normal text-muted">{ser.name}</span>}
+                          <span className="min-w-0">
+                            <span className="line-clamp-2 block">{p.name}</span>
+                            {ser && <span className="block text-[0.6875rem] font-normal text-muted sm:text-caption">{ser.name}</span>}
                           </span>
                         </Link>
                       </td>
-                      <td className="px-4 py-3 text-caption text-ink-soft">
+                      <td className="hidden px-4 py-3 text-caption text-ink-soft sm:table-cell">
                         <p>{cat?.name ?? p.categoryId}</p>
                         <p className="text-muted">{p.surface}</p>
                       </td>
-                      <td className="px-4 py-3 font-mono text-caption text-muted">{v.sku}</td>
-                      <td className="px-4 py-3 font-semibold text-ink">
-                        {showPrice ? formatInr(Number(v.priceInr)) : "On request"}
+                      <td className="hidden px-4 py-3 font-mono text-caption text-muted md:table-cell">{v.sku}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-semibold text-ink sm:px-4 sm:py-3">
+                        {showPrice ? formatInr(Number(v.priceInr)) : "Quote"}
                       </td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="px-3 py-2.5 text-right sm:px-5 sm:py-3">
                         <Link
                           href={href}
-                          className="inline-flex items-center rounded-full bg-subtle px-3.5 py-1.5 text-caption font-semibold text-ink hover:bg-primary hover:text-onprimary"
+                          className="inline-flex items-center rounded-full bg-subtle px-2.5 py-1 text-[0.6875rem] font-semibold text-ink hover:bg-primary hover:text-onprimary sm:px-3.5 sm:py-1.5 sm:text-caption"
                         >
-                          Open {hub.label} →
+                          Select →
                         </Link>
                       </td>
                     </tr>

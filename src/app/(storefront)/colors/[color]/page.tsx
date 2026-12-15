@@ -124,7 +124,7 @@ export default async function ColorDetailPage({
       <Section id="color-products" title={`Shop ${hub.name} boards`} bordered={false}>
         <HubProductGrid products={matching} />
         {matching.length > 0 && (
-          <div className="mt-6 flex flex-wrap gap-2">
+          <div className="mt-5 flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:mt-6 sm:flex-wrap sm:overflow-visible sm:pb-0">
             {matching.map((p) => {
               const matchedColour =
                 productColours(p.slug, p.colours).find((c) => c.toLowerCase().includes(hub.name.toLowerCase().split(" ").pop() ?? "")) ??
@@ -134,7 +134,7 @@ export default async function ColorDetailPage({
                 <Link
                   key={p.id}
                   href={deepHref}
-                  className="inline-flex items-center gap-2 rounded-full bg-subtle/70 px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
+                  className="inline-flex shrink-0 items-center gap-2 rounded-full bg-subtle/70 px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
                 >
                   <span className="size-3 rounded-full border border-black/15" style={{ backgroundColor: hub.hex }} aria-hidden />
                   <span>{p.name} ({matchedColour})</span>

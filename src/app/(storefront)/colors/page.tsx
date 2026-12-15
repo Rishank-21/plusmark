@@ -62,7 +62,7 @@ export default async function ColorDirectoryPage() {
       />
 
       <Section id="color-grid" title="Choose a shade" tone="sand" bordered={false}>
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3">
           {cards.map(({ hub, count, thumb }) => (
             <VisualMediaTile
               key={hub.slug}

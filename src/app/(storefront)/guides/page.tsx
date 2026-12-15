@@ -56,7 +56,7 @@ export default async function GuidesIndexPage() {
         }
       />
       <Section id="guides-list" title="Pick a buying topic" tone="sand" bordered={false}>
-        <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3">
           {cards.map(({ guide, thumb }) => (
             <VisualMediaTile
               key={guide.slug}

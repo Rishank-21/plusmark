@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MapPin } from "lucide-react";
 import { CategoryCampaignBanner } from "@/components/commerce/CategoryCampaignBanner";
 import { HubProductGrid } from "@/components/seo/HubProductGrid";
 import {
   CompactFaqAccordion,
   VisualHeaderMedia,
   VisualHighlightStrip,
-  VisualIconMetrics
+  VisualIconMetrics,
+  ZoneCityAccordionGrid
 } from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
 import { ensureLiveCatalog } from "@/lib/backend/server";
@@ -194,30 +194,16 @@ export default async function ManufacturerTypePage({
       </Section>
 
       <Section id="city-supply-matrix" title={`${boardType.shortLabel} by Indian city`} bordered={false}>
-        <div className="grid gap-4 md:grid-cols-2">
-          {INDIA_ZONES.map((zone) => {
-            const cities = CITY_SUPPLY_HUBS.filter((c) => c.zone === zone);
-            return (
-              <div key={zone} className="rounded-xl bg-surface p-4 sm:p-5">
-                <h3 className="flex items-center gap-1.5 font-display text-body font-bold text-ink">
-                  <MapPin className="size-4 text-primary" aria-hidden />
-                  <span>{zone}</span>
-                </h3>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {cities.map((c) => (
-                    <Link
-                      key={c.slug}
-                      href={`/manufacturers/${boardType.slug}/${c.slug}`}
-                      className="rounded-full bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
-                    >
-                      {c.city}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <ZoneCityAccordionGrid
+          zones={INDIA_ZONES.map((zone) => ({
+            zone,
+            links: CITY_SUPPLY_HUBS.filter((c) => c.zone === zone).map((c) => ({
+              slug: c.slug,
+              label: c.city,
+              href: `/manufacturers/${boardType.slug}/${c.slug}`
+            }))
+          }))}
+        />
       </Section>
 
       <Section id="manufacturer-faq" title="Common questions" tone="sand" bordered={false}>

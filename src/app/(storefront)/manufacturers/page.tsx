@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MapPin } from "lucide-react";
 import { HubProductGrid } from "@/components/seo/HubProductGrid";
 import {
   VisualHeaderMedia,
   VisualIconMetrics,
-  VisualMediaTile
+  VisualMediaTile,
+  ZoneCityAccordionGrid
 } from "@/components/seo/SeoVisualBlocks";
 import { PageHeader, Section } from "@/components/static/Editorial";
 import { ensureLiveCatalog } from "@/lib/backend/server";
@@ -102,7 +102,7 @@ export default async function ManufacturersDirectoryPage() {
       />
 
       <Section id="manufacturing-lines" title="Browse by manufactured line" tone="sand" bordered={false}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3">
           {lines.map(({ type, productCount, leadProduct, stats }) => (
             <VisualMediaTile
               key={type.slug}
@@ -124,35 +124,16 @@ export default async function ManufacturersDirectoryPage() {
       )}
 
       <Section id="zone-city-directory" title="Select delivery city across India" tone="sand" bordered={false}>
-        <div className="grid gap-4 md:grid-cols-2">
-          {INDIA_ZONES.map((zone) => {
-            const cities = CITY_SUPPLY_HUBS.filter((c) => c.zone === zone);
-            return (
-              <div key={zone} className="rounded-xl bg-surface p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-1.5 font-display text-body font-bold text-ink">
-                    <MapPin className="size-4 text-primary" aria-hidden />
-                    <span>{zone}</span>
-                  </h3>
-                  <span className="rounded-full bg-subtle px-2.5 py-0.5 text-caption font-medium text-muted">
-                    {cities.length}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {cities.map((c) => (
-                    <Link
-                      key={c.slug}
-                      href={`/boards-in/${c.slug}`}
-                      className="rounded-full bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
-                    >
-                      {c.city}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <ZoneCityAccordionGrid
+          zones={INDIA_ZONES.map((zone) => ({
+            zone,
+            links: CITY_SUPPLY_HUBS.filter((c) => c.zone === zone).map((c) => ({
+              slug: c.slug,
+              label: c.city,
+              href: `/boards-in/${c.slug}`
+            }))
+          }))}
+        />
       </Section>
     </>
   );

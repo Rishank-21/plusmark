@@ -30,17 +30,17 @@ export function PageHeader({
   bordered?: boolean;
 }) {
   const copy = (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-2.5 sm:gap-4">
       <h1
         className={classNames(
           "balance max-w-[24ch] font-display font-extrabold text-ink",
-          "text-h1"
+          compact ? "text-[1.45rem] leading-[1.18] sm:text-h1" : "text-h1"
         )}
       >
         {title}
       </h1>
-      {lead && <p className="pretty max-w-reading text-body leading-relaxed text-muted">{lead}</p>}
-      {media && aside && <div className="flex min-w-0 flex-col gap-3 pt-1">{aside}</div>}
+      {lead && <p className="pretty max-w-reading text-body-sm leading-snug text-muted sm:text-body sm:leading-relaxed">{lead}</p>}
+      {media && aside && <div className="flex min-w-0 flex-col gap-2 pt-0.5 sm:gap-3 sm:pt-1">{aside}</div>}
     </div>
   );
 
@@ -49,20 +49,20 @@ export function PageHeader({
       className={classNames(
         "bg-page",
         bordered && "border-b border-line",
-        compact ? "py-10 lg:py-14" : "py-12 lg:py-16"
+        compact ? "py-5 sm:py-8 lg:py-14" : "py-8 sm:py-12 lg:py-16"
       )}
     >
-      <div className="pm-shell flex flex-col gap-6">
+      <div className="pm-shell flex flex-col gap-3.5 sm:gap-6">
         <Breadcrumbs trail={trail} />
         {media ? (
-          <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:gap-14">
+          <div className="grid items-center gap-4 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:gap-14">
             {copy}
             <div className="min-w-0">{media}</div>
           </div>
         ) : (
-          <div className={classNames("grid gap-10", Boolean(aside) && "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.6fr)] lg:items-end")}>
+          <div className={classNames("grid gap-5 sm:gap-10", Boolean(aside) && "lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.6fr)] lg:items-end")}>
             {copy}
-            {aside && <div className="flex min-w-0 flex-col gap-3">{aside}</div>}
+            {aside && <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">{aside}</div>}
           </div>
         )}
       </div>
@@ -99,7 +99,7 @@ export function Section({
       id={id}
       className={classNames(
         "scroll-mt-48 lg:scroll-mt-52",
-        tight ? "pb-16 pt-4 lg:pb-24 lg:pt-6" : "py-16 lg:py-24",
+        tight ? "pb-10 pt-2 sm:pb-16 sm:pt-4 lg:pb-24 lg:pt-6" : "py-8 sm:py-14 lg:py-24",
         bordered && "border-b border-line",
         tone === "sand" && "bg-subtle/60",
         tone === "surface" && "bg-surface",
@@ -108,7 +108,7 @@ export function Section({
       aria-labelledby={headingId}
     >
       <div className={classNames(narrow ? "mx-auto w-full max-w-reading px-md sm:px-lg xl:px-2xl" : "pm-shell")}>
-        <header className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-8 lg:mb-10">
+        <header className="mb-4 flex flex-col gap-2 md:flex-row md:items-end md:justify-between md:gap-8 lg:mb-10">
           <div className="flex min-w-0 flex-col gap-2">
             <h2
               id={headingId}

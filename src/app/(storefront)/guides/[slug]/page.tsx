@@ -120,11 +120,11 @@ export default async function GuideDetailPage({
 
           {guide.comparison && (
             <div className="overflow-x-auto rounded-xl bg-surface">
-              <table className="w-full min-w-[540px] text-left text-body-sm">
-                <thead className="border-b border-line text-caption font-semibold uppercase tracking-wider text-muted">
+              <table className="w-full text-left text-caption sm:text-body-sm">
+                <thead className="border-b border-line text-[0.6875rem] font-semibold uppercase tracking-wider text-muted sm:text-caption">
                   <tr>
                     {guide.comparison.headers.map((h) => (
-                      <th key={h} className="px-5 py-3">
+                      <th key={h} className="px-3 py-2.5 sm:px-5 sm:py-3">
                         {h}
                       </th>
                     ))}
@@ -134,7 +134,7 @@ export default async function GuideDetailPage({
                   {guide.comparison.rows.map((row, idx) => (
                     <tr key={idx}>
                       {row.map((cell, cIdx) => (
-                        <td key={cIdx} className={cIdx === 0 ? "px-5 py-3 font-semibold text-ink" : "px-5 py-3 text-ink-soft"}>
+                        <td key={cIdx} className={cIdx === 0 ? "px-3 py-2.5 font-semibold text-ink sm:px-5 sm:py-3" : "px-3 py-2.5 text-ink-soft sm:px-5 sm:py-3"}>
                           {cell}
                         </td>
                       ))}

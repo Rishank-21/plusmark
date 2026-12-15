@@ -193,7 +193,7 @@ export default async function ManufacturerCityPage({
       </Section>
 
       <Section id="other-city-categories" title={`More products supplied to ${cityHub.city}`} bordered={false}>
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3">
           {otherTypes.slice(0, 6).map(({ type, count, minPrice, thumb }) => (
             <VisualMediaTile
               key={type.slug}
@@ -207,32 +207,32 @@ export default async function ManufacturerCityPage({
           ))}
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-1.5">
+        <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:mt-6 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {otherTypes.slice(6).map(({ type }) => (
             <Link
               key={type.slug}
               href={`/manufacturers/${type.slug}/${cityHub.slug}`}
-              className="rounded-full bg-subtle/70 px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
+              className="shrink-0 rounded-full bg-subtle/70 px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
             >
-              {type.shortLabel} in {cityHub.city}
+              {type.shortLabel}
             </Link>
           ))}
           <Link
             href={`/boards-in/${cityHub.slug}`}
-            className="rounded-full bg-primary-soft px-3 py-1 text-caption font-semibold text-primary"
+            className="shrink-0 rounded-full bg-primary-soft px-3 py-1 text-caption font-semibold text-primary"
           >
-            All {cityHub.city} Hub →
+            All {cityHub.city} →
           </Link>
         </div>
       </Section>
 
       <Section id="nearby-hubs" title={`${boardType.shortLabel} in nearby ${cityHub.zone} hubs`} tone="sand" bordered={false}>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
           {peerCities.map((pc) => (
             <Link
               key={pc.slug}
               href={`/manufacturers/${boardType.slug}/${pc.slug}`}
-              className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-primary hover:text-onprimary"
             >
               <MapPin className="size-3 text-primary" aria-hidden />
               <span>{pc.city}</span>
@@ -240,7 +240,7 @@ export default async function ManufacturerCityPage({
           ))}
           <Link
             href={`/manufacturers/${boardType.slug}`}
-            className="rounded-full bg-page px-3.5 py-1.5 text-caption font-semibold text-primary"
+            className="shrink-0 rounded-full bg-page px-3.5 py-1.5 text-caption font-semibold text-primary"
           >
             All {CITY_SUPPLY_HUBS.length} Cities →
           </Link>
