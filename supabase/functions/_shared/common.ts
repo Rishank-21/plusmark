@@ -1,9 +1,21 @@
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-const allowed = (Deno.env.get("STOREFRONT_ORIGINS") ?? "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://plusmarkretail.in",
+  "https://www.plusmarkretail.in",
+  "https://plusmark-storefront.palhariom698.workers.dev",
+  "https://plusmark-admin.palhariom698.workers.dev"
+];
+
+const allowed = Array.from(
+  new Set([
+    ...(Deno.env.get("STOREFRONT_ORIGINS") ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    ...DEFAULT_ALLOWED_ORIGINS
+  ])
+);
 
 export function corsFor(req: Request): Record<string, string> {
   const origin = req.headers.get("origin") ?? "";

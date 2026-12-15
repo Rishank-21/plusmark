@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
 
   const apiKey = Deno.env.get("RESEND_API_KEY");
   const from = Deno.env.get("NOTIFICATION_FROM_EMAIL") ?? "Plusmark <onboarding@resend.dev>";
-  const siteUrl = (Deno.env.get("SITE_URL") ?? "http://localhost:3000").replace(/\/$/, "");
+  const siteUrl = (Deno.env.get("SITE_URL") ?? "https://plusmarkretail.in").replace(/\/$/, "");
   const db = adminClient();
 
   const { data: settings } = await db.from("store_settings").select("return_window_days").single();

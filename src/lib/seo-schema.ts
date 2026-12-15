@@ -75,7 +75,7 @@ export function buildGlobalStorefrontGraphJsonLd() {
         sameAs: [B2B_SITE_URL, GOOGLE_REVIEW_URL].filter(Boolean),
         logo: {
           "@type": "ImageObject",
-          url: absoluteUrl("/images/plusmark-mark.png")
+          url: absoluteUrl("/images/plusmark/brand/plusmark-retail.png")
         },
         foundingDate: "2015",
         description:
@@ -262,7 +262,7 @@ export function buildArticleJsonLd(params: {
     author: { "@type": "Organization", name: "Plusmark Display System", "@id": `${base}/#organization` },
     publisher: { "@id": `${base}/#organization` },
     keywords: params.keywords.join(", "),
-    ...(params.image ? { image: [params.image] } : {})
+    image: [params.image ?? absoluteUrl("/images/plusmark/hero/hero-whiteboards-price-desktop.jpg")]
   };
 }
 

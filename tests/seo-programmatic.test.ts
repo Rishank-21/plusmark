@@ -52,6 +52,7 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
     expect(graph["@graph"]).toHaveLength(2);
     expect(graph["@graph"][0]["@type"]).toContain("Organization");
     expect(graph["@graph"][0]["@type"]).toContain("LocalBusiness");
+    expect(graph["@graph"][0].logo.url).toContain("/images/plusmark/brand/plusmark-retail.png");
     expect(graph["@graph"][0].address.addressLocality).toBe("Ahmedabad");
     expect(graph["@graph"][0].hasMerchantReturnPolicy.applicableCountry).toBe("IN");
     expect(graph["@graph"][1]["@type"]).toBe("WebSite");
@@ -87,6 +88,8 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
       keywords: g0.keywords
     });
     expect(art["@type"]).toBe("Article");
+    expect(Array.isArray(art.image)).toBe(true);
+    expect(art.image[0]).toContain("/images/plusmark/hero/hero-whiteboards-price-desktop.jpg");
 
     const listSchema = buildItemListJsonLd({
       name: "Whiteboard for Kids",

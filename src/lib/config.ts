@@ -31,7 +31,7 @@ export const STORAGE_KEYS = {
 /** Link to the separate sales site for schools, offices and dealers. */
 export const B2B_SITE_URL = process.env.NEXT_PUBLIC_B2B_SITE_URL ?? "https://plusmarkboards.com";
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://plusmark-storefront.palhariom698.workers.dev";
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://plusmarkretail.in";
 
 export const ADMIN_SITE_URL = process.env.NEXT_PUBLIC_ADMIN_APP_URL ?? "";
 
