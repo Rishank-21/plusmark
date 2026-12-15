@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { categories, getCategory, getProduct, getSeries, products, seriesList } from "../src/lib/catalog";
 import { EMPTY_FILTERS, filterProducts } from "../src/lib/filters";
 import { faqJsonLd } from "../src/lib/seo";
-import { CITY_SUPPLY_HUBS } from "../src/lib/seo-cities";
+import { CITY_SUPPLY_HUBS, INDIA_ZONES } from "../src/lib/seo-cities";
+import {
+  BOARD_MANUFACTURER_TYPES,
+  buildManufacturerCityCopy,
+  summarizeTypeCatalog
+} from "../src/lib/seo-manufacturers";
 import { COLOR_VARIANT_HUBS, slugForColourName } from "../src/lib/seo-colors";
 import { SEO_GUIDES } from "../src/lib/seo-guides";
 import { buildProductKeywordPack } from "../src/lib/seo-keywords";
@@ -129,11 +134,28 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
     expect(slugForColourName("Royal Blue")).toBe("blue");
     expect(slugForColourName("Maroon")).toBe("maroon");
 
-    expect(CITY_SUPPLY_HUBS.length).toBeGreaterThanOrEqual(30);
+    expect(CITY_SUPPLY_HUBS.length).toBeGreaterThanOrEqual(80);
     expect(new Set(CITY_SUPPLY_HUBS.map((c) => c.slug)).size).toBe(CITY_SUPPLY_HUBS.length);
+    for (const zone of INDIA_ZONES) {
+      expect(CITY_SUPPLY_HUBS.some((c) => c.zone === zone), `Zone ${zone} must have cities`).toBe(true);
+    }
     for (const city of CITY_SUPPLY_HUBS) {
       expect(city.faqs.length).toBeGreaterThanOrEqual(3);
       expect(city.seoDescription.length).toBeGreaterThan(60);
+    }
+
+    expect(BOARD_MANUFACTURER_TYPES.length).toBe(14);
+    expect(new Set(BOARD_MANUFACTURER_TYPES.map((t) => t.slug)).size).toBe(14);
+    for (const mType of BOARD_MANUFACTURER_TYPES) {
+      const matched = products.filter((p) => p.published && mType.matchesProduct(p));
+      expect(matched.length, `Manufacturer type ${mType.slug} must match real products`).toBeGreaterThan(0);
+      const stats = summarizeTypeCatalog(matched);
+      const ahmedabadCopy = buildManufacturerCityCopy(mType, CITY_SUPPLY_HUBS[0], stats);
+      const mumbaiCopy = buildManufacturerCityCopy(mType, CITY_SUPPLY_HUBS.find((c) => c.slug === "mumbai")!, stats);
+      expect(ahmedabadCopy.faqs.length).toBe(4);
+      expect(ahmedabadCopy.seoTitle).not.toBe(mumbaiCopy.seoTitle);
+      expect(ahmedabadCopy.billingSummary).toContain("CGST + SGST");
+      expect(mumbaiCopy.billingSummary).toContain("IGST");
     }
 
     expect(SEO_GUIDES.length).toBeGreaterThanOrEqual(14);

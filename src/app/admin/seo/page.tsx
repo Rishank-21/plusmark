@@ -548,6 +548,7 @@ export default function AdminSeoPage() {
                   { label: "Board Size Variant Hubs (/sizes)", url: `${cleanOrigin}/sizes`, key: "hubs-sizes" },
                   { label: "Board Colour Variant Hubs (/colors)", url: `${cleanOrigin}/colors`, key: "hubs-colors" },
                   { label: "Buying Guides & Blog (/guides)", url: `${cleanOrigin}/guides`, key: "hubs-guides" },
+                  { label: "Manufacturer & City Combination Matrix (/manufacturers)", url: `${cleanOrigin}/manufacturers`, key: "hubs-manufacturers" },
                   { label: "Pan-India City Supply Hubs (/boards-in)", url: `${cleanOrigin}/boards-in`, key: "hubs-cities" },
                   { label: "Robots.txt", url: `${cleanOrigin}/robots.txt`, key: "robots" }
                 ].map((ep) => (

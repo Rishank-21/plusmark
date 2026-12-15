@@ -68,6 +68,13 @@ export function ProductSeoSection({
                   <span>Size &amp; Surface Buying Guide</span>
                   <ArrowUpRight className="size-4 text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden />
                 </Link>
+                <Link
+                  href="/manufacturers"
+                  className="group flex items-center justify-between gap-2 rounded-xl bg-subtle/50 px-3.5 py-2.5 text-body-sm font-medium text-ink transition-colors hover:bg-subtle"
+                >
+                  <span>Factory Supply Across 80+ Indian Cities</span>
+                  <ArrowUpRight className="size-4 text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden />
+                </Link>
               </div>
             </div>
           )}

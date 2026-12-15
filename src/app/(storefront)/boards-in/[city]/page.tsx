@@ -8,7 +8,8 @@ import { PageHeader, Section } from "@/components/static/Editorial";
 import { products } from "@/lib/catalog";
 import { compareShowcaseProducts } from "@/lib/showcase-order";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
-import { CITY_SUPPLY_HUBS, getCitySupplyHub } from "@/lib/seo-cities";
+import { CITY_SUPPLY_HUBS, getCitySupplyHub, getPeerCitiesInZone } from "@/lib/seo-cities";
+import { BOARD_MANUFACTURER_TYPES } from "@/lib/seo-manufacturers";
 import { buildItemListJsonLd } from "@/lib/seo-schema";
 
 export const dynamicParams = false;
@@ -154,8 +155,41 @@ export default async function CityDetailPage({
         </div>
       </Section>
 
+      <Section id="city-board-types" title={`All manufactured board & furniture lines supplied in ${hub.city}`}>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {BOARD_MANUFACTURER_TYPES.map((type) => (
+            <Link
+              key={type.slug}
+              href={`/manufacturers/${type.slug}/${hub.slug}`}
+              className="group flex flex-col justify-between gap-1 rounded-xl border border-line bg-surface px-4 py-3 transition-colors hover:border-primary/50"
+            >
+              <span className="font-display text-body-sm font-bold text-ink group-hover:text-primary">
+                {type.name} in {hub.city}
+              </span>
+              <span className="text-caption text-muted">
+                {type.gstRateLabel} · HSN {type.hsnCode}
+              </span>
+            </Link>
+          ))}
+        </div>
+      </Section>
+
       <Section id="top-products-city" title={`Popular boards shipped to ${hub.city}`}>
         <HubProductGrid products={featuredBoards} />
+      </Section>
+
+      <Section id="nearby-city-hubs" title={`Nearby supply cities in ${hub.zone}`}>
+        <div className="flex flex-wrap gap-2">
+          {getPeerCitiesInZone(hub, 12).map((peer) => (
+            <Link
+              key={peer.slug}
+              href={`/boards-in/${peer.slug}`}
+              className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-caption font-medium text-ink transition-colors hover:border-primary hover:text-primary"
+            >
+              {peer.city}, {peer.state}
+            </Link>
+          ))}
+        </div>
       </Section>
 
       <Section id="city-faq" title={`${hub.city} delivery & GST FAQ`} bordered={false}>

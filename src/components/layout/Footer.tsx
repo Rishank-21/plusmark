@@ -12,6 +12,7 @@ const HELP_LINKS = [
   { label: "Shop by Size", href: "/sizes" },
   { label: "Notice Board Colours", href: "/colors" },
   { label: "Buying Guides & Blog", href: "/guides" },
+  { label: "Board Manufacturers (India)", href: "/manufacturers" },
   { label: "Cities Served (Pan-India)", href: "/boards-in" },
   { label: "Track an order", href: "/track-order" },
   { label: "Contact & support", href: "/contact" },
