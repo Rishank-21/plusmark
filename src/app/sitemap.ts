@@ -5,7 +5,9 @@ import { ensureLiveCatalog } from "@/lib/backend/server";
 import { categories, products } from "@/lib/catalog";
 import { SITE_URL } from "@/lib/config";
 import { CITY_SUPPLY_HUBS } from "@/lib/seo-cities";
+import { COLOR_VARIANT_HUBS } from "@/lib/seo-colors";
 import { SEO_GUIDES } from "@/lib/seo-guides";
+import { SIZE_VARIANT_HUBS } from "@/lib/seo-sizes";
 import { USE_CASE_HUBS } from "@/lib/seo-use-cases";
 
 export const dynamic = "force-static";
@@ -13,7 +15,7 @@ export const dynamic = "force-static";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await ensureLiveCatalog().catch(() => null);
   const base = SITE_URL.replace(/\/$/, "");
-  const staticRoutes = ["", "/shop", "/collections", "/for", "/guides", "/boards-in", "/contact", "/faq", "/policies"];
+  const staticRoutes = ["", "/shop", "/collections", "/for", "/sizes", "/colors", "/guides", "/boards-in", "/contact", "/faq", "/policies"];
   return [
     ...staticRoutes.map((route) => ({
       url: `${base}${route}`,
@@ -42,6 +44,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${base}/for/${hub.slug}`,
       changeFrequency: "weekly" as const,
       priority: 0.85
+    })),
+    ...SIZE_VARIANT_HUBS.map((sz) => ({
+      url: `${base}/sizes/${sz.slug}`,
+      changeFrequency: "weekly" as const,
+      priority: 0.85
+    })),
+    ...COLOR_VARIANT_HUBS.map((col) => ({
+      url: `${base}/colors/${col.slug}`,
+      changeFrequency: "weekly" as const,
+      priority: 0.8
     })),
     ...SEO_GUIDES.map((guide) => ({
       url: `${base}/guides/${guide.slug}`,

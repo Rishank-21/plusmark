@@ -3,6 +3,7 @@ import { categories, getCategory, getProduct, getSeries, products, seriesList } 
 import { EMPTY_FILTERS, filterProducts } from "../src/lib/filters";
 import { faqJsonLd } from "../src/lib/seo";
 import { CITY_SUPPLY_HUBS } from "../src/lib/seo-cities";
+import { COLOR_VARIANT_HUBS, slugForColourName } from "../src/lib/seo-colors";
 import { SEO_GUIDES } from "../src/lib/seo-guides";
 import { buildProductKeywordPack } from "../src/lib/seo-keywords";
 import {
@@ -11,6 +12,7 @@ import {
   buildItemListJsonLd,
   buildProductRichJsonLd
 } from "../src/lib/seo-schema";
+import { findMatchingSizeVariant, normalizeSizeSlugFromLabel, SIZE_VARIANT_HUBS } from "../src/lib/seo-sizes";
 import { USE_CASE_HUBS } from "../src/lib/seo-use-cases";
 
 describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
@@ -101,13 +103,31 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
   });
 
   it("ensures unique slugs and real matching products across Use-Case, City, and Guide hubs", () => {
-    expect(USE_CASE_HUBS.length).toBeGreaterThanOrEqual(12);
+    expect(USE_CASE_HUBS.length).toBeGreaterThanOrEqual(18);
     expect(new Set(USE_CASE_HUBS.map((h) => h.slug)).size).toBe(USE_CASE_HUBS.length);
     for (const hub of USE_CASE_HUBS) {
       const matched = products.filter((p) => p.published && hub.matchProduct(p));
       expect(matched.length, `Hub ${hub.slug} must match real products`).toBeGreaterThan(0);
       expect(hub.faqs.length).toBeGreaterThanOrEqual(1);
     }
+
+    expect(SIZE_VARIANT_HUBS.length).toBe(13);
+    expect(new Set(SIZE_VARIANT_HUBS.map((s) => s.slug)).size).toBe(13);
+    for (const sz of SIZE_VARIANT_HUBS) {
+      const matchedVars = products.filter((p) => p.published && findMatchingSizeVariant(p, sz));
+      expect(matchedVars.length, `Size ${sz.slug} must match real product variants`).toBeGreaterThan(0);
+      expect(normalizeSizeSlugFromLabel(`${sz.label} / Single`)).toBe(sz.slug);
+    }
+
+    expect(COLOR_VARIANT_HUBS.length).toBe(6);
+    expect(new Set(COLOR_VARIANT_HUBS.map((c) => c.slug)).size).toBe(6);
+    for (const col of COLOR_VARIANT_HUBS) {
+      const matchedCols = products.filter((p) => p.published && col.matchesProduct(p));
+      expect(matchedCols.length, `Colour ${col.slug} must match real products`).toBeGreaterThan(0);
+      expect(col.hex).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    }
+    expect(slugForColourName("Royal Blue")).toBe("blue");
+    expect(slugForColourName("Maroon")).toBe("maroon");
 
     expect(CITY_SUPPLY_HUBS.length).toBeGreaterThanOrEqual(30);
     expect(new Set(CITY_SUPPLY_HUBS.map((c) => c.slug)).size).toBe(CITY_SUPPLY_HUBS.length);

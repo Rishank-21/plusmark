@@ -545,6 +545,8 @@ export default function AdminSeoPage() {
                   { label: "Google Merchant XML Feed", url: `${cleanOrigin}/merchant-feed.xml`, key: "feed-xml" },
                   { label: "Sitemap XML (Google Search Console)", url: `${cleanOrigin}/sitemap.xml`, key: "sitemap" },
                   { label: "Applications SEO Hubs (/for)", url: `${cleanOrigin}/for`, key: "hubs-for" },
+                  { label: "Board Size Variant Hubs (/sizes)", url: `${cleanOrigin}/sizes`, key: "hubs-sizes" },
+                  { label: "Board Colour Variant Hubs (/colors)", url: `${cleanOrigin}/colors`, key: "hubs-colors" },
                   { label: "Buying Guides & Blog (/guides)", url: `${cleanOrigin}/guides`, key: "hubs-guides" },
                   { label: "Pan-India City Supply Hubs (/boards-in)", url: `${cleanOrigin}/boards-in`, key: "hubs-cities" },
                   { label: "Robots.txt", url: `${cleanOrigin}/robots.txt`, key: "robots" }

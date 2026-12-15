@@ -6,11 +6,15 @@ export function ProductSeoSection({
   productName,
   faqs,
   recommendedHubs,
+  sizeLinks = [],
+  colourLinks = [],
   searchTopics
 }: {
   productName: string;
   faqs: ProductSeoFaqItem[];
   recommendedHubs: { slug: string; label: string }[];
+  sizeLinks?: { href: string; label: string }[];
+  colourLinks?: { href: string; label: string; hex?: string }[];
   searchTopics: string[];
 }) {
   return (
@@ -64,6 +68,51 @@ export function ProductSeoSection({
                   <span>Size &amp; Surface Buying Guide</span>
                   <ArrowUpRight className="size-4 text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden />
                 </Link>
+              </div>
+            </div>
+          )}
+
+          {sizeLinks.length > 0 && (
+            <div className="rounded-2xl border border-line bg-surface p-5">
+              <p className="text-caption font-semibold uppercase tracking-wider text-muted">
+                Compare Other Boards by Exact Size
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {sizeLinks.map((sz) => (
+                  <Link
+                    key={sz.href}
+                    href={sz.href}
+                    className="rounded-full border border-line bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:border-primary"
+                  >
+                    {sz.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {colourLinks.length > 0 && (
+            <div className="rounded-2xl border border-line bg-surface p-5">
+              <p className="text-caption font-semibold uppercase tracking-wider text-muted">
+                Browse Boards by Colour
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {colourLinks.map((col) => (
+                  <Link
+                    key={col.href}
+                    href={col.href}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-line bg-page px-3 py-1 text-caption font-medium text-ink transition-colors hover:border-primary"
+                  >
+                    {col.hex && (
+                      <span
+                        className="size-2.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: col.hex }}
+                        aria-hidden
+                      />
+                    )}
+                    <span>{col.label}</span>
+                  </Link>
+                ))}
               </div>
             </div>
           )}

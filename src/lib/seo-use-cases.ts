@@ -483,6 +483,182 @@ export const USE_CASE_HUBS: UseCaseHub[] = [
       }
     ],
     matchProduct: (p) => p.categoryId === "school-benches"
+  },
+  {
+    slug: "lockable-notice-board-for-society",
+    badge: "Residential & Campuses",
+    title: "Lockable Acrylic Door Notice Boards for Housing Societies",
+    seoTitle: "Housing Society & Apartment Lockable Notice Boards India — Single & Double Door",
+    seoDescription:
+      "Key-lockable shatterproof Acrylic Door Cover (ADC) velvet notice cabinets for housing society lift lobbies, apartments, hospitals & schools. Pan-India delivery.",
+    keywords: [
+      "housing society notice board",
+      "lockable notice board for apartment",
+      "acrylic door notice board price",
+      "glass cover notice board alternative",
+      "double door circular display cabinet"
+    ],
+    lead: "Keep RWA circulars, maintenance schedules, and society QR codes safe from tampering and hallway dust inside 45 mm anodized lockable acrylic enclosures.",
+    whySectionTitle: "Choosing Single vs Double-Door Society Cabinets",
+    checklist: [
+      "Use Single Door (`Eco ADC` or `Deluxe 45mm ADC`) for compact lift lobbies up to `2×3` or `3×4 ft`.",
+      "Choose Double Door `Deluxe 45mm ADC` (`4×6 ft` / `4×4 ft`) for society main gates and university notice corridors.",
+      "Transparent acrylic fronts offer clear visibility without heavy breakable glass hazard."
+    ],
+    sizeTips: [
+      { roomOrUse: "Elevator Lobby (4–6 A4 Notices)", recommendedSize: "2×2 ft or 2×3 ft", bestGrade: "Eco / Deluxe 45mm Single Door" },
+      { roomOrUse: "Society Clubhouse / Main Entrance", recommendedSize: "3×4 ft or 4×6 ft", bestGrade: "Deluxe 45mm ADC Double Door" }
+    ],
+    faqs: [
+      { question: "Are keys and wall screws included with lockable ADC cabinets?", answer: "Yes — chrome cylinder locks with keys come fitted straight from the factory." }
+    ],
+    matchProduct: (p) => p.categoryId === "acrylic-door-cover-notice-boards" || p.slug.includes("adc-notice")
+  },
+  {
+    slug: "2-in-1-whiteboard-chalkboard",
+    badge: "Dual Surface",
+    title: "2-in-1 Reversible Whiteboard & Green Chalkboard",
+    seoTitle: "2-in-1 Double-Sided Whiteboard & Chalkboard Price India",
+    seoDescription:
+      "One rigid aluminium frame with glossy dry-erase whiteboard on front and glare-free green chalkboard on back. Ideal for kids, tutors & revolving stands.",
+    keywords: [
+      "2 in 1 whiteboard and chalkboard",
+      "double sided writing board india",
+      "both side whiteboard green board",
+      "reversible classroom board price"
+    ],
+    lead: "Write with smooth whiteboard markers on side one, flip smoothly to classic dustless green chalkboard on side two — saving both wall space and cost.",
+    whySectionTitle: "Why 2-in-1 boards fit multi-purpose setups",
+    checklist: [
+      "Ideal for homes with two children — younger kids practice chalk grip while older students use dry-erase markers.",
+      "Mounts easily onto 360° Revolving Stands for classroom demonstrations.",
+      "Anodized aluminium perimeter with ABS dual-tone protective corners."
+    ],
+    sizeTips: [
+      { roomOrUse: "Kids Study & Home Tuition", recommendedSize: "1.5×2 ft or 2×3 ft", bestGrade: "Eco Premium Double-Sided Board" },
+      { roomOrUse: "Revolving Classroom Stand", recommendedSize: "3×4 ft or 4×6 ft", bestGrade: "Eco Premium Both Side + Revolving Stand" }
+    ],
+    faqs: [
+      { question: "Can both sides be cleaned cleanly every day?", answer: "Yes — the front side takes dry-erase markers and wipes dry, while the green rear accepts dustless chalk and damp cloth cleaning." }
+    ],
+    matchProduct: (p) => p.doubleSided || p.categoryId === "double-sided-boards" || p.slug.includes("revolving-stand")
+  },
+  {
+    slug: "cork-pin-board-india",
+    badge: "Natural Cork",
+    title: "Natural Cork Pin-Up Notice & Vision Boards",
+    seoTitle: "Natural Cork Board & Push Pin Bulletin Board Price India",
+    seoDescription:
+      "Shop self-healing natural cork pin-up notice boards & half-whiteboard half-cork combination boards direct from Plusmark Ahmedabad.",
+    keywords: [
+      "cork board india",
+      "cork notice board price",
+      "natural cork pin up board",
+      "combo whiteboard and cork board",
+      "vision board cork india"
+    ],
+    lead: "Warm natural cork sheets that self-heal neatly around push-pins, available standalone or paired side-by-side with a high-gloss whiteboard.",
+    whySectionTitle: "Cork pin board advantages",
+    checklist: [
+      "Self-healing natural cork texture hides pin marks cleanly over years of frequent updates.",
+      "Blend seamlessly into modern workstations, student study corners, cafés, and home vision walls."
+    ],
+    sizeTips: [
+      { roomOrUse: "Study Desk / Kitchen Receipts", recommendedSize: "1.5×2 ft or 2×3 ft", bestGrade: "Cork Notice / Combination Board" },
+      { roomOrUse: "Office Studio Moodboard", recommendedSize: "3×4 ft", bestGrade: "Cork Notice Board" }
+    ],
+    faqs: [
+      { question: "What is a Combination Board?", answer: "Half dry-erase whiteboard + half velvet/cork pin-up panel inside a single aluminium frame." }
+    ],
+    matchProduct: (p) => p.slug.includes("cork") || p.slug.includes("combination")
+  },
+  {
+    slug: "exam-clipboards-india",
+    badge: "Student & Office",
+    title: "Heavy-Duty Exam Pad & Office Writing Clipboards",
+    seoTitle: "Exam Writing Pad Clipboards India — Clear Acrylic & Wood-Finish MDF",
+    seoDescription:
+      "Crystal clear acrylic clipboards, colourful exam pads & pre-laminated wood-finish MDF clipboards with heavy chrome springs for schools, hospitals & audits.",
+    keywords: [
+      "exam pad clipboard price india",
+      "transparent acrylic clipboard",
+      "mdf wooden clipboard a4 legal",
+      "bulk school exam clipboards",
+      "hospital ward patient chart clipboard"
+    ],
+    lead: "Rigid A4 & Foolscap/Legal size writing pads featuring heavy-grip wire springs across crystal clear transparent acrylic, solid colour acrylic, and pre-laminated MDF.",
+    whySectionTitle: "Choosing Acrylic vs MDF Clipboards",
+    checklist: [
+      "Crystal Clear Acrylic fits school/college exam rules that mandate transparent writing pads.",
+      "Pre-Laminated MDF offers warm wood or graphic rigid grip for factory supervisors, clinics, and field surveys."
+    ],
+    sizeTips: [
+      { roomOrUse: "Board / Entrance Exams", recommendedSize: "A4 / Foolscap", bestGrade: "Crystal Clear / Heavy Clear Acrylic" },
+      { roomOrUse: "Hospital Wards / Warehouses", recommendedSize: "Legal / Foolscap", bestGrade: "Pre-Lam MDF / Crystal Colour Acrylic" }
+    ],
+    faqs: [
+      { question: "Are clear Plusmark clipboards allowed in competitive & board exams?", answer: "Yes — Crystal Clear and Heavy Duty Clear Acrylic clipboards have fully transparent flat bases designed specifically for exam compliance." }
+    ],
+    matchProduct: (p) => p.categoryId === "clipboards"
+  },
+  {
+    slug: "factory-5s-sop-display-boards",
+    badge: "Manufacturing & Pharma",
+    title: "Factory 5S, Kaizen & ISO SOP Display Boards",
+    seoTitle: "Factory 5S SOP Folder Display & Printed Schedule Boards India",
+    seoDescription:
+      "Shop transparent A4 Acrylic Folder Display Boards, UV-printed Dry Wipe Production Schedules & Magnetic KPI Boards for GIDC factories, GMP pharma & warehouses.",
+    keywords: [
+      "5s display board factory",
+      "sop acrylic folder display board",
+      "iso kaizen visual board",
+      "production schedule whiteboard",
+      "pharma gmp shopfloor display board"
+    ],
+    lead: "Standardize visual shopfloor audits cleanly — slide A4 SOPs, shift attendance, and QC charts into clear wall-mounted pockets or wipeable printed KPI grids.",
+    whySectionTitle: "Shopfloor visual management standards",
+    checklist: [
+      "Eliminate curling adhesive tape and torn paper notices with rigid transparent A4 pockets.",
+      "Pair Acrylic Folder Boards beside Magnetic Steel or Dry-Wipe Schedule planks for shift handovers."
+    ],
+    sizeTips: [
+      { roomOrUse: "Machine Cell / Work Instruction Wall", recommendedSize: "2×3 ft or 3×4 ft", bestGrade: "Acrylic Folder Display Board" },
+      { roomOrUse: "Plant KPI / Shift Production Room", recommendedSize: "4×6 ft", bestGrade: "Dry Wipe Schedule + Metallic Magnetic" }
+    ],
+    faqs: [
+      { question: "How many A4 sheets fit on the Acrylic Folder Display Board?", answer: "Select your board size on the product page to view multi-folder pocket capacities cleanly." }
+    ],
+    matchProduct: (p) => p.slug.includes("acrylic-folder") || p.categoryId === "schedule-boards" || p.slug.includes("first-aid") || p.slug.includes("file-rack")
+  },
+  {
+    slug: "hotel-welcome-directory-boards",
+    badge: "Hospitality & Lobbies",
+    title: "Hotel Reception, Temple & Building Grooved Directory Boards",
+    seoTitle: "Welcome Letter Board, Grooved & Perforated Directory Boards India",
+    seoDescription:
+      "Shop changeable velvet grooved welcome boards, perforated peg letter boards & plastic A–Z / 0–9 alphabet refill sets for hotels, offices, hospitals & clubs.",
+    keywords: [
+      "welcome board for hotel lobby",
+      "grooved directory letter board",
+      "changeable letters notice board",
+      "perforated peg board india",
+      "building tenant name directory"
+    ],
+    lead: "Present crisp aligned banquet schedules, office tenant floors, OPD doctor timings, and donation lists using reusable slotted letters & figures.",
+    whySectionTitle: "Grooved vs Perforated letter boards",
+    checklist: [
+      "Grooved Velvet channels hold horizontal letter rails quickly for banquet & conference room schedules.",
+      "Perforated Velvet pegboards lock peg-backed characters neatly for hospital OPD schedules and residential directories.",
+      "Spare Letters & Figures Sets keep A–Z & 0–9 characters stocked anytime."
+    ],
+    sizeTips: [
+      { roomOrUse: "Banquet Easel / Event Welcome", recommendedSize: "2×3 ft + Tripod Stand", bestGrade: "Grooved Board + Letter Set" },
+      { roomOrUse: "Office / Society Main Lobby", recommendedSize: "3×4 ft", bestGrade: "Grooved / Perforated + Optional ADC Cover" }
+    ],
+    faqs: [
+      { question: "Do Grooved & Perforated boards accept extra letter refill packs?", answer: "Yes — Plusmark supplies standalone Plastic Letters & Figures Sets designed to fit grooved and perforated panels." }
+    ],
+    matchProduct: (p) => p.categoryId === "display-boards" || p.slug.includes("grooved") || p.slug.includes("perforated") || p.slug.includes("letters-and-figures")
   }
 ];
 

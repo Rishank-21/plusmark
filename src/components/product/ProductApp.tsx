@@ -232,6 +232,29 @@ export function ProductApp({
   );
   const [variantId, setVariantId] = useState<string | null>(() => defaultVariantIdFor(product));
   const [colour, setColour] = useState<string | null>(() => colours[0] ?? null);
+
+  // Respect ?size= and ?colour= deep-links (from Size hubs, Colour hubs, and Google Merchant Feed)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const qs = new URLSearchParams(window.location.search);
+    const reqSize = (qs.get("size") ?? "").trim().toLowerCase();
+    if (reqSize) {
+      const cleanReq = reqSize.replace(/\s*\/\s*single$/i, "").trim();
+      const matched =
+        product.variants.find((v) => v.size.label.trim().toLowerCase() === reqSize) ??
+        product.variants.find(
+          (v) => v.size.label.replace(/\s*\/\s*single$/i, "").trim().toLowerCase() === cleanReq
+        );
+      if (matched) setVariantId(matched.id);
+    }
+    const reqColour = (qs.get("colour") ?? qs.get("color") ?? "").trim().toLowerCase();
+    if (reqColour && colours.length > 0) {
+      const matchedCol =
+        colours.find((c) => c.toLowerCase() === reqColour) ??
+        colours.find((c) => c.toLowerCase().includes(reqColour));
+      if (matchedCol) setColour(matchedCol);
+    }
+  }, [product.slug, product.variants, colours]);
   const [sizeError, setSizeError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
