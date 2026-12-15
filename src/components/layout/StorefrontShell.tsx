@@ -11,6 +11,7 @@ import { StorefrontThemeProvider } from "@/components/layout/StorefrontThemeProv
 import { TopNavProgress } from "@/components/layout/TopNavProgress";
 import { compactLiveCatalog } from "@/lib/catalog";
 import { ensureHeaderNav, ensureLiveCatalog, ensureStorefrontTheme } from "@/lib/backend/server";
+import { buildGlobalStorefrontGraphJsonLd } from "@/lib/seo-schema";
 
 export async function StorefrontShell({ children }: { children: ReactNode }) {
   const [live, headerNav, storefrontTheme] = await Promise.all([
@@ -19,9 +20,15 @@ export async function StorefrontShell({ children }: { children: ReactNode }) {
     ensureStorefrontTheme()
   ]);
   const clientLive = process.env.NEXT_OUTPUT_MODE === "export" ? null : compactLiveCatalog(live);
+  const globalGraphJsonLd = buildGlobalStorefrontGraphJsonLd();
 
   return (
     <StorefrontThemeProvider initialTheme={storefrontTheme}>
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(globalGraphJsonLd) }}
+      />
       <MobileChromeProvider>
         <LiveCatalogHydrator live={clientLive} />
         <Suspense fallback={null}>

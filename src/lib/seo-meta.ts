@@ -1,5 +1,6 @@
 import { PRICES_INCLUDE_GST, SITE_URL } from "@/lib/config";
 import { imageUrl } from "@/lib/media";
+import { buildProductKeywordPack } from "@/lib/seo-keywords";
 import type { Product, Variant } from "@/types";
 
 export const PRODUCT_SEO_KEY = "product_seo_overrides";
@@ -467,6 +468,7 @@ ${itemsXml}
 /** Deterministic high-converting SEO generator used both as instant preview & AI fallback. */
 export function buildRuleBasedSeoSuggestion(input: {
   name: string;
+  slug?: string;
   categoryName?: string | null;
   categoryId: string;
   seriesName?: string | null;
@@ -475,6 +477,7 @@ export function buildRuleBasedSeoSuggestion(input: {
   magnetic?: boolean;
   doubleSided?: boolean;
   sizes?: string[];
+  hsnCode?: string | null;
   minPriceInr?: number | null;
 }): {
   seoTitle: string;
@@ -500,24 +503,51 @@ export function buildRuleBasedSeoSuggestion(input: {
 
   const blurb = `${surfaceText} · ${frameText}${sizeSpan ? ` · ${sizeSpan}` : ""}`.slice(0, 140);
 
-  const catWord = (input.categoryName || "").toLowerCase();
-  const baseKeywords = [
-    cleanName.toLowerCase(),
-    `${cleanName.toLowerCase()} price`,
-    ...(catWord ? [`plusmark ${catWord}`, `${catWord} india`, `${catWord} ahmedabad`] : []),
-    ...(input.magnetic ? ["magnetic writing board", "magnetic board for office"] : []),
-    ...(input.doubleSided ? ["double sided board", "2 in 1 writing board"] : []),
-    ...(sizes.slice(0, 3).map((s) => `${s.toLowerCase()} ${catWord || "board"}`.trim())),
-    "school classroom board",
-    "office writing board",
-    "plusmark boards"
-  ];
+  const syntheticProduct = {
+    id: input.slug ?? cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    slug: input.slug ?? cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    name: cleanName,
+    categoryId: input.categoryId,
+    subcategoryIds: [],
+    seriesId: null,
+    surface: input.surface ?? "",
+    frame: input.frame ?? "",
+    corners: "",
+    magnetic: Boolean(input.magnetic),
+    doubleSided: Boolean(input.doubleSided),
+    boardType: input.categoryId === "chalk-boards" ? "chalkboard" : input.categoryId === "notice-boards" ? "notice" : "whiteboard",
+    surfaceKind: "melamine",
+    blurb,
+    description: seoDescription,
+    specs: [],
+    tags: [],
+    keywords: [],
+    hsnCode: input.hsnCode ?? "96100000",
+    gstRatePercent: 12,
+    priceMode: "fixed",
+    enquiryOnly: false,
+    published: true,
+    media: [],
+    variants: sizes.map((label, idx) => ({
+      id: `sz-${idx}`,
+      sku: `SKU-${idx + 1}`,
+      size: { id: `sz-${idx}`, label, widthCm: 0, heightCm: 0, custom: false },
+      packQty: 1,
+      priceMode: "fixed",
+      priceInr: input.minPriceInr ?? null,
+      compareAtInr: null,
+      available: true
+    })),
+    createdAt: ""
+  } as unknown as Product;
+
+  const pack = buildProductKeywordPack(syntheticProduct, input.categoryName, input.seriesName);
 
   return {
     seoTitle,
     seoDescription,
     blurb,
-    keywords: Array.from(new Set(baseKeywords.filter(Boolean))).slice(0, 12),
+    keywords: pack.keywords,
     googleProductCategory: inferGoogleProductCategory(input.categoryId, cleanName)
   };
 }

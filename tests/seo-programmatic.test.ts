@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { categories, getCategory, getProduct, getSeries, products, seriesList } from "../src/lib/catalog";
+import { EMPTY_FILTERS, filterProducts } from "../src/lib/filters";
+import { faqJsonLd } from "../src/lib/seo";
+import { CITY_SUPPLY_HUBS } from "../src/lib/seo-cities";
+import { SEO_GUIDES } from "../src/lib/seo-guides";
+import { buildProductKeywordPack } from "../src/lib/seo-keywords";
+import {
+  buildArticleJsonLd,
+  buildGlobalStorefrontGraphJsonLd,
+  buildItemListJsonLd,
+  buildProductRichJsonLd
+} from "../src/lib/seo-schema";
+import { USE_CASE_HUBS } from "../src/lib/seo-use-cases";
+
+describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
+  it("generates at least 100 unique non-spam search keywords for EVERY catalog product", () => {
+    expect(products.length).toBeGreaterThanOrEqual(60);
+
+    const catById = new Map(categories.map((c) => [c.id, c.name]));
+    const serById = new Map(seriesList.map((s) => [s.id, s.name]));
+
+    for (const p of products) {
+      const pack = buildProductKeywordPack(p, catById.get(p.categoryId), p.seriesId ? serById.get(p.seriesId) : null);
+      expect(pack.keywords.length, `${p.slug} must have >= 100 keywords`).toBeGreaterThanOrEqual(100);
+      expect(pack.keywords.some((k) => k.startsWith("frame:") || k.startsWith("frame-links:"))).toBe(false);
+      expect(pack.genericAliases.length).toBeGreaterThanOrEqual(4);
+      expect(pack.faqs.length).toBeGreaterThanOrEqual(4);
+      expect(pack.recommendedHubs.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("bridges internal series names like Metallic Premium White Board to everyday buyer queries", () => {
+    const mp = getProduct("metallic-premium-white-board");
+    expect(mp).toBeDefined();
+    if (!mp) return;
+
+    const pack = buildProductKeywordPack(mp, getCategory(mp.categoryId)?.name, getSeries(mp.seriesId)?.name);
+    expect(pack.keywords).toContain("whiteboard");
+    expect(pack.keywords).toContain("whiteboard for kids");
+    expect(pack.keywords).toContain("whiteboard for school classroom");
+    expect(pack.keywords).toContain("whiteboard in ahmedabad");
+    expect(pack.keywords).toContain("whiteboard in vadodara");
+
+    // Storefront search matches generic terms cleanly without series name
+    const kidsHits = filterProducts({ ...EMPTY_FILTERS, query: "whiteboard for kids" });
+    expect(kidsHits.some((hit) => hit.slug === "metallic-premium-white-board")).toBe(true);
+  });
+
+  it("produces Google-approved JSON-LD schemas (Organization/LocalBusiness, ProductGroup, Shipping, ReturnPolicy, FAQPage, Article)", () => {
+    const graph = buildGlobalStorefrontGraphJsonLd();
+    expect(graph["@graph"]).toHaveLength(2);
+    expect(graph["@graph"][0]["@type"]).toContain("Organization");
+    expect(graph["@graph"][0]["@type"]).toContain("LocalBusiness");
+    expect(graph["@graph"][0].address.addressLocality).toBe("Ahmedabad");
+    expect(graph["@graph"][0].hasMerchantReturnPolicy.applicableCountry).toBe("IN");
+    expect(graph["@graph"][1]["@type"]).toBe("WebSite");
+    expect(graph["@graph"][1].potentialAction["@type"]).toBe("SearchAction");
+
+    const mp = getProduct("metallic-premium-white-board")!;
+    const pack = buildProductKeywordPack(mp, getCategory(mp.categoryId)?.name, getSeries(mp.seriesId)?.name);
+    const rich = buildProductRichJsonLd({ product: mp, category: getCategory(mp.categoryId), keywordPack: pack });
+
+    expect(rich["@type"]).toBe("ProductGroup");
+    expect("hasVariant" in rich && Array.isArray(rich.hasVariant)).toBe(true);
+    if ("hasVariant" in rich && Array.isArray(rich.hasVariant)) {
+      expect(rich.hasVariant.length).toBeGreaterThan(1);
+      const v0 = rich.hasVariant[0];
+      expect(v0.offers["@type"]).toBe("Offer");
+      expect(v0.offers.priceCurrency).toBe("INR");
+      expect(v0.offers.shippingDetails["@type"]).toBe("OfferShippingDetails");
+      expect(v0.offers.shippingDetails.shippingDestination.addressCountry).toBe("IN");
+      expect(v0.offers.hasMerchantReturnPolicy["@type"]).toBe("MerchantReturnPolicy");
+      expect(v0.offers.hasMerchantReturnPolicy.applicableCountry).toBe("IN");
+    }
+
+    const faqSchema = faqJsonLd(pack.faqs);
+    expect(faqSchema["@type"]).toBe("FAQPage");
+    expect(faqSchema.mainEntity.length).toBe(pack.faqs.length);
+
+    const g0 = SEO_GUIDES[0];
+    const art = buildArticleJsonLd({
+      title: g0.title,
+      description: g0.seoDescription,
+      path: `/guides/${g0.slug}`,
+      publishedAt: g0.publishedAt,
+      keywords: g0.keywords
+    });
+    expect(art["@type"]).toBe("Article");
+
+    const listSchema = buildItemListJsonLd({
+      name: "Whiteboard for Kids",
+      path: "/for/whiteboard-for-kids",
+      products: products.slice(0, 5)
+    });
+    expect(listSchema["@type"]).toBe("ItemList");
+    expect(listSchema.itemListElement).toHaveLength(5);
+  });
+
+  it("ensures unique slugs and real matching products across Use-Case, City, and Guide hubs", () => {
+    expect(USE_CASE_HUBS.length).toBeGreaterThanOrEqual(12);
+    expect(new Set(USE_CASE_HUBS.map((h) => h.slug)).size).toBe(USE_CASE_HUBS.length);
+    for (const hub of USE_CASE_HUBS) {
+      const matched = products.filter((p) => p.published && hub.matchProduct(p));
+      expect(matched.length, `Hub ${hub.slug} must match real products`).toBeGreaterThan(0);
+      expect(hub.faqs.length).toBeGreaterThanOrEqual(1);
+    }
+
+    expect(CITY_SUPPLY_HUBS.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(CITY_SUPPLY_HUBS.map((c) => c.slug)).size).toBe(CITY_SUPPLY_HUBS.length);
+    for (const city of CITY_SUPPLY_HUBS) {
+      expect(city.faqs.length).toBeGreaterThanOrEqual(3);
+      expect(city.seoDescription.length).toBeGreaterThan(60);
+    }
+
+    expect(SEO_GUIDES.length).toBeGreaterThanOrEqual(14);
+    expect(new Set(SEO_GUIDES.map((g) => g.slug)).size).toBe(SEO_GUIDES.length);
+    for (const guide of SEO_GUIDES) {
+      expect(guide.sections.length).toBeGreaterThanOrEqual(1);
+      expect(guide.faqs.length).toBeGreaterThanOrEqual(1);
+      expect(guide.relatedProductSlugs.every((slug) => Boolean(getProduct(slug)))).toBe(true);
+    }
+  });
+});

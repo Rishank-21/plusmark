@@ -158,6 +158,7 @@ export async function POST(request: Request) {
 
   const fallback = buildRuleBasedSeoSuggestion({
     name,
+    slug: body?.slug,
     categoryId: String(body?.categoryId ?? "white-boards"),
     categoryName: body?.categoryName,
     seriesName: body?.seriesName,
@@ -246,7 +247,12 @@ export async function POST(request: Request) {
         blurb: (typeof aiOut.blurb === "string" && aiOut.blurb.trim()) || fallback.blurb,
         keywords:
           Array.isArray(aiOut.keywords) && aiOut.keywords.length > 0
-            ? aiOut.keywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 14)
+            ? Array.from(
+                new Set([
+                  ...aiOut.keywords.map((k) => String(k).trim().toLowerCase()).filter(Boolean),
+                  ...fallback.keywords
+                ])
+              )
             : fallback.keywords,
         googleProductCategory:
           (typeof aiOut.googleProductCategory === "string" && aiOut.googleProductCategory.trim()) ||

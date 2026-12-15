@@ -8,9 +8,11 @@ import { Breadcrumbs } from "@/components/ui/Nav";
 export { Breadcrumbs };
 
 const HELP_LINKS = [
+  { label: "Boards by Application", href: "/for" },
+  { label: "Buying Guides & Blog", href: "/guides" },
+  { label: "Cities Served (Pan-India)", href: "/boards-in" },
   { label: "Track an order", href: "/track-order" },
   { label: "Order history", href: "/account/orders" },
-  { label: "Wishlist", href: "/wishlist" },
   { label: "Contact & support", href: "/contact" },
   { label: "FAQ", href: "/faq" }
 ];

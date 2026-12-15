@@ -20,6 +20,7 @@ import {
   SITE_SEO_CONFIG_KEY,
   auditProductSeo,
   buildMerchantRowForVariant,
+  buildRuleBasedSeoSuggestion,
   isFrameMetaTag,
   merchantRowsToTsv,
   normalizeProductSeoMap,
@@ -27,6 +28,8 @@ import {
   type MerchantFeedRow,
   type ProductSeoMap
 } from "@/lib/seo-meta";
+import { buildProductKeywordPack } from "@/lib/seo-keywords";
+import type { Product } from "@/types";
 import { useToast } from "@/state/toast";
 
 interface AdminSeoProductRow {
@@ -111,6 +114,7 @@ export default function AdminSeoPage() {
   const [editGtin, setEditGtin] = useState("");
   const [editBlurb, setEditBlurb] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [bulkApplyingSeo, setBulkApplyingSeo] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -131,12 +135,53 @@ export default function AdminSeoPage() {
       const seoTitle = override?.seoTitle ?? builtin?.seoTitle ?? "";
       const seoDescription = override?.seoDescription ?? builtin?.seoDescription ?? "";
       const tags = (p.tags ?? []).filter(Boolean);
-      const keywords = override?.keywords?.length ? override.keywords : tags;
+      const singleVars = (p.product_variants ?? []).filter((v) => (v.pack_qty ?? 1) === 1);
+      const pricedVars = singleVars.filter((v) => v.price_inr !== null && v.price_mode !== "on_request");
+      const autoPack = buildProductKeywordPack(
+        {
+          id: p.id,
+          slug: p.slug,
+          name: p.name,
+          categoryId: p.category_id,
+          subcategoryIds: [],
+          seriesId: p.series_id,
+          surface: p.surface ?? "",
+          frame: p.frame ?? "",
+          corners: p.corners ?? "",
+          magnetic: p.magnetic,
+          doubleSided: p.double_sided,
+          boardType: p.category_id === "chalk-boards" ? "chalkboard" : p.category_id === "notice-boards" ? "notice" : "whiteboard",
+          surfaceKind: "melamine",
+          blurb: p.blurb ?? "",
+          description: p.description ?? "",
+          specs: [],
+          tags,
+          keywords: override?.keywords ?? tags,
+          hsnCode: p.hsn_code ?? "96100000",
+          gstRatePercent: 12,
+          priceMode: p.price_mode === "on_request" ? "on_request" : "fixed",
+          enquiryOnly: p.enquiry_only,
+          published: p.published,
+          media: [],
+          variants: singleVars.map((v) => ({
+            id: v.id,
+            sku: v.sku,
+            size: { id: v.id, label: v.title, widthCm: 0, heightCm: 0, custom: false },
+            packQty: 1,
+            priceMode: v.price_mode === "on_request" ? "on_request" : "fixed",
+            priceInr: v.price_inr,
+            compareAtInr: v.compare_at_inr,
+            available: v.available
+          })),
+          createdAt: ""
+        } as unknown as Product,
+        catMap.get(p.category_id),
+        p.series_id ? serMap.get(p.series_id) : null
+      );
+      const keywords = Array.from(new Set([...(override?.keywords ?? []), ...tags, ...autoPack.keywords]));
       const gallery = (p.product_media ?? [])
         .filter((m) => m.public_id && m.source !== "a_plus")
         .sort((a, b) => a.sort_order - b.sort_order);
-      const singleVars = (p.product_variants ?? []).filter((v) => (v.pack_qty ?? 1) === 1);
-      const pricedVars = singleVars.filter((v) => v.price_inr !== null && v.price_mode !== "on_request");
       const specsCount = Array.isArray(p.specs) ? p.specs.length : 0;
 
       const audit = auditProductSeo({
@@ -168,7 +213,7 @@ export default function AdminSeoPage() {
         pricedVars
       };
     });
-  }, [q.data]);
+  }, [q.data, catMap, serMap]);
 
   const allMerchantRows = useMemo(() => {
     const out: MerchantFeedRow[] = [];
@@ -342,6 +387,65 @@ export default function AdminSeoPage() {
     }
   };
 
+  const bulkApplyAllProductSeo = async () => {
+    if (!q.data || bulkApplyingSeo) return;
+    setBulkApplyingSeo(true);
+    try {
+      const client = db();
+      const { data: seoRow } = await client.from("site_content").select("value").eq("key", PRODUCT_SEO_KEY).maybeSingle();
+      const nextMap = normalizeProductSeoMap(seoRow?.value);
+      const nowIso = new Date().toISOString();
+
+      for (const entry of auditedList) {
+        const p = entry.product;
+        const slugKey = p.slug.toLowerCase();
+        const existing = nextMap[slugKey] ?? {};
+        const priced = entry.pricedVars
+          .map((v) => (v.price_inr === null ? null : Number(v.price_inr)))
+          .filter((n): n is number => n !== null);
+        const generated = buildRuleBasedSeoSuggestion({
+          name: p.name,
+          slug: p.slug,
+          categoryId: p.category_id,
+          categoryName: catMap.get(p.category_id) ?? p.category_id,
+          seriesName: p.series_id ? serMap.get(p.series_id) ?? null : null,
+          surface: p.surface,
+          frame: p.frame,
+          magnetic: p.magnetic,
+          doubleSided: p.double_sided,
+          sizes: entry.singleVars.map((v) => v.title).filter(Boolean),
+          hsnCode: p.hsn_code,
+          minPriceInr: priced.length ? Math.min(...priced) : null
+        });
+
+        const mergedKeywords = Array.from(
+          new Set([...(existing.keywords ?? []), ...(p.tags ?? []).filter((t) => !isFrameMetaTag(t)), ...generated.keywords])
+        );
+
+        nextMap[slugKey] = {
+          ...(existing.gtin ? { gtin: existing.gtin } : {}),
+          seoTitle: existing.seoTitle || entry.seoTitle || generated.seoTitle,
+          seoDescription: existing.seoDescription || entry.seoDescription || generated.seoDescription,
+          googleProductCategory: existing.googleProductCategory || entry.googleProductCategory || generated.googleProductCategory,
+          keywords: mergedKeywords,
+          updatedAt: nowIso
+        };
+      }
+
+      const { error } = await client
+        .from("site_content")
+        .upsert({ key: PRODUCT_SEO_KEY, value: nextMap as unknown as Json, updated_at: nowIso }, { onConflict: "key" });
+      if (error) throw new Error(error.message);
+      void revalidateStorefront("all");
+      toast.push(`Synced 100+ keywords & SEO metadata across all ${auditedList.length} products.`, "success");
+      q.reload();
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Could not sync bulk SEO pack.", "error");
+    } finally {
+      setBulkApplyingSeo(false);
+    }
+  };
+
   if (q.error) return <ErrorLine message={q.error} onRetry={q.reload} />;
 
   const editingEntry = editing ? auditedList.find((x) => x.product.id === editing.id) : null;
@@ -364,6 +468,18 @@ export default function AdminSeoPage() {
         crumbs={[{ label: "Admin", href: "/admin" }, { label: "SEO & Google Merchant" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              loading={bulkApplyingSeo}
+              disabled={!q.data || bulkApplyingSeo}
+              onClick={() => void bulkApplyAllProductSeo()}
+              className="rounded-full"
+            >
+              <Sparkles className="size-3.5" aria-hidden />
+              Sync 100+ Keywords Pack (All Products)
+            </Button>
             <Button
               type="button"
               size="sm"
@@ -428,6 +544,9 @@ export default function AdminSeoPage() {
                 {[
                   { label: "Google Merchant XML Feed", url: `${cleanOrigin}/merchant-feed.xml`, key: "feed-xml" },
                   { label: "Sitemap XML (Google Search Console)", url: `${cleanOrigin}/sitemap.xml`, key: "sitemap" },
+                  { label: "Applications SEO Hubs (/for)", url: `${cleanOrigin}/for`, key: "hubs-for" },
+                  { label: "Buying Guides & Blog (/guides)", url: `${cleanOrigin}/guides`, key: "hubs-guides" },
+                  { label: "Pan-India City Supply Hubs (/boards-in)", url: `${cleanOrigin}/boards-in`, key: "hubs-cities" },
                   { label: "Robots.txt", url: `${cleanOrigin}/robots.txt`, key: "robots" }
                 ].map((ep) => (
                   <div key={ep.key} className="flex items-center justify-between gap-2 rounded-xl bg-surface px-3.5 py-2.5">

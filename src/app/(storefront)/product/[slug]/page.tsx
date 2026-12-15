@@ -4,13 +4,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductApp } from "@/components/product/ProductApp";
 import { ProductComparison } from "@/components/product/ProductComparison";
+import { ProductSeoSection } from "@/components/product/ProductSeoSection";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { hasComparison } from "@/lib/compare";
 import { frameSiblingsFor, getCategory, getProduct, getSeries, products, productsInCategory, relatedProducts } from "@/lib/catalog";
 import { fetchRelations } from "@/lib/backend/server";
-import { DEMO_PRICING_ENABLED } from "@/lib/config";
-import { imageUrl, ogImageUrl } from "@/lib/media";
-import { absoluteUrl, breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { ogImageUrl } from "@/lib/media";
+import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
+import { buildProductKeywordPack } from "@/lib/seo-keywords";
+import { buildProductRichJsonLd } from "@/lib/seo-schema";
 
 export function generateStaticParams() {
   return products.map((product) => ({ slug: product.slug }));
@@ -21,8 +23,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const product = getProduct(slug);
   if (!product) return {};
+  const category = getCategory(product.categoryId);
   const series = getSeries(product.seriesId);
-  const keywords = [...new Set([...(product.keywords ?? []), ...(product.tags ?? [])])].filter(Boolean);
+  const pack = buildProductKeywordPack(product, category?.name, series?.name);
+  const keywords = Array.from(
+    new Set([
+      ...(product.keywords ?? []),
+      ...(product.tags ?? []).filter((t) => !/^frame(?:-links|-label)?:/i.test(t)),
+      ...pack.keywords
+    ])
+  ).filter(Boolean);
 
   return pageMetadata({
     title: product.seoTitle ?? product.name,
@@ -43,8 +53,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   if (!product) notFound();
 
   const category = getCategory(product.categoryId);
+  const series = getSeries(product.seriesId);
   const frameSiblings = frameSiblingsFor(product);
-  // The admin chooses what appears under "Compare" and "You may also like"; the built-in rules are the fallback.
   const relations = await fetchRelations(slug, 5);
   const pickedRelated = (relations?.alsoBought ?? [])
     .map((s) => getProduct(s))
@@ -53,62 +63,20 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const boughtTogether = (relations?.boughtTogether ?? [])
     .map((s) => getProduct(s))
     .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.slug !== product.slug);
-  // A stand is a factual companion for a wall board, not a sales suggestion:
-  // Plusmark publishes no basket data, so this pairing is by product type only.
   const companions = ["white-boards", "chalk-boards", "notice-boards", "display-boards", "ceramic-boards"].includes(
     product.categoryId
   )
     ? productsInCategory("board-stands").slice(0, 3)
     : [];
 
-  // Single-board prices for AggregateOffer markup when verified pricing exists.
-  const priceValues = product.enquiryOnly
-    ? []
-    : product.variants.map((variant) => variant.priceInr).filter((value): value is number => value !== null);
-  const firstSku = product.variants[0]?.sku;
-  const materials = [product.surface, product.frame, product.corners, product.variants[0]?.coreType].filter(
-    (v): v is string => Boolean(v?.trim())
-  );
-  const additionalProperty = [
-    ...(product.frame ? [{ "@type": "PropertyValue", name: "Frame", value: product.frame }] : []),
-    ...(product.surface ? [{ "@type": "PropertyValue", name: "Writing Surface", value: product.surface }] : []),
-    ...(product.corners ? [{ "@type": "PropertyValue", name: "Corners", value: product.corners }] : []),
-    ...(product.hsnCode ? [{ "@type": "PropertyValue", name: "HSN Code", value: product.hsnCode }] : []),
-    ...(product.warranty ? [{ "@type": "PropertyValue", name: "Warranty", value: product.warranty }] : [])
-  ];
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.name,
-    description: product.seoDescription ?? product.description,
-    url: absoluteUrl(`/product/${product.slug}`),
-    ...(firstSku ? { sku: firstSku, mpn: firstSku } : {}),
-    brand: { "@type": "Brand", name: "Plusmark" },
-    category: category?.name,
-    ...(materials.length ? { material: materials.join(", ") } : {}),
-    ...(product.keywords?.length ? { keywords: product.keywords.join(", ") } : {}),
-    ...(additionalProperty.length ? { additionalProperty } : {}),
-    image: product.media.map((asset) => imageUrl(asset.publicId, { fit: "scale", width: 1200 })),
-    ...(DEMO_PRICING_ENABLED && priceValues.length
-      ? {
-          offers: {
-            "@type": "AggregateOffer",
-            priceCurrency: "INR",
-            lowPrice: Math.min(...priceValues),
-            highPrice: Math.max(...priceValues),
-            offerCount: product.variants.filter((v) => v.priceInr !== null).length,
-            availability: product.variants.some((variant) => variant.available)
-              ? "https://schema.org/InStock"
-              : "https://schema.org/MadeToOrder"
-          }
-        }
-      : {})
-  };
+  const keywordPack = buildProductKeywordPack(product, category?.name, series?.name);
+  const jsonLd = buildProductRichJsonLd({ product, category, keywordPack });
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: category?.name ?? "Shop", path: category ? `/shop/${category.slug}` : "/shop" },
     { name: product.name, path: `/product/${product.slug}` }
   ]);
+  const faqSchema = faqJsonLd(keywordPack.faqs);
 
   const showComparison = hasComparison(product.slug, relations?.compare);
 
@@ -123,6 +91,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }}
+      />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
       />
       <ProductApp
         product={product}
@@ -140,6 +113,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             />
           ) : null
         }
+      />
+      <ProductSeoSection
+        productName={product.name}
+        faqs={keywordPack.faqs}
+        recommendedHubs={keywordPack.recommendedHubs}
+        searchTopics={keywordPack.keywords}
       />
     </>
   );

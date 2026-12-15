@@ -1,4 +1,5 @@
 import { allSizes, categories, priceRangeFor, products, seriesList } from "@/lib/catalog";
+import { buildProductKeywordPack } from "@/lib/seo-keywords";
 import { compareShowcaseProducts } from "@/lib/showcase-order";
 import type { Product, ProductFilterState, SearchSuggestion, SortKey } from "@/types";
 
@@ -101,7 +102,16 @@ export function sortProducts(list: Product[], sort: SortKey): Product[] {
   }
 }
 
-function matches(p: Product, q: string): boolean {
+const haystackCache = new Map<string, string>();
+
+function buildProductHaystack(p: Product): string {
+  const cacheKey = `${p.slug}:${p.name}:${p.tags?.length ?? 0}:${p.keywords?.length ?? 0}:${p.variants.length}`;
+  const cached = haystackCache.get(cacheKey);
+  if (cached) return cached;
+
+  const cat = categories.find((c) => c.id === p.categoryId);
+  const ser = seriesList.find((s) => s.id === p.seriesId);
+  const seoPack = buildProductKeywordPack(p, cat?.name, ser?.name);
   const haystack = [
     p.name,
     p.surface,
@@ -113,11 +123,12 @@ function matches(p: Product, q: string): boolean {
     p.hsnCode,
     ...(p.tags ?? []),
     ...(p.keywords ?? []),
+    ...seoPack.keywords,
     ...(p.highlights ?? []),
     ...(p.colours ?? []),
     ...p.specs.map((spec) => `${spec.label} ${spec.value}`),
-    categories.find((c) => c.id === p.categoryId)?.name,
-    seriesList.find((s) => s.id === p.seriesId)?.name,
+    cat?.name,
+    ser?.name,
     ...p.variants.map((v) => v.sku),
     ...p.variants.flatMap((v) => (v.colourSkus ? Object.values(v.colourSkus) : [])),
     ...p.variants.map((v) => v.size.label)
@@ -125,6 +136,13 @@ function matches(p: Product, q: string): boolean {
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
+
+  haystackCache.set(cacheKey, haystack);
+  return haystack;
+}
+
+function matches(p: Product, q: string): boolean {
+  const haystack = buildProductHaystack(p);
   return q.split(/\s+/).every((token) => haystack.includes(token));
 }
 
