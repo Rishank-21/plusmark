@@ -117,33 +117,46 @@ Deno.serve(async (req) => {
 
   const url = new URL(req.url);
   const provider = (url.searchParams.get("provider") ?? "shiprocket").trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{1,40}$/.test(provider)) {
+    return jsonRes({ error: "invalid_provider" }, 400);
+  }
   const db = adminClient();
 
-  // Check optional configured webhook secret for this provider
+  // Enforce mandatory configured webhook secret via request headers (never URL query strings)
   const { data: provRow } = await db
     .from("logistics_providers")
     .select("webhook_secret")
     .eq("id", provider)
     .maybeSingle();
 
-  const expectedSecret =
-    (provRow?.webhook_secret as string | null) ||
-    Deno.env.get(`${provider.toUpperCase()}_WEBHOOK_SECRET`) ||
-    "";
+  const envSecretKey = `${provider.toUpperCase().replace(/[^A-Z0-9_]/g, "_")}_WEBHOOK_SECRET`;
+  const expectedSecret = (
+    (provRow?.webhook_secret as string | null) ??
+    Deno.env.get(envSecretKey) ??
+    ""
+  ).trim();
 
-  if (expectedSecret) {
-    const provided =
-      req.headers.get("x-api-key") ??
-      req.headers.get("x-webhook-secret") ??
-      req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
-      url.searchParams.get("secret") ??
-      "";
-    if (!provided || !timingSafeEqual(expectedSecret, provided.trim())) {
-      return jsonRes({ error: "invalid_webhook_secret" }, 401);
-    }
+  if (!expectedSecret) {
+    return jsonRes({ error: "webhook_secret_not_configured" }, 401);
+  }
+
+  const authHeader = req.headers.get("authorization") ?? "";
+  const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  const provided = (
+    req.headers.get("x-api-key") ??
+    req.headers.get("x-webhook-secret") ??
+    bearerToken
+  ).trim();
+  if (!provided || !timingSafeEqual(expectedSecret, provided)) {
+    return jsonRes({ error: "invalid_webhook_secret" }, 401);
   }
 
   const rawText = await req.text();
+  if (rawText.length > 262_144) {
+    return jsonRes({ error: "payload_too_large" }, 413);
+  }
   // deno-lint-ignore no-explicit-any
   let body: any;
   try {

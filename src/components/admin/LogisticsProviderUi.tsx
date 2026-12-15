@@ -540,11 +540,11 @@ export function LogisticsProviderSettingsDrawer({
             )}
 
             <Input
-              label="Webhook Secret"
+              label="Webhook Secret (Required)"
               type="password"
               value={draft.webhookSecret}
               onChange={(e) => onChangeDraft((cur) => ({ ...cur, webhookSecret: e.target.value }))}
-              placeholder="Optional x-webhook-secret"
+              placeholder="Required secret for x-api-key / x-webhook-secret"
             />
           </div>
 
@@ -562,6 +562,11 @@ export function LogisticsProviderSettingsDrawer({
                 </button>
               </div>
               <p className="mt-1 break-all font-mono text-[0.6875rem] text-ink-soft">{webhookUrl}</p>
+              <p className="mt-1.5 text-[0.6875rem] text-muted">
+                Authentication required: set a Webhook Secret above and configure your courier to send it via the{" "}
+                <span className="font-mono text-ink-soft">x-api-key</span> or{" "}
+                <span className="font-mono text-ink-soft">x-webhook-secret</span> header.
+              </p>
             </div>
           )}
 

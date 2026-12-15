@@ -27,12 +27,11 @@ export async function verifyCallerAdmin(
   if (userErr || !userRes.user) {
     return { ok: false, response: NextResponse.json({ error: "Sign in as an administrator." }, { status: 401 }) };
   }
-  const { data: profile, error: profErr } = await client
-    .from("profiles")
-    .select("role")
-    .eq("id", userRes.user.id)
-    .maybeSingle();
-  if (profErr || profile?.role !== "admin") {
+  const [{ data: profile, error: profErr }, { data: isAdm, error: admErr }] = await Promise.all([
+    client.from("profiles").select("role").eq("id", userRes.user.id).maybeSingle(),
+    client.rpc("is_admin")
+  ]);
+  if (profErr || admErr || profile?.role !== "admin" || isAdm !== true) {
     return { ok: false, response: NextResponse.json({ error: "Administrator access is required." }, { status: 403 }) };
   }
   const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel(token);
