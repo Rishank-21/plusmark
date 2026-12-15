@@ -487,6 +487,145 @@ export interface ProviderQuoteError {
   error: string;
 }
 
+export type WeightUnit = "g" | "kg";
+export type DimensionUnit = "cm" | "mm" | "in" | "ft";
+
+export const WEIGHT_UNIT_OPTIONS: { id: WeightUnit; label: string }[] = [
+  { id: "g", label: "g" },
+  { id: "kg", label: "kg" }
+];
+
+export const DIMENSION_UNIT_OPTIONS: { id: DimensionUnit; label: string }[] = [
+  { id: "cm", label: "cm" },
+  { id: "mm", label: "mm" },
+  { id: "in", label: "in" },
+  { id: "ft", label: "ft" }
+];
+
+export function normalizeWeightUnit(raw: string | null | undefined): WeightUnit | null {
+  const clean = String(raw ?? "").trim().toLowerCase();
+  if (!clean) return null;
+  if (clean === "kg" || clean === "kgs" || clean === "kilogram" || clean === "kilograms") return "kg";
+  if (clean === "g" || clean === "gm" || clean === "gms" || clean === "gram" || clean === "grams") return "g";
+  return null;
+}
+
+export function normalizeDimensionUnit(raw: string | null | undefined): DimensionUnit | null {
+  const clean = String(raw ?? "").trim().toLowerCase();
+  if (!clean) return null;
+  if (clean === "cm" || clean === "cms" || clean === "centimeter" || clean === "centimeters") return "cm";
+  if (clean === "mm" || clean === "mms" || clean === "millimeter" || clean === "millimeters") return "mm";
+  if (clean === "in" || clean === "inch" || clean === "inches" || clean === "\"") return "in";
+  if (clean === "ft" || clean === "feet" || clean === "foot" || clean === "'") return "ft";
+  return null;
+}
+
+export function convertWeightToGrams(value: number, unit: WeightUnit): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return Math.round(unit === "kg" ? value * 1000 : value);
+}
+
+export function convertGramsToUnit(grams: number, unit: WeightUnit): number {
+  if (!Number.isFinite(grams) || grams < 0) return 0;
+  return unit === "kg" ? Math.round((grams / 1000) * 1000) / 1000 : Math.round(grams);
+}
+
+export function convertDimensionToCm(value: number, unit: DimensionUnit): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  const factor = unit === "mm" ? 0.1 : unit === "in" ? 2.54 : unit === "ft" ? 30.48 : 1;
+  return Math.round(value * factor * 100) / 100;
+}
+
+export function convertCmToUnit(cm: number, unit: DimensionUnit): number {
+  if (!Number.isFinite(cm) || cm < 0) return 0;
+  const divisor = unit === "mm" ? 0.1 : unit === "in" ? 2.54 : unit === "ft" ? 30.48 : 1;
+  return Math.round((cm / divisor) * 100) / 100;
+}
+
+export function detectSizeUnit(sizeLabel: string | null | undefined): DimensionUnit | null {
+  const lbl = String(sizeLabel ?? "").trim();
+  if (!lbl) return null;
+  const unitMatch = /\b(mm|millimeters?|cm|centimeters?|in(?:ch(?:es)?)?|ft|feet|foot)\b/i.exec(lbl);
+  if (unitMatch) return normalizeDimensionUnit(unitMatch[1]);
+  if (/"/.test(lbl)) return "in";
+  if (/'/.test(lbl)) return "ft";
+  return null;
+}
+
+export function applyUnitToSizeLabel(rawSize: string, unit: DimensionUnit): string {
+  const trimmed = rawSize.trim();
+  if (!trimmed) return "";
+  if (detectSizeUnit(trimmed)) return trimmed;
+  if (/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/.test(trimmed)) {
+    return `${trimmed} ${unit}`;
+  }
+  return trimmed;
+}
+
+export function parseSizeDimensionsCm(sizeLabel: string | null | undefined): { width_cm: number; height_cm: number } | null {
+  const lbl = String(sizeLabel ?? "").trim();
+  if (!lbl) return null;
+  const dimMatch = /(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(mm|millimeters?|cm|centimeters?|in(?:ch(?:es)?)?|ft|feet|foot|["'])?/i.exec(lbl);
+  if (!dimMatch) return null;
+  const a = Number(dimMatch[1]);
+  const b = Number(dimMatch[2]);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return null;
+  const unit = normalizeDimensionUnit(dimMatch[3]) ?? detectSizeUnit(lbl) ?? "ft";
+  return {
+    width_cm: Math.round(convertDimensionToCm(Math.min(a, b), unit)),
+    height_cm: Math.round(convertDimensionToCm(Math.max(a, b), unit))
+  };
+}
+
+export function parseWeightInputToGrams(
+  raw: string | undefined,
+  unitHint?: string | null,
+  headerName?: string | null
+): number | null {
+  if (!raw) return null;
+  const stripped = raw.replace(/[₹%,\s]/g, "").trim();
+  if (!stripped || /^(na|n\/a|none|onrequest|-|—)$/i.test(stripped)) return null;
+  const suffixed = /^(-?\d+(?:\.\d+)?)(kgs?|kilograms?|gms?|grams?|g)$/i.exec(stripped);
+  const numPart = suffixed ? Number(suffixed[1]) : Number(stripped);
+  if (!Number.isFinite(numPart) || numPart <= 0) return null;
+
+  const inlineUnit = suffixed ? normalizeWeightUnit(suffixed[2]) : null;
+  if (inlineUnit) return convertWeightToGrams(numPart, inlineUnit);
+
+  const hintUnit = normalizeWeightUnit(unitHint);
+  if (hintUnit) return convertWeightToGrams(numPart, hintUnit);
+
+  const hk = String(headerName ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (hk.includes("kg")) return convertWeightToGrams(numPart, "kg");
+  if (hk.includes("weightg") || hk.includes("gram")) return convertWeightToGrams(numPart, "g");
+  return numPart < 100 ? convertWeightToGrams(numPart, "kg") : convertWeightToGrams(numPart, "g");
+}
+
+export function parseDimensionInputToCm(
+  raw: string | undefined,
+  unitHint?: string | null,
+  headerName?: string | null
+): number | null {
+  if (!raw) return null;
+  const stripped = raw.replace(/[₹%,\s]/g, "").trim();
+  if (!stripped || /^(na|n\/a|none|-|—)$/i.test(stripped)) return null;
+  const suffixed = /^(-?\d+(?:\.\d+)?)(cm|centimeters?|mm|millimeters?|in(?:ch(?:es)?)?|ft|feet|foot|["'])$/i.exec(stripped);
+  const numPart = suffixed ? Number(suffixed[1]) : Number(stripped);
+  if (!Number.isFinite(numPart) || numPart <= 0) return null;
+
+  const inlineUnit = suffixed ? normalizeDimensionUnit(suffixed[2]) : null;
+  if (inlineUnit) return convertDimensionToCm(numPart, inlineUnit);
+
+  const hintUnit = normalizeDimensionUnit(unitHint);
+  if (hintUnit) return convertDimensionToCm(numPart, hintUnit);
+
+  const hk = String(headerName ?? "").toLowerCase();
+  if (/\bmm\b|\(mm\)/.test(hk)) return convertDimensionToCm(numPart, "mm");
+  if (/\bin\b|inch|\(in\)/.test(hk)) return convertDimensionToCm(numPart, "in");
+  if (/\bft\b|feet|foot|\(ft\)/.test(hk)) return convertDimensionToCm(numPart, "ft");
+  return convertDimensionToCm(numPart, "cm");
+}
+
 export interface ParcelDimensions {
   weightGrams: number;
   lengthCm: number;
@@ -494,31 +633,13 @@ export interface ParcelDimensions {
   heightCm: number;
 }
 
-const SIZE_FT_RE = /(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(?:ft|feet)?/i;
-const SIZE_MM_CM_RE = /(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(cm|mm)/i;
-
 export function estimateSingleItemParcelDefaults(
   sizeLabel: string | null | undefined,
   paddingCm = 5
 ): { weight_g: number; length_cm: number; breadth_cm: number; height_cm: number } {
-  const lbl = String(sizeLabel ?? "");
-  let wCm = 60;
-  let lCm = 90;
-  const mmMatch = lbl.match(SIZE_MM_CM_RE);
-  const ftMatch = !mmMatch ? lbl.match(SIZE_FT_RE) : null;
-
-  if (mmMatch) {
-    const a = Number(mmMatch[1]);
-    const b = Number(mmMatch[2]);
-    const factor = mmMatch[3].toLowerCase() === "mm" ? 0.1 : 1;
-    lCm = Math.max(a, b) * factor;
-    wCm = Math.min(a, b) * factor;
-  } else if (ftMatch) {
-    const a = Number(ftMatch[1]);
-    const b = Number(ftMatch[2]);
-    lCm = Math.max(a, b) * 30.48;
-    wCm = Math.min(a, b) * 30.48;
-  }
+  const parsed = parseSizeDimensionsCm(sizeLabel);
+  const wCm = parsed ? parsed.width_cm : 60;
+  const lCm = parsed ? parsed.height_cm : 90;
   const areaSqFt = (lCm * wCm) / 929.03;
   return {
     weight_g: Math.max(850, Math.round(areaSqFt * 650 + 450)),
@@ -529,9 +650,11 @@ export function estimateSingleItemParcelDefaults(
 }
 
 /**
- * Computes real parcel dimensions & weight for Plusmark items, preferring explicit
- * variant weight/dimensions (`weight_g`, `length_cm`, `breadth_cm`, `height_cm`)
- * and falling back to size-label board estimates + box padding when unset.
+ * Computes real parcel dimensions & weight for Plusmark items:
+ * - Auto-fetches explicit variant weight & box dimensions (falling back to size-label estimates when unset)
+ * - Combines total weight across all items and quantities
+ * - Combines total stacked height across all items and quantities
+ * - Uses length & breadth from the single item with the largest 2D footprint size
  */
 export function estimateParcelForItems(
   items: {
@@ -554,50 +677,54 @@ export function estimateParcelForItems(
   }
 
   let totalWeightG = 0;
-  let maxL = 0;
-  let maxB = 0;
+  let largestArea = -1;
+  let largestMaxSide = -1;
+  let largestL = 0;
+  let largestB = 0;
   let totalH = 0;
-  let hasExplicitHeight = false;
 
   for (const item of items) {
     const qty = Math.max(1, Number(item.quantity) || 1);
     const est = estimateSingleItemParcelDefaults(item.variant_label, settings.packagePaddingCm);
 
-    const itemL =
-      item.length_cm && Number(item.length_cm) > 0
-        ? Math.round(Number(item.length_cm))
-        : item.variant_label
-          ? est.length_cm
-          : settings.defaultLengthCm;
-    const itemB =
-      item.breadth_cm && Number(item.breadth_cm) > 0
-        ? Math.round(Number(item.breadth_cm))
-        : item.variant_label
-          ? est.breadth_cm
-          : settings.defaultBreadthCm;
+    const hasL = item.length_cm !== null && item.length_cm !== undefined && Number(item.length_cm) > 0;
+    const hasB = item.breadth_cm !== null && item.breadth_cm !== undefined && Number(item.breadth_cm) > 0;
+    const hasH = item.height_cm !== null && item.height_cm !== undefined && Number(item.height_cm) > 0;
+    const hasW = item.weight_g !== null && item.weight_g !== undefined && Number(item.weight_g) > 0;
 
-    maxL = Math.max(maxL, itemL);
-    maxB = Math.max(maxB, itemB);
+    const itemL = hasL
+      ? Math.round(Number(item.length_cm) * 100) / 100
+      : item.variant_label
+        ? est.length_cm
+        : settings.defaultLengthCm;
+    const itemB = hasB
+      ? Math.round(Number(item.breadth_cm) * 100) / 100
+      : item.variant_label
+        ? est.breadth_cm
+        : settings.defaultBreadthCm;
+    const itemH = hasH
+      ? Math.round(Number(item.height_cm) * 100) / 100
+      : est.height_cm;
+    const itemW = hasW ? Number(item.weight_g) : est.weight_g;
 
-    if (item.height_cm && Number(item.height_cm) > 0) {
-      hasExplicitHeight = true;
-      totalH += Math.min(qty * Number(item.height_cm), 45);
-    } else {
-      totalH += Math.min(qty * 3.2, 24);
+    const area = itemL * itemB;
+    const maxSide = Math.max(itemL, itemB);
+    if (area > largestArea || (area === largestArea && maxSide > largestMaxSide)) {
+      largestArea = area;
+      largestMaxSide = maxSide;
+      largestL = itemL;
+      largestB = itemB;
     }
 
-    if (item.weight_g && Number(item.weight_g) > 0) {
-      totalWeightG += Number(item.weight_g) * qty;
-    } else {
-      totalWeightG += est.weight_g * qty;
-    }
+    totalH += itemH * qty;
+    totalWeightG += itemW * qty;
   }
 
   return {
     weightGrams: Math.max(500, Math.round(totalWeightG || settings.defaultWeightGrams)),
-    lengthCm: Math.max(15, maxL || settings.defaultLengthCm),
-    breadthCm: Math.max(15, maxB || settings.defaultBreadthCm),
-    heightCm: Math.max(4, Math.min(90, Math.round(hasExplicitHeight ? totalH : totalH + 3)))
+    lengthCm: Math.max(15, Math.round((largestL || settings.defaultLengthCm) * 100) / 100),
+    breadthCm: Math.max(15, Math.round((largestB || settings.defaultBreadthCm) * 100) / 100),
+    heightCm: Math.max(2, Math.round(totalH * 100) / 100)
   };
 }
 

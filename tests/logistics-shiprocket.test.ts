@@ -2,9 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveCheckoutPaymentChoice } from "../src/components/checkout/cart-support";
 import {
   DEFAULT_LOGISTICS_SETTINGS,
+  applyUnitToSizeLabel,
+  convertCmToUnit,
+  convertDimensionToCm,
+  convertGramsToUnit,
+  convertWeightToGrams,
   estimateParcelForItems,
   estimateSingleItemParcelDefaults,
   normalizeLogisticsSettings,
+  parseDimensionInputToCm,
+  parseSizeDimensionsCm,
+  parseWeightInputToGrams,
   selectCourierQuoteWithReason,
   type ServiceabilityQuote
 } from "../src/lib/logistics/types";
@@ -66,6 +74,46 @@ describe("Variant Shipping Weight & Package Box Dimensions", () => {
     expect(est.length_cm).toBe(96);
     expect(est.breadth_cm).toBe(66);
     expect(est.weight_g).toBeGreaterThan(2500);
+
+    const estIn = estimateSingleItemParcelDefaults("24 x 36 in");
+    expect(estIn.length_cm).toBe(96);
+    expect(estIn.breadth_cm).toBe(66);
+
+    const estMm = estimateSingleItemParcelDefaults("600 x 900 mm");
+    expect(estMm.length_cm).toBe(95);
+    expect(estMm.breadth_cm).toBe(65);
+  });
+
+  it("combines all item weights & heights while taking L x B from the single largest product", () => {
+    // Item 1: narrow long strip 150 x 40 cm (area 6000), H=5, W=2000, qty=1
+    // Item 2: square board 90 x 90 cm (area 8100 -> LARGEST footprint!), H=8, W=3500, qty=2
+    const combined = estimateParcelForItems(
+      [
+        { quantity: 1, weight_g: 2000, length_cm: 150, breadth_cm: 40, height_cm: 5 },
+        { quantity: 2, weight_g: 3500, length_cm: 90, breadth_cm: 90, height_cm: 8 }
+      ],
+      DEFAULT_LOGISTICS_SETTINGS
+    );
+    expect(combined.weightGrams).toBe(9000);
+    expect(combined.lengthCm).toBe(90);
+    expect(combined.breadthCm).toBe(90);
+    expect(combined.heightCm).toBe(21);
+  });
+
+  it("converts weight and box/size units accurately between g/kg and cm/mm/in/ft", () => {
+    expect(convertWeightToGrams(3.25, "kg")).toBe(3250);
+    expect(convertGramsToUnit(3250, "kg")).toBe(3.25);
+    expect(convertDimensionToCm(24, "in")).toBe(60.96);
+    expect(convertDimensionToCm(2, "ft")).toBe(60.96);
+    expect(convertDimensionToCm(950, "mm")).toBe(95);
+    expect(convertCmToUnit(95, "mm")).toBe(950);
+    expect(applyUnitToSizeLabel("60 x 90", "cm")).toBe("60 x 90 cm");
+    expect(applyUnitToSizeLabel("24 x 36 in", "cm")).toBe("24 x 36 in");
+    expect(parseSizeDimensionsCm("24 x 36 in")).toEqual({ width_cm: 61, height_cm: 91 });
+    expect(parseWeightInputToGrams("2.4", "kg", "Weight")).toBe(2400);
+    expect(parseWeightInputToGrams("750 g", "kg", "Weight")).toBe(750);
+    expect(parseDimensionInputToCm("36", "in", "Box L")).toBe(91.44);
+    expect(parseDimensionInputToCm("3 ft", "cm", "Box L")).toBe(91.44);
   });
 });
 

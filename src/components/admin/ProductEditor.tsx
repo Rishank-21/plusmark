@@ -41,11 +41,20 @@ import { COMPARE_CURATION_KEY, normalizeCompareCurationMap, type ProductCompareM
 import { PRODUCT_REVIEW_SETTINGS_KEY, isProductReviewsVisible, normalizeProductReviewSettings, toggleSlugInReviewSettings } from "@/lib/storefront-flags";
 import { PRODUCT_SEO_KEY, normalizeProductSeoMap } from "@/lib/seo-meta";
 import { ProductSeoMerchantPanel } from "@/components/admin/ProductSeoMerchantPanel";
+import { UnitNumberInput } from "@/components/admin/UnitNumberInput";
 import { calculateDiscountedPrice, computeDiscountPercent } from "@/lib/discount";
 import { type FrameTierId, getProduct, isInternalFrameTag } from "@/lib/catalog";
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
-import { estimateSingleItemParcelDefaults } from "@/lib/logistics/types";
+import {
+  DIMENSION_UNIT_OPTIONS,
+  WEIGHT_UNIT_OPTIONS,
+  applyUnitToSizeLabel,
+  estimateSingleItemParcelDefaults,
+  parseSizeDimensionsCm,
+  type DimensionUnit,
+  type WeightUnit
+} from "@/lib/logistics/types";
 import { classNames } from "@/lib/format";
 import { imageUrl, normalizeMediaInput } from "@/lib/media";
 import { useToast } from "@/state/toast";
@@ -138,8 +147,11 @@ export function ProductEditor({ slug }: { slug?: string }) {
     currentLinkedSlug: string | null;
   } | null>(null);
   const [customSizeLabel, setCustomSizeLabel] = useState("");
+  const [customSizeUnit, setCustomSizeUnit] = useState<DimensionUnit>("ft");
   const [customSizePrice, setCustomSizePrice] = useState("");
   const [customSizeStock, setCustomSizeStock] = useState("10");
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>("g");
+  const [boxUnit, setBoxUnit] = useState<DimensionUnit>("cm");
 
   useEffect(() => {
     const handleMutationPayload = (payload: { slug?: string; slugs?: string[]; tools?: string[] } | undefined) => {
@@ -592,16 +604,25 @@ export function ProductEditor({ slug }: { slug?: string }) {
     }
   };
 
-  const addCustomSizeVariant = (rawLabel: string, rawPrice: string, rawStock: string, rawMrp?: string) => {
-    const cleanLabel = rawLabel.trim();
-    if (!cleanLabel) {
-      toast.push("Enter a size name first (for example: 3 x 4 ft).", "error");
+  const addCustomSizeVariant = (
+    rawLabel: string,
+    rawPrice: string,
+    rawStock: string,
+    rawMrp?: string,
+    sizeUnit?: DimensionUnit
+  ) => {
+    const cleanInput = rawLabel.trim();
+    if (!cleanInput) {
+      toast.push("Enter a size name first (for example: 3 x 4 ft or 60 x 90 cm).", "error");
       return;
     }
+    const cleanLabel = sizeUnit ? applyUnitToSizeLabel(cleanInput, sizeUnit) : cleanInput;
     const existingSizeOpt = options.find((o) => o.kind === "size");
     const sizeAxisName = existingSizeOpt?.name || "Size";
     const otherActiveAxes = options.filter((o) => o.kind !== "size" && o.values.length > 0);
     const std = STANDARD_BOARD_SIZES.find((s) => s.label.toLowerCase() === cleanLabel.toLowerCase());
+    const parsedDim = parseSizeDimensionsCm(cleanLabel);
+    const estBox = estimateSingleItemParcelDefaults(cleanLabel);
     const cleanPrice = rawPrice.trim();
     const cleanMrp = (rawMrp ?? "").trim();
     const cleanStock = rawStock.trim();
@@ -613,7 +634,14 @@ export function ProductEditor({ slug }: { slug?: string }) {
           {
             name: "Size",
             kind: "size",
-            values: [{ value: cleanLabel, swatch_hex: "", width_cm: std ? String(std.width_cm) : "", height_cm: std ? String(std.height_cm) : "" }],
+            values: [
+              {
+                value: cleanLabel,
+                swatch_hex: "",
+                width_cm: std ? String(std.width_cm) : parsedDim ? String(parsedDim.width_cm) : "",
+                height_cm: std ? String(std.height_cm) : parsedDim ? String(parsedDim.height_cm) : ""
+              }
+            ],
             priceBy: {}
           },
           ...prev
@@ -624,7 +652,15 @@ export function ProductEditor({ slug }: { slug?: string }) {
         if (o.values.some((v) => v.value.trim().toLowerCase() === cleanLabel.toLowerCase())) return o;
         return {
           ...o,
-          values: [...o.values, { value: cleanLabel, swatch_hex: "", width_cm: std ? String(std.width_cm) : "", height_cm: std ? String(std.height_cm) : "" }]
+          values: [
+            ...o.values,
+            {
+              value: cleanLabel,
+              swatch_hex: "",
+              width_cm: std ? String(std.width_cm) : parsedDim ? String(parsedDim.width_cm) : "",
+              height_cm: std ? String(std.height_cm) : parsedDim ? String(parsedDim.height_cm) : ""
+            }
+          ]
         };
       });
     });
@@ -665,10 +701,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
             low_stock_threshold: "",
             pack_qty: "1",
             lead_time_days: "",
-            weight_g: String(estimateSingleItemParcelDefaults(cleanLabel).weight_g),
-            length_cm: String(estimateSingleItemParcelDefaults(cleanLabel).length_cm),
-            breadth_cm: String(estimateSingleItemParcelDefaults(cleanLabel).breadth_cm),
-            height_cm: String(estimateSingleItemParcelDefaults(cleanLabel).height_cm),
+            weight_g: String(estBox.weight_g),
+            length_cm: String(estBox.length_cm),
+            breadth_cm: String(estBox.breadth_cm),
+            height_cm: String(estBox.height_cm),
             image_public_id: ""
           }
         ];
@@ -708,10 +744,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
           low_stock_threshold: "",
           pack_qty: "1",
           lead_time_days: "",
-          weight_g: String(estimateSingleItemParcelDefaults(cleanLabel).weight_g),
-          length_cm: String(estimateSingleItemParcelDefaults(cleanLabel).length_cm),
-          breadth_cm: String(estimateSingleItemParcelDefaults(cleanLabel).breadth_cm),
-          height_cm: String(estimateSingleItemParcelDefaults(cleanLabel).height_cm),
+          weight_g: String(estBox.weight_g),
+          length_cm: String(estBox.length_cm),
+          breadth_cm: String(estBox.breadth_cm),
+          height_cm: String(estBox.height_cm),
           image_public_id: ""
         });
       }
@@ -1996,14 +2032,29 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </div>
             </div>
 
-            {/* Direct Add Custom Size + Price */}
-            <div className="mb-4 grid items-end gap-2.5 rounded-xl border border-line bg-page/70 p-3.5 sm:grid-cols-[1.5fr_1fr_0.8fr_auto]">
+            {/* Direct Add Custom Size + Unit + Price */}
+            <div className="mb-4 grid items-end gap-2.5 rounded-xl border border-line bg-page/70 p-3.5 sm:grid-cols-[1.4fr_0.55fr_0.9fr_0.7fr_auto]">
               <Input
                 label="Or add any custom size"
-                placeholder="e.g. 2.5 x 4 ft or 45 x 60 cm"
+                placeholder={`e.g. 2.5 x 4 (uses ${customSizeUnit})`}
                 value={customSizeLabel}
                 onChange={(e) => setCustomSizeLabel(e.target.value)}
               />
+              <label className="flex flex-col gap-1">
+                <span className="text-caption font-medium text-ink-soft">Size Unit</span>
+                <select
+                  aria-label="Custom size unit"
+                  value={customSizeUnit}
+                  onChange={(e) => setCustomSizeUnit(e.target.value as DimensionUnit)}
+                  className="h-10 rounded-xl border border-line-strong bg-surface px-2.5 text-body-sm text-ink focus:border-primary focus:outline-none"
+                >
+                  {DIMENSION_UNIT_OPTIONS.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <Input
                 label="Selling Price ₹ (optional)"
                 type="number"
@@ -2022,7 +2073,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
                 size="sm"
                 className="h-10 rounded-xl px-4"
                 onClick={() => {
-                  addCustomSizeVariant(customSizeLabel, customSizePrice, customSizeStock);
+                  addCustomSizeVariant(customSizeLabel, customSizePrice, customSizeStock, undefined, customSizeUnit);
                   setCustomSizeLabel("");
                   setCustomSizePrice("");
                 }}
@@ -2118,9 +2169,45 @@ export function ProductEditor({ slug }: { slug?: string }) {
               </p>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-line bg-surface p-2">
-                <p className="mb-1.5 px-1.5 text-[0.6875rem] text-muted">
-                  Parcel <strong>Wt (g)</strong> &amp; <strong>Box L × B × H (cm)</strong> are Admin-only for live Shiprocket / 3PL courier rates &amp; shipping labels.
-                </p>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1.5">
+                  <p className="text-[0.6875rem] text-muted">
+                    Parcel <strong>Wt ({weightUnit})</strong> &amp; <strong>Box L × B × H ({boxUnit})</strong> automatically feed Shiprocket / 3PL shipping calculations (combined weights + stacked heights + largest box L×B).
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 text-[0.6875rem]">
+                    <div className="inline-flex items-center gap-1 rounded-lg bg-page p-0.5 ring-1 ring-line">
+                      <span className="px-1.5 font-medium text-muted">Wt:</span>
+                      {WEIGHT_UNIT_OPTIONS.map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => setWeightUnit(u.id)}
+                          className={classNames(
+                            "rounded-md px-2 py-0.5 font-semibold transition-colors",
+                            weightUnit === u.id ? "bg-ink text-surface" : "text-muted hover:text-ink"
+                          )}
+                        >
+                          {u.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="inline-flex items-center gap-1 rounded-lg bg-page p-0.5 ring-1 ring-line">
+                      <span className="px-1.5 font-medium text-muted">Box:</span>
+                      {DIMENSION_UNIT_OPTIONS.map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => setBoxUnit(u.id)}
+                          className={classNames(
+                            "rounded-md px-2 py-0.5 font-semibold transition-colors",
+                            boxUnit === u.id ? "bg-ink text-surface" : "text-muted hover:text-ink"
+                          )}
+                        >
+                          {u.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
                 <table className="w-full min-w-[78rem] border-collapse text-body-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-caption uppercase text-muted">
@@ -2130,10 +2217,10 @@ export function ProductEditor({ slug }: { slug?: string }) {
                         `Selling ₹ (${PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})`,
                         "MRP ₹ (opt)",
                         "Disc %",
-                        "Wt (g)",
-                        "L (cm)",
-                        "B (cm)",
-                        "H (cm)",
+                        `Wt (${weightUnit})`,
+                        `L (${boxUnit})`,
+                        `B (${boxUnit})`,
+                        `H (${boxUnit})`,
                         "Cost ₹",
                         "Stock",
                         "Low at",
@@ -2172,10 +2259,50 @@ export function ProductEditor({ slug }: { slug?: string }) {
                               }}
                             />
                           </td>
-                          <td className="px-1 py-1.5"><input type="number" className="h-9 w-20 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" placeholder="g" value={String(v.weight_g)} onChange={(e) => patchVariant(i, { weight_g: e.target.value })} /></td>
-                          <td className="px-1 py-1.5"><input type="number" step="0.1" className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" placeholder="L" value={String(v.length_cm)} onChange={(e) => patchVariant(i, { length_cm: e.target.value })} /></td>
-                          <td className="px-1 py-1.5"><input type="number" step="0.1" className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" placeholder="B" value={String(v.breadth_cm)} onChange={(e) => patchVariant(i, { breadth_cm: e.target.value })} /></td>
-                          <td className="px-1 py-1.5"><input type="number" step="0.1" className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" placeholder="H" value={String(v.height_cm)} onChange={(e) => patchVariant(i, { height_cm: e.target.value })} /></td>
+                          <td className="px-1 py-1.5">
+                            <UnitNumberInput
+                              mode="weight"
+                              unit={weightUnit}
+                              canonicalValue={String(v.weight_g)}
+                              onCommitCanonical={(val) => patchVariant(i, { weight_g: val })}
+                              placeholder={weightUnit}
+                              ariaLabel={`Weight in ${weightUnit} for ${v.title || v.sku}`}
+                              className="h-9 w-20 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none"
+                            />
+                          </td>
+                          <td className="px-1 py-1.5">
+                            <UnitNumberInput
+                              mode="dimension"
+                              unit={boxUnit}
+                              canonicalValue={String(v.length_cm)}
+                              onCommitCanonical={(val) => patchVariant(i, { length_cm: val })}
+                              placeholder="L"
+                              ariaLabel={`Box length in ${boxUnit} for ${v.title || v.sku}`}
+                              className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none"
+                            />
+                          </td>
+                          <td className="px-1 py-1.5">
+                            <UnitNumberInput
+                              mode="dimension"
+                              unit={boxUnit}
+                              canonicalValue={String(v.breadth_cm)}
+                              onCommitCanonical={(val) => patchVariant(i, { breadth_cm: val })}
+                              placeholder="B"
+                              ariaLabel={`Box breadth in ${boxUnit} for ${v.title || v.sku}`}
+                              className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none"
+                            />
+                          </td>
+                          <td className="px-1 py-1.5">
+                            <UnitNumberInput
+                              mode="dimension"
+                              unit={boxUnit}
+                              canonicalValue={String(v.height_cm)}
+                              onCommitCanonical={(val) => patchVariant(i, { height_cm: val })}
+                              placeholder="H"
+                              ariaLabel={`Box height in ${boxUnit} for ${v.title || v.sku}`}
+                              className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none"
+                            />
+                          </td>
                           <td className="px-1 py-1.5"><input type="number" step="0.01" className="h-9 w-20 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" value={v.cost_inr} onChange={(e) => patchVariant(i, { cost_inr: e.target.value })} /></td>
                           <td className="px-1 py-1.5"><input type="number" className="h-9 w-20 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" value={v.stock} onChange={(e) => patchVariant(i, { stock: e.target.value })} /></td>
                           <td className="px-1 py-1.5"><input type="number" className="h-9 w-16 rounded-lg border border-line-strong bg-page px-2 focus:border-primary focus:bg-surface focus:outline-none" value={v.low_stock_threshold} onChange={(e) => patchVariant(i, { low_stock_threshold: e.target.value })} /></td>

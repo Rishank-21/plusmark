@@ -171,6 +171,9 @@ function makeFixtureDataset(): CatalogExcelDataset {
         compare_at_inr: 2999,
         stock: 8,
         weight_g: 5400,
+        length_cm: 127,
+        breadth_cm: 96,
+        height_cm: 6,
         pack_qty: 1,
         available: true,
         sort_order: 2
@@ -186,6 +189,9 @@ function makeFixtureDataset(): CatalogExcelDataset {
         compare_at_inr: 1099,
         stock: 20,
         weight_g: 1600,
+        length_cm: 66,
+        breadth_cm: 36,
+        height_cm: 6,
         pack_qty: 1,
         available: true,
         sort_order: 1
@@ -244,6 +250,10 @@ describe("Catalog Excel Export & Round-Trip Import", () => {
     expect(sheet1Xml).toMatch(/<autoFilter ref="A1:[A-Z]+9"\/>/);
     expect(sheet1Xml).toContain('<row r="4" ht="11"');
     expect(sheet1Xml).toContain('<row r="6" ht="15"');
+    expect(sheet1Xml).toContain("<dataValidations");
+    expect(sheet1Xml).toContain("&quot;g,kg&quot;");
+    expect(sheet1Xml).toContain("&quot;cm,mm,in,ft&quot;");
+    expect(sheet1Xml).toContain("&quot;ft,cm,mm,in&quot;");
     expect(wbXml).toContain("_xlnm._FilterDatabase");
     expect(wbXml).toContain("officeDocument/2006/relationships");
     expect(stylesXml).toContain('rgb="FF2563EB"'); // Notice Board Blue
@@ -282,31 +292,46 @@ describe("Catalog Excel Export & Round-Trip Import", () => {
     blueNoticeRow["Available Colours"] = "Blue, Green, Maroon, Red";
     blueNoticeRow["Feature 1"] = "Surface: Super fine luxury velvet";
 
+    // Update weight in kg & box dimensions in inches via unit columns
+    blueNoticeRow["Weight"] = "4.2";
+    blueNoticeRow["Weight Unit"] = "kg";
+    blueNoticeRow["Box L"] = "38";
+    blueNoticeRow["Box B"] = "26";
+    blueNoticeRow["Box H"] = "2.5";
+    blueNoticeRow["Box Unit"] = "in";
+
     // Reclassify Metallic Chalk Board into Deluxe Standard? No, test known Series -> Eco Premium
     const chalkRow = rows.find((r) => r["Product Slug"] === "metallic-premium-chalk-board")!;
     chalkRow["Series"] = "Eco Premium";
     chalkRow["Published"] = "No";
 
-    // Add a brand new size row to existing product & a brand new product row
+    // Add a brand new size row to existing product (using legacy Weight header style too) & a brand new product with explicit Size/Weight/Box units
     rows.push({
       ...rows[0],
       Series: "Metallic Premium",
       Category: "White Boards",
-      Size: "4 x 6 ft",
+      Size: "4 x 6",
+      "Size Unit": "ft",
       "Product Name": "Metallic Premium Non-Magnetic White Board",
       SKU: "PM-MP-WHI-4X6",
       "Product Slug": "metallic-premium-white-board",
       "Price with GST (INR)": "3899",
       "MRP (INR)": "4499",
       Stock: "5",
-      "Weight (g)": "9200"
+      Weight: "9.2",
+      "Weight Unit": "kg",
+      "Box L": "188",
+      "Box B": "127",
+      "Box H": "8",
+      "Box Unit": "cm"
     });
 
     rows.push({
       ...rows[0],
       Series: "Eco Premium",
       Category: "White Boards",
-      Size: "2 x 3 ft",
+      Size: "60 x 90",
+      "Size Unit": "cm",
       "Product Name": "Eco Premium Designer White Board",
       "Product Slug": "eco-premium-designer-white-board",
       SKU: "PM-EPD-2X3",
@@ -317,13 +342,26 @@ describe("Catalog Excel Export & Round-Trip Import", () => {
       "Price with GST (INR)": "1399",
       "MRP (INR)": "1699",
       Stock: "10",
-      "Weight (g)": "3100",
+      Weight: "3100",
+      "Weight Unit": "g",
+      "Box L": "950",
+      "Box B": "650",
+      "Box H": "60",
+      "Box Unit": "mm",
       "Feature 1": "Style: Ultra-slim frame"
     });
 
     const plan = planCatalogImport(tables, dataset);
 
-    expect(plan.variantUpdates.some((v) => v.sku === "PM-EP-NOT-2X3" && v.newPriceInr === 1449 && v.newStock === 22)).toBe(true);
+    const nbUpdate = plan.variantUpdates.find((v) => v.sku === "PM-EP-NOT-2X3");
+    expect(nbUpdate).toBeDefined();
+    expect(nbUpdate?.newPriceInr).toBe(1449);
+    expect(nbUpdate?.newStock).toBe(22);
+    expect(nbUpdate?.newWeightG).toBe(4200);
+    expect(nbUpdate?.newLengthCm).toBe(96.52);
+    expect(nbUpdate?.newBreadthCm).toBe(66.04);
+    expect(nbUpdate?.newHeightCm).toBe(6.35);
+
     const nbProdPatch = plan.productUpdates.find((p) => p.productSlug === "eco-premium-notice-board");
     expect(nbProdPatch?.changedFields).toEqual(expect.arrayContaining(["features", "colours"]));
     expect(nbProdPatch?.coloursUpdate?.map((c) => c.value)).toEqual(["Blue", "Green", "Maroon", "Red"]);
@@ -334,9 +372,17 @@ describe("Catalog Excel Export & Round-Trip Import", () => {
 
     expect(plan.newVariants.length).toBe(1);
     expect(plan.newVariants[0].sku).toBe("PM-MP-WHI-4X6");
+    expect(plan.newVariants[0].size).toBe("4 x 6 ft");
+    expect(plan.newVariants[0].weightG).toBe(9200);
+    expect(plan.newVariants[0].lengthCm).toBe(188);
 
     expect(plan.newProducts.length).toBe(1);
     expect(plan.newProducts[0].slug).toBe("eco-premium-designer-white-board");
+    expect(plan.newProducts[0].variants[0].size).toBe("60 x 90 cm");
+    expect(plan.newProducts[0].variants[0].weightG).toBe(3100);
+    expect(plan.newProducts[0].variants[0].lengthCm).toBe(95);
+    expect(plan.newProducts[0].variants[0].breadthCm).toBe(65);
+    expect(plan.newProducts[0].variants[0].heightCm).toBe(6);
     expect(plan.newProducts[0].specs).toEqual([{ label: "Style", value: "Ultra-slim frame" }]);
   });
 });

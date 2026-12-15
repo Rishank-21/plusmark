@@ -25,11 +25,20 @@ interface DueOrderBundle {
     name: string;
     sku?: string;
     quantity: number;
+    variant_id?: string | null;
     variant_label?: string;
     unit_price_inr?: number;
     line_total_inr?: number;
     hsn_code?: string;
   }[];
+}
+
+interface VariantDimRow {
+  id: string;
+  weight_g?: number | null;
+  length_cm?: number | null;
+  breadth_cm?: number | null;
+  height_cm?: number | null;
 }
 
 function cleanPhone(raw: string | undefined, fb: string): string {
@@ -41,9 +50,21 @@ function addDays(days: number): string {
   return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+function parseLabelSizeCm(lbl: string): { lCm: number; bCm: number } | null {
+  const m = lbl.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(mm|millimeters?|cm|centimeters?|in(?:ch(?:es)?)?|ft|feet|foot|["'])?/i);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return null;
+  const u = (m[3] || "").toLowerCase();
+  const factor = u.startsWith("mm") ? 0.1 : u.startsWith("cm") ? 1 : (u.startsWith("in") || u === "\"") ? 2.54 : 30.48;
+  return { lCm: Math.max(a, b) * factor, bCm: Math.min(a, b) * factor };
+}
+
 function estimateParcel(
   items: DueOrderBundle["items"],
-  settings: Record<string, unknown>
+  settings: Record<string, unknown>,
+  boxByVar: Map<string, VariantDimRow>
 ): { weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number } {
   const defL = Number(settings.defaultLengthCm) || 95;
   const defB = Number(settings.defaultBreadthCm) || 65;
@@ -52,34 +73,55 @@ function estimateParcel(
   const pad = Number(settings.packagePaddingCm) || 5;
   if (!items || items.length === 0) return { weightGrams: defW, lengthCm: defL, breadthCm: defB, heightCm: defH };
 
-  let w = 0, maxL = 0, maxB = 0, h = 0;
+  let totalWeightG = 0;
+  let largestArea = -1;
+  let largestMaxSide = -1;
+  let largestL = 0;
+  let largestB = 0;
+  let totalH = 0;
+
   for (const it of items) {
     const qty = Math.max(1, Number(it.quantity) || 1);
-    const lbl = String(it.variant_label ?? "");
-    const m = lbl.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/i);
-    const lCm = m ? Math.max(Number(m[1]), Number(m[2])) * 30.48 : defL;
-    const bCm = m ? Math.min(Number(m[1]), Number(m[2])) * 30.48 : defB;
-    maxL = Math.max(maxL, Math.round(lCm + pad));
-    maxB = Math.max(maxB, Math.round(bCm + pad));
-    h += Math.min(qty * 3.2, 24);
-    const sqFt = (lCm * bCm) / 929.03;
-    w += Math.max(850, Math.round(sqFt * 650 + 450)) * qty;
+    const box = it.variant_id ? boxByVar.get(it.variant_id) : undefined;
+    const parsed = parseLabelSizeCm(String(it.variant_label ?? ""));
+    const estL = parsed ? Math.max(15, Math.round(parsed.lCm + pad)) : defL;
+    const estB = parsed ? Math.max(15, Math.round(parsed.bCm + pad)) : defB;
+    const estSqFt = parsed ? (parsed.lCm * parsed.bCm) / 929.03 : (60 * 90) / 929.03;
+    const estW = Math.max(850, Math.round(estSqFt * 650 + 450));
+
+    const itemL = box?.length_cm && Number(box.length_cm) > 0 ? Number(box.length_cm) : estL;
+    const itemB = box?.breadth_cm && Number(box.breadth_cm) > 0 ? Number(box.breadth_cm) : estB;
+    const itemH = box?.height_cm && Number(box.height_cm) > 0 ? Number(box.height_cm) : 6;
+    const itemW = box?.weight_g && Number(box.weight_g) > 0 ? Number(box.weight_g) : estW;
+
+    const area = itemL * itemB;
+    const maxSide = Math.max(itemL, itemB);
+    if (area > largestArea || (area === largestArea && maxSide > largestMaxSide)) {
+      largestArea = area;
+      largestMaxSide = maxSide;
+      largestL = itemL;
+      largestB = itemB;
+    }
+
+    totalH += itemH * qty;
+    totalWeightG += itemW * qty;
   }
+
   return {
-    weightGrams: Math.max(500, Math.round(w || defW)),
-    lengthCm: Math.max(15, maxL || defL),
-    breadthCm: Math.max(15, maxB || defB),
-    heightCm: Math.max(4, Math.min(90, Math.round(h + 3)))
+    weightGrams: Math.max(500, Math.round(totalWeightG || defW)),
+    lengthCm: Math.max(15, Math.round((largestL || defL) * 100) / 100),
+    breadthCm: Math.max(15, Math.round((largestB || defB) * 100) / 100),
+    heightCm: Math.max(2, Math.round(totalH * 100) / 100)
   };
 }
 
 // deno-lint-ignore no-explicit-any
-async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: Record<string, unknown>) {
+async function dispatchSingleOrder(bundle: DueOrderBundle, prov: any, settings: Record<string, unknown>, boxByVar: Map<string, VariantDimRow>) {
   const o = bundle.order;
   const addr = o.shipping_address ?? {};
   const dropPin = String(addr.pincode ?? "").trim();
   const originPin = String(settings.pincode ?? "382405").trim();
-  const parcel = estimateParcel(bundle.items ?? [], settings);
+  const parcel = estimateParcel(bundle.items ?? [], settings, boxByVar);
   const weightKg = Math.max(0.5, Math.round((parcel.weightGrams / 1000) * 100) / 100);
   const creds = (prov.credentials ?? {}) as Record<string, string>;
   const adapter = String(prov.adapter_type || prov.id || "custom");
@@ -384,12 +426,35 @@ Deno.serve(async (req) => {
   const preferredId = String(settings.defaultProvider ?? "shiprocket");
   const primaryProv = providers.find((p) => p.id === preferredId) ?? providers[0];
 
+  const allVarIds = Array.from(
+    new Set(
+      dueOrders.flatMap((b) => (b.items ?? []).map((it) => it.variant_id).filter(Boolean) as string[])
+    )
+  );
+  const boxByVar = new Map<string, VariantDimRow>();
+  if (allVarIds.length > 0) {
+    const dimRes = await db
+      .from("product_variants")
+      .select("id,weight_g,length_cm,breadth_cm,height_cm")
+      .in("id", allVarIds);
+    if (!dimRes.error) {
+      for (const r of (dimRes.data ?? []) as VariantDimRow[]) {
+        boxByVar.set(r.id, r);
+      }
+    } else {
+      const wtRes = await db.from("product_variants").select("id,weight_g").in("id", allVarIds);
+      for (const r of (wtRes.data ?? []) as VariantDimRow[]) {
+        boxByVar.set(r.id, r);
+      }
+    }
+  }
+
   let assigned = 0;
   let failed = 0;
 
   for (const bundle of dueOrders) {
     try {
-      const booked = await dispatchSingleOrder(bundle, primaryProv, settings);
+      const booked = await dispatchSingleOrder(bundle, primaryProv, settings, boxByVar);
       await db.rpc("complete_auto_dispatch_order", {
         p_order_id: bundle.order.id,
         p_ok: true,

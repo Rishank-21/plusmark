@@ -31,6 +31,12 @@ interface VariantUpdatePreview {
   newStock: number;
   oldWeightG: number | null;
   newWeightG: number | null;
+  oldLengthCm?: number | null;
+  newLengthCm?: number | null;
+  oldBreadthCm?: number | null;
+  newBreadthCm?: number | null;
+  oldHeightCm?: number | null;
+  newHeightCm?: number | null;
 }
 
 interface NewVariantPreview {
@@ -257,10 +263,10 @@ export function AdminPriceImportModal({
             <FileSpreadsheet className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
             <div>
               <p className="font-semibold text-ink">
-                Structured Catalog Workbook (.xlsx with AutoFilter &amp; Colour Bands)
+                Structured Catalog Workbook (.xlsx with AutoFilter, Unit Dropdowns &amp; Colour Bands)
               </p>
               <p className="text-muted">
-                Grouped by Series &rarr; Category &rarr; Size &rarr; Product Name with all attributes, filterable features, and Notice/Pin-Up Board colour rows highlighted in their exact cloth colour.
+                Grouped by Series &rarr; Category &rarr; Size &rarr; Product Name with Size Unit (ft/cm/mm/in), Weight &amp; Weight Unit (g/kg), Box L×B×H &amp; Box Unit (cm/mm/in/ft), filterable features, and Notice/Pin-Up Board colour rows.
               </p>
             </div>
           </div>
@@ -417,6 +423,7 @@ export function AdminPriceImportModal({
                       <th className="px-2 py-1 font-medium">MRP</th>
                       <th className="px-2 py-1 font-medium">Stock</th>
                       <th className="px-2 py-1 font-medium">Weight</th>
+                      <th className="px-2 py-1 font-medium">Box (cm)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -449,7 +456,16 @@ export function AdminPriceImportModal({
                           )}
                         </td>
                         <td className="px-2 py-1.5 tabular-nums text-muted">
-                          {c.newWeightG !== null ? `${c.newWeightG} g` : "—"}
+                          {c.newWeightG !== null
+                            ? c.newWeightG >= 1000
+                              ? `${c.newWeightG} g (${Math.round((c.newWeightG / 1000) * 100) / 100} kg)`
+                              : `${c.newWeightG} g`
+                            : "—"}
+                        </td>
+                        <td className="px-2 py-1.5 tabular-nums text-muted">
+                          {c.newLengthCm || c.newBreadthCm || c.newHeightCm
+                            ? `${c.newLengthCm ?? "—"}×${c.newBreadthCm ?? "—"}×${c.newHeightCm ?? "—"}`
+                            : "—"}
                         </td>
                       </tr>
                     ))}

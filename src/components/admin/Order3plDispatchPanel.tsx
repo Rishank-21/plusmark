@@ -142,10 +142,17 @@ export function Order3plDispatchPanel({
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [showParcelEdit, setShowParcelEdit] = useState(false);
+  const [parcelCustomized, setParcelCustomized] = useState(false);
+  const [parcelAutoLoaded, setParcelAutoLoaded] = useState(false);
   const [weightKg, setWeightKg] = useState("3.5");
   const [lengthCm, setLengthCm] = useState("95");
   const [breadthCm, setBreadthCm] = useState("65");
   const [heightCm, setHeightCm] = useState("8");
+
+  useEffect(() => {
+    setParcelCustomized(false);
+    setParcelAutoLoaded(false);
+  }, [orderId]);
   const [schedulePickup, setSchedulePickup] = useState(true);
   const [loadingRates, setLoadingRates] = useState(false);
   const [bookingKey, setBookingKey] = useState<string | null>(null);
@@ -181,6 +188,7 @@ export function Order3plDispatchPanel({
     setLoadingRates(true);
     setPickerOpen(true);
     try {
+      const sendCustom = useCustomParcel || parcelCustomized;
       const res = await adminFetchJson<{
         parcel: ParcelDimensions;
         pincodeInfo?: typeof pincodeInfo;
@@ -190,13 +198,14 @@ export function Order3plDispatchPanel({
         errors: ProviderQuoteError[];
       }>("/api/admin/logistics/rates", {
         method: "POST",
-        body: JSON.stringify(useCustomParcel ? { orderId, parcel: buildParcel() } : { orderId })
+        body: JSON.stringify(sendCustom ? { orderId, parcel: buildParcel() } : { orderId })
       });
-      if (res.parcel && !useCustomParcel) {
+      if (res.parcel && !sendCustom) {
         setWeightKg((res.parcel.weightGrams / 1000).toFixed(2));
         setLengthCm(String(res.parcel.lengthCm));
         setBreadthCm(String(res.parcel.breadthCm));
         setHeightCm(String(res.parcel.heightCm));
+        setParcelAutoLoaded(true);
       }
       setPincodeInfo(res.pincodeInfo ?? null);
       setRealBookingByProvider(res.realBookingByProvider ?? {});
@@ -259,7 +268,7 @@ export function Order3plDispatchPanel({
             provider,
             courierCode,
             serviceName,
-            parcel: buildParcel(),
+            ...(parcelCustomized ? { parcel: buildParcel() } : {}),
             schedulePickup,
             ...(pendingShiprocketOrder?.id && provider === "shiprocket" ? { shipmentId: pendingShiprocketOrder.id } : {})
           })
@@ -300,7 +309,7 @@ export function Order3plDispatchPanel({
           orderId,
           provider: "shiprocket",
           orderOnly: true,
-          parcel: buildParcel()
+          ...(parcelCustomized ? { parcel: buildParcel() } : {})
         })
       });
       if (res.orderSync) setFetchedOrderSync(res.orderSync);
@@ -781,7 +790,7 @@ export function Order3plDispatchPanel({
                   >
                     <SlidersHorizontal className="size-3" aria-hidden />
                     <span>
-                      {weightKg} kg · {lengthCm}×{breadthCm}×{heightCm} cm · {schedulePickup ? "Pickup ON" : "Pickup OFF"}
+                      {parcelAutoLoaded || parcelCustomized ? `${weightKg} kg · ${lengthCm}×${breadthCm}×${heightCm} cm` : "Auto parcel (click to edit)"} · {schedulePickup ? "Pickup ON" : "Pickup OFF"}
                     </span>
                   </button>
                 </div>
@@ -826,7 +835,10 @@ export function Order3plDispatchPanel({
                       type="number"
                       step="0.1"
                       value={weightKg}
-                      onChange={(e) => setWeightKg(e.target.value)}
+                      onChange={(e) => {
+                        setParcelCustomized(true);
+                        setWeightKg(e.target.value);
+                      }}
                       className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
                     />
                   </label>
@@ -834,8 +846,12 @@ export function Order3plDispatchPanel({
                     <span className="text-[0.6875rem] font-medium text-muted">Length (cm)</span>
                     <input
                       type="number"
+                      step="0.1"
                       value={lengthCm}
-                      onChange={(e) => setLengthCm(e.target.value)}
+                      onChange={(e) => {
+                        setParcelCustomized(true);
+                        setLengthCm(e.target.value);
+                      }}
                       className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
                     />
                   </label>
@@ -843,8 +859,12 @@ export function Order3plDispatchPanel({
                     <span className="text-[0.6875rem] font-medium text-muted">Breadth (cm)</span>
                     <input
                       type="number"
+                      step="0.1"
                       value={breadthCm}
-                      onChange={(e) => setBreadthCm(e.target.value)}
+                      onChange={(e) => {
+                        setParcelCustomized(true);
+                        setBreadthCm(e.target.value);
+                      }}
                       className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
                     />
                   </label>
@@ -852,20 +872,38 @@ export function Order3plDispatchPanel({
                     <span className="text-[0.6875rem] font-medium text-muted">Height (cm)</span>
                     <input
                       type="number"
+                      step="0.1"
                       value={heightCm}
-                      onChange={(e) => setHeightCm(e.target.value)}
+                      onChange={(e) => {
+                        setParcelCustomized(true);
+                        setHeightCm(e.target.value);
+                      }}
                       className="h-8 rounded-lg border border-line-strong bg-surface px-2.5 text-caption"
                     />
                   </label>
-                  <label className="flex items-end gap-2 pb-1.5 text-caption text-ink">
-                    <input
-                      type="checkbox"
-                      checked={schedulePickup}
-                      onChange={(e) => setSchedulePickup(e.target.checked)}
-                      className="accent-[rgb(var(--c-primary))]"
-                    />
-                    Schedule pickup
-                  </label>
+                  <div className="flex flex-wrap items-end justify-between gap-2 pb-1.5 text-caption text-ink">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={schedulePickup}
+                        onChange={(e) => setSchedulePickup(e.target.checked)}
+                        className="accent-[rgb(var(--c-primary))]"
+                      />
+                      Schedule pickup
+                    </label>
+                    {parcelCustomized && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setParcelCustomized(false);
+                          void checkRates(false);
+                        }}
+                        className="text-[0.6875rem] font-medium text-primary underline"
+                      >
+                        Reset Auto
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 

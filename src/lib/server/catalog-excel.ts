@@ -1,10 +1,17 @@
+import {
+  detectSizeUnit,
+  type DimensionUnit,
+  type WeightUnit
+} from "@/lib/logistics/types";
 import { swatchHexForColour } from "@/lib/product-colours";
 import {
   buildXlsxBuffer,
+  columnIndexToLetters,
   readableTextHexForBg,
   type CellStyleSpec,
   type StyledCell,
-  type StyledWorksheet
+  type StyledWorksheet,
+  type WorksheetListValidation
 } from "@/lib/server/xlsx-writer";
 
 export interface CatalogSeriesRecord {
@@ -42,6 +49,9 @@ export interface CatalogVariantRecord {
   compare_at_inr: number | string | null;
   stock: number | null;
   weight_g: number | null;
+  length_cm?: number | null;
+  breadth_cm?: number | null;
+  height_cm?: number | null;
   pack_qty: number;
   available: boolean;
   sort_order: number | null;
@@ -92,6 +102,7 @@ export interface CatalogExportRow {
   categoryName: string;
   boardType: string;
   size: string;
+  sizeUnit: string;
   productName: string;
   colour: string;
   colourHex: string | null;
@@ -109,6 +120,11 @@ export interface CatalogExportRow {
   mrpInr: number | null;
   stock: number;
   weightG: number | null;
+  weightUnit: WeightUnit;
+  lengthCm: number | null;
+  breadthCm: number | null;
+  heightCm: number | null;
+  boxUnit: DimensionUnit;
   hsnCode: string;
   gstRate: number;
   moq: number;
@@ -353,6 +369,9 @@ export function buildSortedCatalogExportRows(dataset: CatalogExcelDataset): {
               compare_at_inr: null,
               stock: 0,
               weight_g: null,
+              length_cm: null,
+              breadth_cm: null,
+              height_cm: null,
               pack_qty: 1,
               available: true,
               sort_order: 0
@@ -361,6 +380,7 @@ export function buildSortedCatalogExportRows(dataset: CatalogExcelDataset): {
 
     for (const v of variantsToEmit) {
       const sizeStr = (v.options?.Size ?? v.title ?? "Standard").trim();
+      const sizeUnit = detectSizeUnit(sizeStr) ?? "";
       const colourTargets =
         sortedColours.length > 0 ? sortedColours : [{ value: "", swatch_hex: null }];
 
@@ -372,6 +392,7 @@ export function buildSortedCatalogExportRows(dataset: CatalogExcelDataset): {
           categoryName,
           boardType: prod.board_type,
           size: sizeStr,
+          sizeUnit,
           productName: prod.name,
           colour: col.value,
           colourHex: col.value ? excelColourFill(col.value, col.swatch_hex) : null,
@@ -389,6 +410,11 @@ export function buildSortedCatalogExportRows(dataset: CatalogExcelDataset): {
           mrpInr: toNum(v.compare_at_inr),
           stock: Math.round(Number(v.stock ?? 0)),
           weightG: v.weight_g === null || v.weight_g === undefined ? null : Math.round(Number(v.weight_g)),
+          weightUnit: "g",
+          lengthCm: toNum(v.length_cm),
+          breadthCm: toNum(v.breadth_cm),
+          heightCm: toNum(v.height_cm),
+          boxUnit: "cm",
           hsnCode: prod.hsn_code ?? "",
           gstRate: toNum(prod.gst_rate) ?? 18,
           moq: prod.minimum_order_quantity ?? 1,
@@ -423,6 +449,7 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
     "Series",
     "Category",
     "Size",
+    "Size Unit",
     "Product Name",
     "Colour",
     "SKU",
@@ -439,7 +466,12 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
     "Price with GST (INR)",
     "MRP (INR)",
     "Stock",
-    "Weight (g)",
+    "Weight",
+    "Weight Unit",
+    "Box L",
+    "Box B",
+    "Box H",
+    "Box Unit",
     "HSN Code",
     "GST Rate (%)",
     "MOQ",
@@ -535,7 +567,7 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
       topBorderHex
     };
 
-    const numStyle = (fmt: "inr" | "int" | "percent"): CellStyleSpec => ({
+    const numStyle = (fmt: "inr" | "int" | "decimal" | "percent"): CellStyleSpec => ({
       ...baseStyle,
       hAlign: "right",
       numFmt: fmt
@@ -552,6 +584,7 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
       { value: r.seriesName, style: seriesCellStyle },
       { value: r.categoryName, style: { ...baseStyle, bold: true } },
       { value: r.size, style: { ...baseStyle, bold: true } },
+      { value: r.sizeUnit, style: centerStyle },
       { value: r.productName, style: { ...baseStyle, bold: true } },
       { value: r.colour || "—", style: centerStyle },
       { value: r.sku, style: baseStyle },
@@ -568,7 +601,12 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
       { value: r.priceInr, style: numStyle("inr") },
       { value: r.mrpInr, style: numStyle("inr") },
       { value: r.stock, style: numStyle("int") },
-      { value: r.weightG, style: numStyle("int") },
+      { value: r.weightG, style: numStyle("decimal") },
+      { value: r.weightUnit, style: centerStyle },
+      { value: r.lengthCm, style: numStyle("decimal") },
+      { value: r.breadthCm, style: numStyle("decimal") },
+      { value: r.heightCm, style: numStyle("decimal") },
+      { value: r.boxUnit, style: centerStyle },
       { value: r.hsnCode, style: centerStyle },
       { value: r.gstRate, style: numStyle("percent") },
       { value: r.moq, style: numStyle("int") },
@@ -587,12 +625,34 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
     sheetRows.push({ height: 22, cells });
   }
 
+  const valEndRow = Math.max(sheetRows.length + 250, 500);
+  const colValidation = (headerName: string, options: string[]): WorksheetListValidation | null => {
+    const idx = headers.indexOf(headerName);
+    if (idx < 0) return null;
+    const colLetter = columnIndexToLetters(idx);
+    return { sqref: `${colLetter}2:${colLetter}${valEndRow}`, options };
+  };
+  const validations = [
+    colValidation("Size Unit", ["ft", "cm", "mm", "in"]),
+    colValidation("Board Type", ["non-magnetic", "magnetic", "ceramic", "n/a"]),
+    colValidation("Surface Kind", ["marker", "chalk", "pin-up", "other"]),
+    colValidation("Price Mode", ["fixed", "on_request"]),
+    colValidation("Weight Unit", ["g", "kg"]),
+    colValidation("Box Unit", ["cm", "mm", "in", "ft"]),
+    colValidation("Magnetic", ["Yes", "No"]),
+    colValidation("Double Sided", ["Yes", "No"]),
+    colValidation("Published", ["Yes", "No"]),
+    colValidation("Featured", ["Yes", "No"]),
+    colValidation("Enquiry Only", ["Yes", "No"])
+  ].filter((v): v is WorksheetListValidation => Boolean(v));
+
   const catalogSheet: StyledWorksheet = {
     name: "Catalog",
     freezeTopRow: true,
     autoFilter: true,
+    validations,
     columnWidths: [
-      18, 26, 14, 34, 13, 21, 34, 15, 13, 10, 12, 30, 28, 24, 22, 12, 16, 14, 9, 12, 12, 11, 8, 10, 10, 10, 12, 38,
+      18, 26, 14, 10, 34, 13, 21, 34, 15, 13, 10, 12, 30, 28, 24, 22, 12, 16, 14, 9, 11, 11, 9, 9, 9, 10, 12, 11, 8, 10, 10, 10, 12, 38,
       ...Array.from({ length: maxFeatures }, () => 30),
       32,
       36,
@@ -670,7 +730,16 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
         { value: "Import Tips", style: { fillHex: "#FEF3C7", textHex: "#78350F", bold: true } },
         { value: "Surface Kinds", style: { fillHex: "#FEF3C7", textHex: "#78350F" } },
         { value: "marker, chalk, pin-up, other", style: { fillHex: "#FEF3C7", textHex: "#78350F" } },
-        { value: "Edit any price, MRP, stock, weight, series, category, colours, specs or add new rows, then re-import in Admin -> Products.", style: { fillHex: "#FEF3C7", textHex: "#78350F" } }
+        { value: "Edit any price, MRP, stock, weight, box L/B/H, series, category, colours, specs or add new rows, then re-import in Admin -> Products.", style: { fillHex: "#FEF3C7", textHex: "#78350F" } }
+      ]
+    },
+    {
+      height: 24,
+      cells: [
+        { value: "Unit Dropdowns", style: { fillHex: "#E0F2FE", textHex: "#075985", bold: true } },
+        { value: "Size / Weight / Box Units", style: { fillHex: "#E0F2FE", textHex: "#075985" } },
+        { value: "Size Unit: ft/cm/mm/in | Weight Unit: g/kg | Box Unit: cm/mm/in/ft", style: { fillHex: "#E0F2FE", textHex: "#075985" } },
+        { value: "Pick any unit from the cell dropdowns when editing or creating products; importer automatically converts all weights & dimensions into Shipping Engine metrics.", style: { fillHex: "#E0F2FE", textHex: "#075985" } }
       ]
     }
   ];

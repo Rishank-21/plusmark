@@ -37,7 +37,7 @@ export async function fetchCatalogExcelDataset(
       .limit(3000),
     client
       .from("product_variants")
-      .select("id,product_id,sku,title,options,price_mode,price_inr,compare_at_inr,stock,weight_g,pack_qty,available,sort_order")
+      .select("id,product_id,sku,title,options,price_mode,price_inr,compare_at_inr,stock,weight_g,length_cm,breadth_cm,height_cm,pack_qty,available,sort_order")
       .eq("pack_qty", 1)
       .order("sort_order")
       .limit(10000)
@@ -47,10 +47,29 @@ export async function fetchCatalogExcelDataset(
   if (catRes.error) throw new Error(catRes.error.message);
   if (prodRes.error) throw new Error(prodRes.error.message);
   if (optRes.error) throw new Error(optRes.error.message);
-  if (varRes.error) throw new Error(varRes.error.message);
+  let varData = varRes.data;
+  if (varRes.error) {
+    if (/length_cm|breadth_cm|height_cm/i.test(varRes.error.message)) {
+      const fbVarRes = await client
+        .from("product_variants")
+        .select("id,product_id,sku,title,options,price_mode,price_inr,compare_at_inr,stock,weight_g,pack_qty,available,sort_order")
+        .eq("pack_qty", 1)
+        .order("sort_order")
+        .limit(10000);
+      if (fbVarRes.error) throw new Error(fbVarRes.error.message);
+      varData = (fbVarRes.data ?? []).map((v) => ({
+        ...v,
+        length_cm: null,
+        breadth_cm: null,
+        height_cm: null
+      }));
+    } else {
+      throw new Error(varRes.error.message);
+    }
+  }
 
   let products = (prodRes.data ?? []) as CatalogProductRecord[];
-  const variants = (varRes.data ?? []) as CatalogVariantRecord[];
+  const variants = (varData ?? []) as CatalogVariantRecord[];
 
   if (filter) {
     if (filter.categoryId) {
@@ -216,7 +235,10 @@ export async function applyCatalogImportPlan(
             price_inr: ch.newPriceInr,
             compare_at_inr: ch.newMrpInr,
             stock: ch.newStock,
-            ...(ch.newWeightG !== null ? { weight_g: ch.newWeightG } : {})
+            ...(ch.newWeightG !== null ? { weight_g: ch.newWeightG } : {}),
+            ...(ch.newLengthCm !== null ? { length_cm: ch.newLengthCm } : {}),
+            ...(ch.newBreadthCm !== null ? { breadth_cm: ch.newBreadthCm } : {}),
+            ...(ch.newHeightCm !== null ? { height_cm: ch.newHeightCm } : {})
           })
           .eq("id", ch.variantId);
       })
@@ -243,6 +265,9 @@ export async function applyCatalogImportPlan(
       compare_at_inr: nv.compareAtInr,
       stock: nv.stock,
       weight_g: nv.weightG,
+      length_cm: nv.lengthCm,
+      breadth_cm: nv.breadthCm,
+      height_cm: nv.heightCm,
       pack_qty: 1,
       available: true,
       sort_order: 99
@@ -318,6 +343,9 @@ export async function applyCatalogImportPlan(
         compare_at_inr: v.compareAtInr,
         stock: v.stock,
         weight_g: v.weightG,
+        length_cm: v.lengthCm,
+        breadth_cm: v.breadthCm,
+        height_cm: v.heightCm,
         pack_qty: 1,
         available: true,
         sort_order: idx + 1

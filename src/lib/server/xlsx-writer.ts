@@ -8,7 +8,7 @@ export interface CellStyleSpec {
   bold?: boolean;
   italic?: boolean;
   fontSize?: number;
-  numFmt?: "text" | "inr" | "int" | "percent";
+  numFmt?: "text" | "inr" | "int" | "decimal" | "percent";
   wrapText?: boolean;
   hAlign?: "left" | "center" | "right";
   vAlign?: "top" | "center" | "bottom";
@@ -24,6 +24,11 @@ export interface StyledCell {
   style?: CellStyleSpec;
 }
 
+export interface WorksheetListValidation {
+  sqref: string;
+  options: string[];
+}
+
 export interface StyledWorksheet {
   name: string;
   freezeTopRow?: boolean;
@@ -31,6 +36,7 @@ export interface StyledWorksheet {
   columnWidths?: number[];
   defaultRowHeight?: number;
   headerRowHeight?: number;
+  validations?: WorksheetListValidation[];
   rows: {
     height?: number;
     cells: StyledCell[];
@@ -121,7 +127,8 @@ const NUM_FMT_MAP: Record<NonNullable<CellStyleSpec["numFmt"]>, number> = {
   text: 0,
   int: 1,
   inr: 164,
-  percent: 165
+  percent: 165,
+  decimal: 166
 };
 
 class StyleRegistry {
@@ -219,7 +226,7 @@ class StyleRegistry {
   }
 
   toXml(): string {
-    const numFmtsXml = `<numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;₹&quot;#,##0"/><numFmt numFmtId="165" formatCode="0.##&quot;%&quot;"/></numFmts>`;
+    const numFmtsXml = `<numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;₹&quot;#,##0"/><numFmt numFmtId="165" formatCode="0.##&quot;%&quot;"/><numFmt numFmtId="166" formatCode="0.##"/></numFmts>`;
     const fontsXml = `<fonts count="${this.fonts.length}">${this.fonts
       .map(
         (f) =>
@@ -396,9 +403,19 @@ function buildWorksheetXml(sheet: StyledWorksheet, styles: StyleRegistry): { xml
   const totalRows = Math.max(1, sheet.rows.length);
   const filterRange = sheet.autoFilter && totalRows >= 1 ? `A1:${lastCol}${totalRows}` : null;
   const autoFilterXml = filterRange ? `<autoFilter ref="${filterRange}"/>` : "";
+  const validList = (sheet.validations ?? []).filter((v) => v.sqref.trim() && v.options.length > 0);
+  const dataValidationsXml =
+    validList.length > 0
+      ? `<dataValidations count="${validList.length}">${validList
+          .map((v) => {
+            const listStr = v.options.join(",").replace(/"/g, "");
+            return `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="0" sqref="${xmlEscape(v.sqref)}"><formula1>${xmlEscape(`"${listStr}"`)}</formula1></dataValidation>`;
+          })
+          .join("")}</dataValidations>`
+      : "";
 
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheetViewsXml}<sheetFormatPr defaultRowHeight="20"/>${colsXml}<sheetData>${rowsXml}</sheetData>${autoFilterXml}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheetViewsXml}<sheetFormatPr defaultRowHeight="20"/>${colsXml}<sheetData>${rowsXml}</sheetData>${autoFilterXml}${dataValidationsXml}</worksheet>`;
 
   return { xml, filterRange };
 }

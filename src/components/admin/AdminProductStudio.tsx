@@ -30,6 +30,7 @@ import { CompareSimilarEditor } from "@/components/admin/CompareSimilarEditor";
 import { FrameSwitcherEditor } from "@/components/admin/FrameSwitcherEditor";
 import { ProductSeoMerchantPanel } from "@/components/admin/ProductSeoMerchantPanel";
 import { SpecBuilder } from "@/components/admin/SpecBuilder";
+import { UnitNumberInput } from "@/components/admin/UnitNumberInput";
 import { AmazonBlackLogo, FlipkartBlackLogo, MarketplaceChips } from "@/components/product/MarketplaceChips";
 import type {
   CategoryRecord,
@@ -45,6 +46,13 @@ import { Button } from "@/components/ui/Button";
 import { STANDARD_BOARD_SIZES, type AdminProductPresetsConfig, type ReusableSpecTemplate } from "@/lib/admin-presets";
 import { isInternalFrameTag } from "@/lib/catalog";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
+import {
+  DIMENSION_UNIT_OPTIONS,
+  WEIGHT_UNIT_OPTIONS,
+  applyUnitToSizeLabel,
+  type DimensionUnit,
+  type WeightUnit
+} from "@/lib/logistics/types";
 import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr } from "@/lib/format";
 import type { ProductCompareMeta } from "@/lib/compare-meta";
@@ -239,8 +247,11 @@ export function AdminProductStudio({
   const [customSizeStock, setCustomSizeStock] = useState("");
   const [showInlineSizeAdd, setShowInlineSizeAdd] = useState(false);
   const [inlineSizeLabel, setInlineSizeLabel] = useState("");
+  const [inlineSizeUnit, setInlineSizeUnit] = useState<DimensionUnit>("ft");
   const [inlineSizePrice, setInlineSizePrice] = useState("");
   const [inlineSizeMrp, setInlineSizeMrp] = useState("");
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>("g");
+  const [boxUnit, setBoxUnit] = useState<DimensionUnit>("cm");
   const inlinePriceInputRef = useRef<HTMLInputElement | null>(null);
   const inlineSizeInputRef = useRef<HTMLInputElement | null>(null);
   const inlineAddPriceInputRef = useRef<HTMLInputElement | null>(null);
@@ -1477,10 +1488,11 @@ export function AdminProductStudio({
                           return;
                         }
                         const sizeAxisKey = sizeOption?.name ?? "Size";
+                        const resolvedLabel = applyUnitToSizeLabel(cleanLabel, inlineSizeUnit);
                         const existingIdx = variants.findIndex(
-                          (item) => (item.options?.[sizeAxisKey] ?? item.title ?? "").trim().toLowerCase() === cleanLabel.toLowerCase()
+                          (item) => (item.options?.[sizeAxisKey] ?? item.title ?? "").trim().toLowerCase() === resolvedLabel.toLowerCase()
                         );
-                        onAddCustomSizeVariant?.(cleanLabel, inlineSizePrice, baseStock || "10", inlineSizeMrp);
+                        onAddCustomSizeVariant?.(resolvedLabel, inlineSizePrice, baseStock || "10", inlineSizeMrp);
                         setActiveVariantIdx(existingIdx >= 0 ? existingIdx : variants.length);
                         setInlineSizeLabel("");
                         setInlineSizePrice("");
@@ -1489,13 +1501,27 @@ export function AdminProductStudio({
                       }
                     }}
                   >
-                    <input
-                      ref={inlineSizeInputRef}
-                      value={inlineSizeLabel}
-                      onChange={(e) => setInlineSizeLabel(e.target.value)}
-                      placeholder="Size (e.g. 3 x 4 ft)"
-                      className="h-9 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        ref={inlineSizeInputRef}
+                        value={inlineSizeLabel}
+                        onChange={(e) => setInlineSizeLabel(e.target.value)}
+                        placeholder={`Size (${inlineSizeUnit})`}
+                        className="h-9 min-w-0 flex-1 rounded-xl border border-line-strong bg-page px-2.5 text-caption text-ink focus:border-primary focus:outline-none"
+                      />
+                      <select
+                        aria-label="Inline size unit"
+                        value={inlineSizeUnit}
+                        onChange={(e) => setInlineSizeUnit(e.target.value as DimensionUnit)}
+                        className="h-9 rounded-xl border border-line-strong bg-page px-2 text-caption text-ink focus:border-primary focus:outline-none"
+                      >
+                        {DIMENSION_UNIT_OPTIONS.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     <input
                       ref={inlineAddPriceInputRef}
                       type="number"
@@ -1523,10 +1549,11 @@ export function AdminProductStudio({
                           return;
                         }
                         const sizeAxisKey = sizeOption?.name ?? "Size";
+                        const resolvedLabel = applyUnitToSizeLabel(cleanLabel, inlineSizeUnit);
                         const existingIdx = variants.findIndex(
-                          (item) => (item.options?.[sizeAxisKey] ?? item.title ?? "").trim().toLowerCase() === cleanLabel.toLowerCase()
+                          (item) => (item.options?.[sizeAxisKey] ?? item.title ?? "").trim().toLowerCase() === resolvedLabel.toLowerCase()
                         );
-                        onAddCustomSizeVariant?.(cleanLabel, inlineSizePrice, baseStock || "10", inlineSizeMrp);
+                        onAddCustomSizeVariant?.(resolvedLabel, inlineSizePrice, baseStock || "10", inlineSizeMrp);
                         setActiveVariantIdx(existingIdx >= 0 ? existingIdx : variants.length);
                         setInlineSizeLabel("");
                         setInlineSizePrice("");
@@ -1561,15 +1588,79 @@ export function AdminProductStudio({
                     />
                   </label>
                   <label className="flex flex-col gap-0.5 sm:col-span-2">
-                    <span className="text-[0.625rem] font-medium text-muted">Weight (g)</span>
-                    <input
-                      type="number"
-                      value={String(previewVariant.weight_g)}
-                      onChange={(e) => onPatchVariant(safeVariantIdx, { weight_g: e.target.value })}
-                      placeholder="grams"
+                    <span className="flex items-center justify-between text-[0.625rem] font-medium text-muted">
+                      <span>Weight ({weightUnit})</span>
+                      <span className="inline-flex gap-1">
+                        {WEIGHT_UNIT_OPTIONS.map((u) => (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => setWeightUnit(u.id)}
+                            className={classNames(
+                              "rounded px-1 font-semibold",
+                              weightUnit === u.id ? "bg-ink text-surface" : "text-muted hover:text-ink"
+                            )}
+                          >
+                            {u.label}
+                          </button>
+                        ))}
+                      </span>
+                    </span>
+                    <UnitNumberInput
+                      mode="weight"
+                      unit={weightUnit}
+                      canonicalValue={String(previewVariant.weight_g)}
+                      onCommitCanonical={(val) => onPatchVariant(safeVariantIdx, { weight_g: val })}
+                      placeholder={weightUnit}
                       className="h-8 rounded-xl border border-line-strong bg-page px-2.5 text-caption focus:border-primary focus:outline-none"
                     />
                   </label>
+                  <div className="flex flex-col gap-0.5 sm:col-span-4">
+                    <span className="flex items-center justify-between text-[0.625rem] font-medium text-muted">
+                      <span>Box L × B × H ({boxUnit})</span>
+                      <span className="inline-flex gap-1">
+                        {DIMENSION_UNIT_OPTIONS.map((u) => (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => setBoxUnit(u.id)}
+                            className={classNames(
+                              "rounded px-1 font-semibold",
+                              boxUnit === u.id ? "bg-ink text-surface" : "text-muted hover:text-ink"
+                            )}
+                          >
+                            {u.label}
+                          </button>
+                        ))}
+                      </span>
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <UnitNumberInput
+                        mode="dimension"
+                        unit={boxUnit}
+                        canonicalValue={String(previewVariant.length_cm)}
+                        onCommitCanonical={(val) => onPatchVariant(safeVariantIdx, { length_cm: val })}
+                        placeholder="L"
+                        className="h-8 rounded-xl border border-line-strong bg-page px-2 text-caption focus:border-primary focus:outline-none"
+                      />
+                      <UnitNumberInput
+                        mode="dimension"
+                        unit={boxUnit}
+                        canonicalValue={String(previewVariant.breadth_cm)}
+                        onCommitCanonical={(val) => onPatchVariant(safeVariantIdx, { breadth_cm: val })}
+                        placeholder="B"
+                        className="h-8 rounded-xl border border-line-strong bg-page px-2 text-caption focus:border-primary focus:outline-none"
+                      />
+                      <UnitNumberInput
+                        mode="dimension"
+                        unit={boxUnit}
+                        canonicalValue={String(previewVariant.height_cm)}
+                        onCommitCanonical={(val) => onPatchVariant(safeVariantIdx, { height_cm: val })}
+                        placeholder="H"
+                        className="h-8 rounded-xl border border-line-strong bg-page px-2 text-caption focus:border-primary focus:outline-none"
+                      />
+                    </div>
+                  </div>
                   <label className="flex flex-col gap-0.5 sm:col-span-2">
                     <span className="text-[0.625rem] font-medium text-muted">Selling Price ₹ ({PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})</span>
                     <input
@@ -1770,7 +1861,7 @@ export function AdminProductStudio({
                 <table className="w-full min-w-[54rem] border-collapse text-caption">
                   <thead>
                     <tr className="border-b border-line text-left text-[0.6875rem] uppercase text-muted">
-                      {["Title", "SKU", `Selling ₹ (${PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})`, "MRP ₹", "Disc %", "Wt (g)", "Stock", "Sell", ""].map((h) => (
+                      {["Title", "SKU", `Selling ₹ (${PRICES_INCLUDE_GST ? GST_INCLUSIVE_LABEL : "+ GST"})`, "MRP ₹", "Disc %", `Wt (${weightUnit})`, `L (${boxUnit})`, `B (${boxUnit})`, `H (${boxUnit})`, "Stock", "Sell", ""].map((h) => (
                         <th key={h} className="px-1.5 py-2 font-medium">{h}</th>
                       ))}
                     </tr>
@@ -1799,7 +1890,46 @@ export function AdminProductStudio({
                               className="h-8 w-16 rounded-lg border border-line-strong bg-surface px-1 text-center"
                             />
                           </td>
-                          <td className="px-1.5 py-1.5"><input type="number" className="h-8 w-20 rounded-lg border border-line-strong bg-surface px-2" placeholder="g" value={String(v.weight_g)} onChange={(e) => onPatchVariant(i, { weight_g: e.target.value })} /></td>
+                          <td className="px-1.5 py-1.5">
+                            <UnitNumberInput
+                              mode="weight"
+                              unit={weightUnit}
+                              canonicalValue={String(v.weight_g)}
+                              onCommitCanonical={(val) => onPatchVariant(i, { weight_g: val })}
+                              placeholder={weightUnit}
+                              className="h-8 w-20 rounded-lg border border-line-strong bg-surface px-2"
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <UnitNumberInput
+                              mode="dimension"
+                              unit={boxUnit}
+                              canonicalValue={String(v.length_cm)}
+                              onCommitCanonical={(val) => onPatchVariant(i, { length_cm: val })}
+                              placeholder="L"
+                              className="h-8 w-16 rounded-lg border border-line-strong bg-surface px-1.5"
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <UnitNumberInput
+                              mode="dimension"
+                              unit={boxUnit}
+                              canonicalValue={String(v.breadth_cm)}
+                              onCommitCanonical={(val) => onPatchVariant(i, { breadth_cm: val })}
+                              placeholder="B"
+                              className="h-8 w-16 rounded-lg border border-line-strong bg-surface px-1.5"
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <UnitNumberInput
+                              mode="dimension"
+                              unit={boxUnit}
+                              canonicalValue={String(v.height_cm)}
+                              onCommitCanonical={(val) => onPatchVariant(i, { height_cm: val })}
+                              placeholder="H"
+                              className="h-8 w-16 rounded-lg border border-line-strong bg-surface px-1.5"
+                            />
+                          </td>
                           <td className="px-1.5 py-1.5"><input type="number" className="h-8 w-20 rounded-lg border border-line-strong bg-surface px-2" value={v.stock} onChange={(e) => onPatchVariant(i, { stock: e.target.value })} /></td>
                           <td className="px-1.5 py-1.5 text-center"><input type="checkbox" checked={v.available} onChange={(e) => onPatchVariant(i, { available: e.target.checked })} /></td>
                           <td className="px-1.5 py-1.5"><button type="button" onClick={() => setVariants(variants.filter((_, j) => j !== i))} className="text-muted hover:text-danger">Remove</button></td>

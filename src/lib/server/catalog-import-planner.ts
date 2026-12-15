@@ -1,3 +1,9 @@
+import {
+  applyUnitToSizeLabel,
+  normalizeDimensionUnit,
+  parseDimensionInputToCm,
+  parseWeightInputToGrams
+} from "@/lib/logistics/types";
 import { swatchHexForColour } from "@/lib/product-colours";
 import type {
   CatalogCategoryRecord,
@@ -38,6 +44,12 @@ export interface PlannedVariantPatch {
   newStock: number;
   oldWeightG: number | null;
   newWeightG: number | null;
+  oldLengthCm: number | null;
+  newLengthCm: number | null;
+  oldBreadthCm: number | null;
+  newBreadthCm: number | null;
+  oldHeightCm: number | null;
+  newHeightCm: number | null;
   oldPriceMode: string;
   newPriceMode: "fixed" | "on_request";
 }
@@ -53,6 +65,9 @@ export interface PlannedNewVariant {
   compareAtInr: number | null;
   stock: number;
   weightG: number | null;
+  lengthCm: number | null;
+  breadthCm: number | null;
+  heightCm: number | null;
   sheetRow: number;
 }
 
@@ -87,6 +102,9 @@ export interface PlannedNewProduct {
     compareAtInr: number | null;
     stock: number;
     weightG: number | null;
+    lengthCm: number | null;
+    breadthCm: number | null;
+    heightCm: number | null;
   }[];
   firstRow: number;
 }
@@ -156,13 +174,18 @@ function parseIntCell(raw: string | undefined): number | null {
   return Math.max(0, Math.round(n));
 }
 
-function parseWeightGramsCell(raw: string | undefined, headerName: string | null): number | null {
-  const n = parseNumCell(raw);
-  if (n === null || n <= 0) return null;
-  const hk = headerName ? normKey(headerName) : "";
-  if (hk.includes("kg")) return Math.round(n * 1000);
-  if (hk.includes("weightg") || hk.includes("gram")) return Math.round(n);
-  return n < 100 ? Math.round(n * 1000) : Math.round(n);
+function roundCmOrNull(val: number | string | null | undefined): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * 100) / 100;
+}
+
+function resolveRowSizeLabel(rawSize: string | undefined, rawSizeUnit: string | undefined): string {
+  const clean = (rawSize ?? "").trim();
+  if (!clean) return "";
+  const unit = normalizeDimensionUnit(rawSizeUnit);
+  return unit ? applyUnitToSizeLabel(clean, unit) : clean;
 }
 
 function normalizeSizeKey(raw: string): string {
@@ -367,6 +390,12 @@ export function planCatalogImport(
           newStock: curStock,
           oldWeightG: c.oldWeightG,
           newWeightG: c.newWeightG,
+          oldLengthCm: null,
+          newLengthCm: null,
+          oldBreadthCm: null,
+          newBreadthCm: null,
+          oldHeightCm: null,
+          newHeightCm: null,
           oldPriceMode: c.oldPriceMode,
           newPriceMode: c.newPriceMode
         };
@@ -383,6 +412,7 @@ export function planCatalogImport(
   const colSeries = findCol(h, ["series", "seriesid", "framegrade"]);
   const colCategory = findCol(h, ["category", "categoryid", "catagory"]);
   const colSize = findCol(h, ["size", "sizelabel", "dimension", "dimensions"]);
+  const colSizeUnit = findCol(h, ["sizeunit", "dimensionunit"]);
   const colName = findCol(h, ["productname", "name", "title"]);
   const colColour = findCol(h, ["colour", "color", "swatch"]);
   const colSku = findCol(h, ["sku", "skucode", "modelsku"]);
@@ -399,7 +429,12 @@ export function planCatalogImport(
   const colPrice = findCol(h, ["pricewithgstinr", "pricewithgst", "priceinr", "sellingprice", "price"]);
   const colMrp = findCol(h, ["mrpinr", "mrp", "compareatinr", "listprice"]);
   const colStock = findCol(h, ["stock", "qty", "inventory"]);
-  const colWeight = findCol(h, ["weightg", "weightgrams", "weightkg", "weight"]);
+  const colWeight = findCol(h, ["weight", "weightg", "weightgrams", "weightkg"]);
+  const colWeightUnit = findCol(h, ["weightunit", "wtunit"]);
+  const colBoxL = findCol(h, ["boxl", "boxlength", "lengthcm", "length"]);
+  const colBoxB = findCol(h, ["boxb", "boxbreadth", "breadthcm", "breadth", "widthcm"]);
+  const colBoxH = findCol(h, ["boxh", "boxheight", "heightcm", "height"]);
+  const colBoxUnit = findCol(h, ["boxunit", "parcelunit", "boxsizeunit"]);
   const colHsn = findCol(h, ["hsncode", "hsn"]);
   const colGst = findCol(h, ["gstrate", "gst"]);
   const colMoq = findCol(h, ["moq", "minimumorderquantity"]);
@@ -460,7 +495,7 @@ export function planCatalogImport(
     const slugRaw = colSlug ? rec[colSlug].trim().toLowerCase() : "";
     const skuRaw = colSku ? rec[colSku].trim() : "";
     const nameRaw = colName ? rec[colName].trim() : "";
-    const sizeRaw = colSize ? rec[colSize].trim() : "";
+    const sizeRaw = resolveRowSizeLabel(colSize ? rec[colSize] : undefined, colSizeUnit ? rec[colSizeUnit] : undefined);
     const catRaw = colCategory ? rec[colCategory].trim() : "";
     const seriesRaw = colSeries ? rec[colSeries].trim() : "";
 
@@ -497,7 +532,18 @@ export function planCatalogImport(
           const rawPrice = colPrice ? parseNumCell(rec[colPrice]) : null;
           const rawMrp = colMrp ? parseNumCell(rec[colMrp]) : null;
           const rawStock = colStock ? parseIntCell(rec[colStock]) ?? 0 : 0;
-          const rawWeight = colWeight ? parseWeightGramsCell(rec[colWeight], colWeight) : null;
+          const rawWeight = colWeight
+            ? parseWeightInputToGrams(rec[colWeight], colWeightUnit ? rec[colWeightUnit] : null, colWeight)
+            : null;
+          const rawLength = colBoxL
+            ? parseDimensionInputToCm(rec[colBoxL], colBoxUnit ? rec[colBoxUnit] : null, colBoxL)
+            : null;
+          const rawBreadth = colBoxB
+            ? parseDimensionInputToCm(rec[colBoxB], colBoxUnit ? rec[colBoxUnit] : null, colBoxB)
+            : null;
+          const rawHeight = colBoxH
+            ? parseDimensionInputToCm(rec[colBoxH], colBoxUnit ? rec[colBoxUnit] : null, colBoxH)
+            : null;
           const sku =
             skuRaw && !existingSkus.has(skuRaw.toLowerCase())
               ? skuRaw
@@ -515,6 +561,9 @@ export function planCatalogImport(
             compareAtInr: rawMrp !== null && rawMrp > 0 ? rawMrp : null,
             stock: rawStock,
             weightG: rawWeight,
+            lengthCm: rawLength,
+            breadthCm: rawBreadth,
+            heightCm: rawHeight,
             sheetRow: rowNum
           });
         }
@@ -558,7 +607,18 @@ export function planCatalogImport(
     const priceNum = colPrice ? parseNumCell(rec[colPrice]) : null;
     const mrpNum = colMrp ? parseNumCell(rec[colMrp]) : null;
     const stockNum = colStock ? parseIntCell(rec[colStock]) ?? 0 : 0;
-    const weightNum = colWeight ? parseWeightGramsCell(rec[colWeight], colWeight) : null;
+    const weightNum = colWeight
+      ? parseWeightInputToGrams(rec[colWeight], colWeightUnit ? rec[colWeightUnit] : null, colWeight)
+      : null;
+    const lengthNum = colBoxL
+      ? parseDimensionInputToCm(rec[colBoxL], colBoxUnit ? rec[colBoxUnit] : null, colBoxL)
+      : null;
+    const breadthNum = colBoxB
+      ? parseDimensionInputToCm(rec[colBoxB], colBoxUnit ? rec[colBoxUnit] : null, colBoxB)
+      : null;
+    const heightNum = colBoxH
+      ? parseDimensionInputToCm(rec[colBoxH], colBoxUnit ? rec[colBoxUnit] : null, colBoxH)
+      : null;
     const pMode: "fixed" | "on_request" = priceNum !== null && priceNum > 0 ? "fixed" : "on_request";
 
     const rawFeatVals = featureCols.map((fc) => rec[fc] ?? "").filter((x) => x.trim() !== "");
@@ -623,7 +683,10 @@ export function planCatalogImport(
         priceInr: pMode === "fixed" ? priceNum : null,
         compareAtInr: mrpNum !== null && mrpNum > 0 ? mrpNum : null,
         stock: stockNum,
-        weightG: weightNum
+        weightG: weightNum,
+        lengthCm: lengthNum,
+        breadthCm: breadthNum,
+        heightCm: heightNum
       });
     }
   });
@@ -863,16 +926,19 @@ export function planCatalogImport(
     const oldMrp = v.compare_at_inr !== null && v.compare_at_inr !== undefined ? Number(v.compare_at_inr) : null;
     const oldStock = Math.round(Number(v.stock ?? 0));
     const oldWeight = v.weight_g !== null && v.weight_g !== undefined ? Math.round(Number(v.weight_g)) : null;
+    const oldLength = roundCmOrNull(v.length_cm);
+    const oldBreadth = roundCmOrNull(v.breadth_cm);
+    const oldHeight = roundCmOrNull(v.height_cm);
 
     const pickChanged = <T>(
       col: string | null,
-      parser: (raw: string | undefined) => T | null,
+      parser: (raw: string | undefined, rec: Record<string, string>) => T | null,
       oldVal: T | null
     ): { value: T | null; conflicted: boolean } => {
       if (!col) return { value: oldVal, conflicted: false };
       const changedVals: T[] = [];
       for (const r of rows) {
-        const parsed = parser(r.rec[col]);
+        const parsed = parser(r.rec[col], r.rec);
         if (parsed !== null && parsed !== oldVal) changedVals.push(parsed);
       }
       if (changedVals.length === 0) {
@@ -894,8 +960,27 @@ export function planCatalogImport(
       const n = parseNumCell(raw);
       return n !== null && n > 0 ? n : null;
     }, oldMrp);
-    const stockPick = pickChanged(colStock, parseIntCell, oldStock);
-    const weightPick = pickChanged(colWeight, (raw) => parseWeightGramsCell(raw, colWeight), oldWeight);
+    const stockPick = pickChanged(colStock, (raw) => parseIntCell(raw), oldStock);
+    const weightPick = pickChanged(
+      colWeight,
+      (raw, rec) => parseWeightInputToGrams(raw, colWeightUnit ? rec[colWeightUnit] : null, colWeight),
+      oldWeight
+    );
+    const lengthPick = pickChanged(
+      colBoxL,
+      (raw, rec) => parseDimensionInputToCm(raw, colBoxUnit ? rec[colBoxUnit] : null, colBoxL),
+      oldLength
+    );
+    const breadthPick = pickChanged(
+      colBoxB,
+      (raw, rec) => parseDimensionInputToCm(raw, colBoxUnit ? rec[colBoxUnit] : null, colBoxB),
+      oldBreadth
+    );
+    const heightPick = pickChanged(
+      colBoxH,
+      (raw, rec) => parseDimensionInputToCm(raw, colBoxUnit ? rec[colBoxUnit] : null, colBoxH),
+      oldHeight
+    );
 
     if (pricePick.conflicted || stockPick.conflicted) {
       warnings.push({
@@ -912,6 +997,9 @@ export function planCatalogImport(
     const nextMrp = rawMrp !== null && nextPrice !== null && rawMrp < nextPrice ? oldMrp : rawMrp;
     const nextStock = stockPick.value ?? oldStock;
     const nextWeight = weightPick.value;
+    const nextLength = lengthPick.value;
+    const nextBreadth = breadthPick.value;
+    const nextHeight = heightPick.value;
     const nextMode: "fixed" | "on_request" = forceOnRequest || nextPrice === null ? "on_request" : "fixed";
 
     const changed =
@@ -919,6 +1007,9 @@ export function planCatalogImport(
       nextMrp !== oldMrp ||
       nextStock !== oldStock ||
       nextWeight !== oldWeight ||
+      nextLength !== oldLength ||
+      nextBreadth !== oldBreadth ||
+      nextHeight !== oldHeight ||
       nextMode !== v.price_mode;
 
     if (!changed) {
@@ -942,6 +1033,12 @@ export function planCatalogImport(
       newStock: nextStock,
       oldWeightG: oldWeight,
       newWeightG: nextWeight,
+      oldLengthCm: oldLength,
+      newLengthCm: nextLength,
+      oldBreadthCm: oldBreadth,
+      newBreadthCm: nextBreadth,
+      oldHeightCm: oldHeight,
+      newHeightCm: nextHeight,
       oldPriceMode: v.price_mode,
       newPriceMode: nextMode
     });
