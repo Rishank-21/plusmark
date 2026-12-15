@@ -278,6 +278,31 @@ export type Database = {
         Update: { user_id?: string; product_id?: string };
         Relationships: [];
       };
+      user_product_views: {
+        Row: {
+          user_id: string;
+          product_slug: string;
+          category_id: string | null;
+          series_id: string | null;
+          view_count: number;
+          last_viewed_at: string;
+        };
+        Insert: {
+          user_id: string;
+          product_slug: string;
+          category_id?: string | null;
+          series_id?: string | null;
+          view_count?: number;
+          last_viewed_at?: string;
+        };
+        Update: {
+          category_id?: string | null;
+          series_id?: string | null;
+          view_count?: number;
+          last_viewed_at?: string;
+        };
+        Relationships: [];
+      };
       product_reviews: {
         Row: ProductReviewRow;
         Insert: {
@@ -494,6 +519,18 @@ export type Database = {
       confirm_razorpay_payment: {
         Args: { p_order_id: string; p_razorpay_order_id: string; p_payment_id: string; p_signature: string };
         Returns: OrderRow;
+      };
+      record_product_view: {
+        Args: { p_slug: string };
+        Returns: undefined;
+      };
+      clear_my_product_views: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
+      get_personalized_recommendations: {
+        Args: { p_limit?: number };
+        Returns: Json;
       };
     };
     Enums: { [_ in never]: never };

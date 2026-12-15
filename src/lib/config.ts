@@ -20,6 +20,7 @@ export const DEMO_SESSION_ENABLED = true;
 export const STORAGE_KEYS = {
   cart: "plusmark.cart.v1",
   wishlist: "plusmark.wishlist.v1",
+  recentlyViewed: "plusmark.recently-viewed.v1",
   session: "plusmark.session.v1",
   admin: "plusmark.admin.v1",
   draftEnquiry: "plusmark.enquiry.draft.v1",

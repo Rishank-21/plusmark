@@ -272,6 +272,65 @@ export async function removeSavedBoard(productId: string): Promise<void> {
   if (error) throw failure(error, "That board could not be removed.");
 }
 
+/* --------------------- Recently viewed & recommendations ----------------- */
+
+export interface PersonalizedRecPayload {
+  recentlyViewed: string[];
+  recommended: string[];
+}
+
+export async function recordProductView(slug: string): Promise<void> {
+  if (!slug.trim()) return;
+  try {
+    const supabase = client();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return;
+    await supabase.rpc("record_product_view", { p_slug: slug.trim() });
+  } catch {
+    /* Graceful fallback until migration is applied or when offline */
+  }
+}
+
+export async function clearMyProductViews(): Promise<void> {
+  try {
+    const supabase = client();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return;
+    await supabase.rpc("clear_my_product_views");
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function fetchPersonalizedRecommendations(limit = 12): Promise<PersonalizedRecPayload | null> {
+  try {
+    const supabase = client();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await supabase.rpc("get_personalized_recommendations", { p_limit: limit });
+    if (error || !data || typeof data !== "object" || Array.isArray(data)) return null;
+
+    const obj = data as { recently_viewed?: unknown; recommended?: unknown };
+    return {
+      recentlyViewed: Array.isArray(obj.recently_viewed)
+        ? obj.recently_viewed.filter((s): s is string => typeof s === "string")
+        : [],
+      recommended: Array.isArray(obj.recommended)
+        ? obj.recommended.filter((s): s is string => typeof s === "string")
+        : []
+    };
+  } catch {
+    return null;
+  }
+}
+
 
 /* -------------------------------- Orders -------------------------------- */
 /* Orders live in the Plusmark backend (see supabase/migrations). Placing, paying, cancelling and

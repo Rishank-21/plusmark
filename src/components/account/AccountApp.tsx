@@ -34,6 +34,7 @@ import { OrderTimeline } from "@/components/checkout/OrderTimeline";
 import { AddressFields, addressDraftErrors, draftFromEntry, draftToEntry, emptyAddressDraft, type AddressDraft } from "@/components/checkout/AddressFields";
 import { OrderActions, OrderBillButton } from "@/components/account/OrderActions";
 import { WishlistView } from "@/components/account/WishlistView";
+import { PersonalizedShelf } from "@/components/commerce/PersonalizedShelf";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { CheckboxField, TextArea, TextField } from "@/components/ui/Field";
@@ -758,6 +759,8 @@ function Overview({
           Saved boards
         </ButtonLink>
       </div>
+
+      <PersonalizedShelf mode="both" maxItems={8} compact />
     </div>
   );
 }

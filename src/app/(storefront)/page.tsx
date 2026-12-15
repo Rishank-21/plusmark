@@ -8,6 +8,7 @@ import { Reviews } from "@/components/home/Reviews";
 import { Selection } from "@/components/home/Selection";
 import { ShopByCategory } from "@/components/home/ShopByCategory";
 import { ShopByCollection } from "@/components/home/ShopByCollection";
+import { PersonalizedShelf } from "@/components/commerce/PersonalizedShelf";
 import type { Metadata } from "next";
 import { categories, products, seriesList } from "@/lib/catalog";
 import { buildCollectionSeriesCards } from "@/lib/collection-cards";
@@ -39,6 +40,7 @@ export default async function HomePage() {
       <HeroCarousel initialConfig={heroConfig} />
       <ServiceStickersRow variant="hero-strip" />
       <ShopByCategory items={categoryItems} totalProducts={products.length} />
+      <PersonalizedShelf mode="both" maxItems={10} />
       <Selection
         products={featured}
         id="featured"

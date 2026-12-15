@@ -11,6 +11,7 @@ import { MarketplaceChips } from "@/components/product/MarketplaceChips";
 import { Amount, DeliveryLocationLine, PincodeModal, PurchasePanel } from "@/components/product/PurchasePanel";
 import { ProductDetailSections, ProductSizeGuideTable } from "@/components/product/ProductDetailSections";
 import { ProductReviews } from "@/components/product/ProductReviews";
+import { PersonalizedShelf } from "@/components/commerce/PersonalizedShelf";
 import { ProductStory, resolveStoryPanels } from "@/components/product/ProductStory";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { Modal } from "@/components/ui/Modal";
@@ -39,6 +40,7 @@ import { isProductReviewsVisible } from "@/lib/storefront-flags";
 import { readJson, writeJson } from "@/lib/storage";
 import { couponBenefitShort, useCouponCopy, useOfferSummary } from "@/lib/use-offer-summary";
 import { useCart } from "@/state/cart";
+import { useRecentlyViewed } from "@/state/recently-viewed";
 import { useToast } from "@/state/toast";
 import type { Product, Variant } from "@/types";
 
@@ -188,6 +190,7 @@ export function ProductApp({
     () => (rev > 0 ? getProduct(initialProduct.slug) ?? initialProduct : initialProduct),
     [rev, initialProduct]
   );
+  const { recordView } = useRecentlyViewed();
   const [liveRelations, setLiveRelations] = useState<BrowserProductRelations | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -232,6 +235,10 @@ export function ProductApp({
   );
   const [variantId, setVariantId] = useState<string | null>(() => defaultVariantIdFor(product));
   const [colour, setColour] = useState<string | null>(() => colours[0] ?? null);
+
+  useEffect(() => {
+    recordView(product.slug);
+  }, [product.slug, recordView]);
 
   // Respect ?size= and ?colour= deep-links (from Size hubs, Colour hubs, and Google Merchant Feed)
   useEffect(() => {
@@ -933,6 +940,7 @@ export function ProductApp({
         )}
 
         <RelatedProducts products={related} title="You May Also Like" />
+        <PersonalizedShelf mode="recent" excludeSlug={product.slug} maxItems={8} />
       </div>
 
       <StickyBuyBar
