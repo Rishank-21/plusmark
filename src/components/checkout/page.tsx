@@ -21,7 +21,7 @@ import { computeTotals, gstBreakdownByRate, SHIPPING_METHODS } from "@/lib/prici
 import { formatPincodeHint, lookupPincode, type PincodePlace } from "@/lib/pincode";
 import { validateEmail, validateName, validatePhone, validatePincode } from "@/lib/validation";
 import { startRazorpayCheckout } from "@/lib/payments/razorpay-checkout";
-import { getOrderByReference, guestTokenFor, saveOrder } from "@/lib/supabase/account";
+import { AccountError, getOrderByReference, guestTokenFor, saveOrder } from "@/lib/supabase/account";
 import { useServerQuote } from "@/components/checkout/useServerQuote";
 import { fetchPublicSettings } from "@/lib/backend/storefront";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -105,6 +105,7 @@ export function CheckoutFlow() {
   const [pinStatus, setPinStatus] = useState<PinStatus>({ state: "idle" });
   const [placing, setPlacing] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [promptLoginForLimit, setPromptLoginForLimit] = useState(false);
   const [placedReference, setPlacedReference] = useState<string | null>(null);
   const [openingPayment, setOpeningPayment] = useState<{ reference: string; id: string } | null>(null);
   const [recovery, setRecovery] = useState<CheckoutDraft | null>(null);
@@ -118,6 +119,12 @@ export function CheckoutFlow() {
   };
 
   const signedIn = Boolean(session.user);
+  useEffect(() => {
+    if (signedIn) {
+      setPromptLoginForLimit(false);
+      setSubmitError(null);
+    }
+  }, [signedIn]);
   const accountEmail = session.account?.email ?? session.user?.email ?? "";
   const savedAddress = useMemo<AddressBookEntry | null>(() => {
     const list = session.account?.addresses ?? [];
@@ -383,6 +390,7 @@ export function CheckoutFlow() {
   const place = async () => {
     if (placing) return;
     setSubmitError(null);
+    setPromptLoginForLimit(false);
 
     if (!priced) {
       setSubmitError("The cart holds a line without a price, so no order can be recorded.");
@@ -506,11 +514,25 @@ export function CheckoutFlow() {
         "success"
       );
     } catch (error) {
-      setSubmitError(
-        error instanceof Error
-          ? `The order could not be recorded: ${error.message}. Nothing was submitted, so try again.`
-          : "The order could not be recorded. Nothing was submitted, so try again."
-      );
+      const msg = error instanceof Error ? error.message : "";
+      const isGuestIpLimit =
+        !signedIn &&
+        ((error instanceof AccountError && (error.code === "guest_rate_limited" || error.code === "rate_limited")) ||
+          /guest order limit|too many orders from this network/i.test(msg));
+      if (isGuestIpLimit) {
+        setPromptLoginForLimit(true);
+        setSubmitError(
+          msg ||
+            "Guest order limit reached from this network (8 orders / 10 mins). Please sign in to place orders immediately without an IP limit."
+        );
+      } else {
+        setPromptLoginForLimit(false);
+        setSubmitError(
+          error instanceof Error
+            ? `The order could not be recorded: ${error.message}. Nothing was submitted, so try again.`
+            : "The order could not be recorded. Nothing was submitted, so try again."
+        );
+      }
     } finally {
       setPlacing(false);
     }
@@ -910,10 +932,31 @@ export function CheckoutFlow() {
           </section>
 
           {submitError && (
-            <p role="alert" className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-wash px-4 py-3 text-body-sm text-danger">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {submitError}
-            </p>
+            promptLoginForLimit && !signedIn ? (
+              <Notice
+                tone="warning"
+                title="Sign in required to place more orders from this network"
+                icon={<TriangleAlert className="size-4" aria-hidden />}
+              >
+                <p>{submitError}</p>
+                <p className="mt-1 text-caption text-ink-soft">
+                  Your cart and delivery address stay saved. Sign in to switch to per-account ordering without network IP limits.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <ButtonLink href="/login?next=/checkout" size="sm">
+                    Sign in to place order
+                  </ButtonLink>
+                  <ButtonLink href="/register?next=/checkout" size="sm" variant="secondary">
+                    Create account
+                  </ButtonLink>
+                </div>
+              </Notice>
+            ) : (
+              <p role="alert" className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-wash px-4 py-3 text-body-sm text-danger">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                {submitError}
+              </p>
+            )
           )}
         </form>
 

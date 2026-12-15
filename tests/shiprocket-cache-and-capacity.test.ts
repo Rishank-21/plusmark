@@ -239,8 +239,14 @@ describe("Checkout Auth-Aware Rate Limit Migration (Part 31)", () => {
       "utf8"
     );
 
-    // Guests only for order:ip
+    // Guests only for order:ip (migration 31 -> updated in migration 32 with guest_rate_limited)
+    const sql32 = fs.readFileSync(
+      path.resolve("supabase/migrations/20270101000032_guest_ip_login_prompt.sql"),
+      "utf8"
+    );
     expect(sql31).toMatch(/if v_uid is null and p_ip is not null and not public\._rate_ok\('order:ip:' \|\| p_ip, 8, 600\)/);
+    expect(sql32).toMatch(/guest_rate_limited/);
+    expect(sql32).toMatch(/'login_required', true/);
     // Signed-in users get phone + email rate limits instead of IP
     expect(sql31).toMatch(/if v_uid is not null then[\s\S]*_rate_ok\('order:phone:' \|\| v_phone, 8, 600\)[\s\S]*_rate_ok\('order:email:' \|\| lower\(v_email\), 8, 600\)/);
     // Pro readiness metrics RPC requires admin

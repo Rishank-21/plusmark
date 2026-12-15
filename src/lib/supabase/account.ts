@@ -5,11 +5,13 @@ import type { AddressBookEntry, CustomerAccount, Order, OrderLine } from "@/type
 
 export class AccountError extends Error {
   field?: string;
+  code?: string;
 
-  constructor(message: string, field?: string) {
+  constructor(message: string, field?: string, code?: string) {
     super(message);
     this.name = "AccountError";
     this.field = field;
+    this.code = code;
   }
 }
 
@@ -594,7 +596,9 @@ export async function saveOrder(order: Order, options?: { captchaToken?: string 
   if (!data?.ok) {
     throw new AccountError(
       (data?.message as string | undefined) ??
-      (status === 429 ? "Too many attempts. Please wait a few minutes." : "The order could not be placed.")
+        (status === 429 ? "Too many attempts. Please wait a few minutes." : "The order could not be placed."),
+      undefined,
+      typeof data?.error === "string" ? data.error : undefined
     );
   }
   if (data.guest_token) {

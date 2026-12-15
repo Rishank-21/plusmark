@@ -60,7 +60,11 @@ Deno.serve(async (req) => {
       if (status === 500) console.error("place-order", error);
       return json(req, { ok: false, error: status === 400 ? "invalid" : "internal", message: friendly }, status);
     }
-    const status = data?.ok ? 200 : data?.error === "rate_limited" || data?.error === "too_many_pending" ? 429 : 409;
+    const status = data?.ok
+      ? 200
+      : data?.error === "rate_limited" || data?.error === "guest_rate_limited" || data?.error === "too_many_pending"
+        ? 429
+        : 409;
     return json(req, data, status);
   } catch (e) {
     console.error("place-order", e);
