@@ -85,6 +85,7 @@ export default function AdminOrderPage() {
   const [cancelChargeName, setCancelChargeName] = useState("Cancellation & Handling Charge");
   const [cancelDeduction, setCancelDeduction] = useState("0");
   const [cancelDecisionNote, setCancelDecisionNote] = useState("");
+  const [showCustomFeeInFree, setShowCustomFeeInFree] = useState(false);
   const [manual, setManual] = useState({ amount: "", method: "cod", reference: "" });
   const [metaByProduct, setMetaByProduct] = useState<Map<string, OrderProductMetaData>>(() => new Map());
 
@@ -101,15 +102,16 @@ export default function AdminOrderPage() {
     if (!o) return;
     const refundableAmt = Math.max(0, Number(o.total_inr) - Number(o.refunded_inr ?? 0));
     const pendingRef = ((d?.refunds as Json[]) ?? []).find((r) => r.status === "pending" || r.status === "failed");
-    const hasPriorRto = ((d?.shipments as Json[]) ?? []).some((s) => Boolean(s.rto_requested_at) || s.status === "returned");
+    const wasPost = detectPostDispatchCancelled(o, d);
     const quote = computePrepaidCancellationQuote(cancelPolicy, {
       paidAt: o.paid_at,
       placedAt: o.placed_at,
       cancelledAt: o.cancelled_at,
       paidAmountInr: refundableAmt,
-      orderStatus: o.status === "cancelled" && hasPriorRto ? "dispatched" : o.status
+      orderStatus: o.status === "cancelled" && wasPost ? "dispatched" : o.status
     });
-    setCancelChargeName(cancelPolicy.chargeName);
+    setCancelChargeName(quote.chargeName);
+    setShowCustomFeeInFree(false);
     if (pendingRef && Number(pendingRef.amount_inr) >= 0 && Number(pendingRef.amount_inr) <= refundableAmt) {
       const currentDed = Math.max(0, Math.round((refundableAmt - Number(pendingRef.amount_inr)) * 100) / 100);
       setCancelDeduction(String(currentDed));
@@ -191,15 +193,10 @@ export default function AdminOrderPage() {
     refunded_inr: Number(o.refunded_inr ?? 0),
     pendingRefundInr: pendingRefundTotal
   };
-  const hasRtoShipment = ((d.shipments as Json[]) ?? []).some((s) => Boolean(s.rto_requested_at) || s.status === "returned");
   const activeShipmentsList = ((d.shipments as Json[]) ?? []).filter(
     (s) => !["delivered", "failed", "returned"].includes(String(s.status ?? ""))
   );
-  const wasPostDispatchCancelled =
-    hasRtoShipment ||
-    Boolean(o.dispatched_at) ||
-    allRefunds.some((r) => /RTO|Dispatch Cancellation/i.test(String(r.reason ?? ""))) ||
-    ((d.events as Json[]) ?? []).some((e) => /after dispatch|cancelled in transit/i.test(`${String(e.title ?? "")} ${String(e.note ?? "")}`));
+  const wasPostDispatchCancelled = detectPostDispatchCancelled(o, d);
   const policyQuote = computePrepaidCancellationQuote(cancelPolicy, {
     paidAt: o.paid_at,
     placedAt: o.placed_at,
@@ -407,8 +404,8 @@ export default function AdminOrderPage() {
                 shipmentsList.some((sh) => sh.status === "pending" && !sh.tracking_number && sh.provider === "shiprocket");
               const effectiveMode: "manual" | "auto_api" =
                 o.fulfilment_mode === "manual" ||
-                o.auto_dispatch_state === "skipped_manual" ||
-                (o.fulfilment_mode === "inherit" && globalDefaultMode === "manual")
+                  o.auto_dispatch_state === "skipped_manual" ||
+                  (o.fulfilment_mode === "inherit" && globalDefaultMode === "manual")
                   ? "manual"
                   : "auto_api";
               const canEditManualForm =
@@ -603,74 +600,101 @@ export default function AdminOrderPage() {
             )}
             {o.status === "cancelled" && paid && refundable > 0 && (
               <div className="mt-4 flex flex-col gap-3 rounded-2xl bg-[var(--pm-paper-soft)]/75 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-body-sm font-bold text-ink">Prepaid Cancellation Refund Decision</h3>
-                    <p className="text-caption text-muted">
-                      Paid {inr(o.total_inr)}
-                      {Number(o.refunded_inr ?? 0) > 0 ? ` · Already refunded ${inr(o.refunded_inr)}` : ""}
-                      {" · "}Cancelled after {formatWindowDuration(policyQuote.elapsedMinutes)}
-                      {cancelPolicy.freeWindowMinutes > 0
-                        ? ` (free window: ${formatWindowDuration(cancelPolicy.freeWindowMinutes)})`
-                        : ""}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Pill tone={policyQuote.withinFreeWindow ? "ok" : "warn"}>
-                      {policyQuote.withinFreeWindow ? "Inside free window (Full refund)" : "After free window"}
-                    </Pill>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="rounded-full !border-0 !bg-surface !text-ink"
-                      disabled={busy}
-                      onClick={() => {
-                        setCancelDeduction("0");
-                        setCancelChargeName(cancelPolicy.chargeName || "Cancellation & Handling Charge");
-                      }}
-                    >
-                      Full refund (₹0 charge)
-                    </Button>
-                    {cancelPolicy.enabled && cancelPolicy.chargeInr > 0 && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="rounded-full !border-0 !bg-surface !text-ink"
-                        disabled={busy}
-                        onClick={() => {
-                          setCancelChargeName(cancelPolicy.chargeName);
-                          setCancelDeduction(String(Math.min(refundable, cancelPolicy.chargeInr)));
-                        }}
-                      >
-                        Apply policy fee ({inr(Math.min(refundable, cancelPolicy.chargeInr))})
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                {(() => {
+                  const showFeeEditor = policyQuote.chargeApplied || parsedDeduction > 0 || showCustomFeeInFree;
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-body-sm font-bold text-ink">Prepaid Cancellation Refund Decision</h3>
+                          <p className="text-caption text-muted">
+                            Paid {inr(o.total_inr)}
+                            {Number(o.refunded_inr ?? 0) > 0 ? ` · Already refunded ${inr(o.refunded_inr)}` : ""}
+                            {" · "}Cancelled after {formatWindowDuration(policyQuote.elapsedMinutes)}
+                            {cancelPolicy.freeWindowMinutes > 0
+                              ? ` (free window: ${formatWindowDuration(cancelPolicy.freeWindowMinutes)})`
+                              : ""}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Pill tone={policyQuote.chargeApplied ? "warn" : "ok"}>
+                            {policyQuote.chargeApplied
+                              ? policyQuote.isPostDispatch
+                                ? "Post-dispatch / RTO fee applies"
+                                : "After free window"
+                              : policyQuote.withinFreeWindow
+                                ? "Inside free window (100% Full Refund)"
+                                : "Full refund eligible"}
+                          </Pill>
+                          {(policyQuote.chargeApplied || parsedDeduction > 0) && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="rounded-full !border-0 !bg-surface !text-ink"
+                              disabled={busy}
+                              onClick={() => {
+                                setCancelDeduction("0");
+                                setCancelChargeName(policyQuote.chargeName || "Cancellation & Handling Charge");
+                                setShowCustomFeeInFree(false);
+                              }}
+                            >
+                              Full refund (₹0 charge)
+                            </Button>
+                          )}
+                          {policyQuote.chargeApplied && policyQuote.deductionInr > 0 && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="rounded-full !border-0 !bg-surface !text-ink"
+                              disabled={busy}
+                              onClick={() => {
+                                setCancelChargeName(policyQuote.chargeName);
+                                setCancelDeduction(String(Math.min(refundable, policyQuote.deductionInr)));
+                              }}
+                            >
+                              Apply policy fee ({inr(Math.min(refundable, policyQuote.deductionInr))})
+                            </Button>
+                          )}
+                          {!policyQuote.chargeApplied && parsedDeduction === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowCustomFeeInFree((v) => !v)}
+                              className="text-caption text-muted underline underline-offset-4 hover:text-ink"
+                            >
+                              {showCustomFeeInFree ? "Hide manual fee" : "Manual deduction?"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <Input
-                    label="Charge name"
-                    value={cancelChargeName}
-                    onChange={(e) => setCancelChargeName(e.target.value)}
-                    placeholder="Cancellation & Handling Charge"
-                  />
-                  <Input
-                    label={`Charge deducted (₹, max ${inr(refundable)})`}
-                    type="number"
-                    min="0"
-                    max={refundable}
-                    step="0.01"
-                    value={cancelDeduction}
-                    onChange={(e) => setCancelDeduction(e.target.value)}
-                  />
-                  <Input
-                    label="Note (optional)"
-                    value={cancelDecisionNote}
-                    onChange={(e) => setCancelDecisionNote(e.target.value)}
-                    placeholder="Waived / fee reason"
-                  />
-                </div>
+                      {showFeeEditor && (
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <Input
+                            label="Charge name"
+                            value={cancelChargeName}
+                            onChange={(e) => setCancelChargeName(e.target.value)}
+                            placeholder="Cancellation & Handling Charge"
+                          />
+                          <Input
+                            label={`Charge deducted (₹, max ${inr(refundable)})`}
+                            type="number"
+                            min="0"
+                            max={refundable}
+                            step="0.01"
+                            value={cancelDeduction}
+                            onChange={(e) => setCancelDeduction(e.target.value)}
+                          />
+                          <Input
+                            label="Note (optional)"
+                            value={cancelDecisionNote}
+                            onChange={(e) => setCancelDecisionNote(e.target.value)}
+                            placeholder="Waived / fee reason"
+                          />
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-body-sm">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -704,12 +728,12 @@ export default function AdminOrderPage() {
                             mode: pendingOrFailedRefund ? "process" : "create",
                             pendingRefund: pendingOrFailedRefund
                               ? {
-                                  id: pendingOrFailedRefund.id,
-                                  amount_inr: netRefundInr,
-                                  reason: decisionReason,
-                                  status: pendingOrFailedRefund.status,
-                                  error: pendingOrFailedRefund.error
-                                }
+                                id: pendingOrFailedRefund.id,
+                                amount_inr: netRefundInr,
+                                reason: decisionReason,
+                                status: pendingOrFailedRefund.status,
+                                error: pendingOrFailedRefund.error
+                              }
                               : null
                           })
                         }
@@ -830,7 +854,9 @@ export default function AdminOrderPage() {
                     {paid &&
                       (policyQuote.chargeApplied
                         ? `${policyQuote.isPostDispatch ? "Post-dispatch / RTO fee" : "Late cancel fee"}: ${policyQuote.chargeName} (${inr(policyQuote.deductionInr)}) will be deducted (${inr(policyQuote.refundInr)} net refund).`
-                        : `Full refund (${inr(refundable)}) will be queued. You can adjust the charge anytime before processing.`)}
+                        : policyQuote.withinFreeWindow
+                          ? `Inside free refund window (${formatWindowDuration(policyQuote.freeWindowMinutes)}) — 100% full refund (${inr(refundable)}) will be queued.`
+                          : `100% full refund (${inr(refundable)}) will be queued.`)}
                   </p>
                 )}
                 <Button type="submit" disabled={busy || !status} className="rounded-full">Update</Button>
@@ -982,5 +1008,15 @@ function ReturnCard({
         </div>
       )}
     </div>
+  );
+}
+
+function detectPostDispatchCancelled(o: Json, d: Json): boolean {
+  if (!o || !d) return false;
+  if (o.dispatched_at) return true;
+  if (((d.shipments as Json[]) ?? []).some((s) => Boolean(s.rto_requested_at) || s.status === "returned")) return true;
+  if (((d.refunds as Json[]) ?? []).some((r) => /RTO|Dispatch Cancellation/i.test(String(r.reason ?? "")))) return true;
+  return ((d.events as Json[]) ?? []).some((e) =>
+    /after dispatch|cancelled in transit/i.test(`${String(e.title ?? "")} ${String(e.note ?? "")}`)
   );
 }

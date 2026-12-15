@@ -190,10 +190,12 @@ export function RefundRulesInfoBox({
               </Pill>
             ) : quote ? (
               <Pill tone={quote.chargeApplied ? "amber" : "green"}>
-                {quote.withinFreeWindow
-                  ? `Inside free refund window (${formatWindowDuration(quote.freeWindowMinutes)}) — 100% refundable`
-                  : quote.chargeApplied
-                    ? `Past free window (${formatWindowDuration(quote.elapsedMinutes)}) — Default fee ${inr(quote.deductionInr)}`
+                {quote.chargeApplied
+                  ? quote.isPostDispatch
+                    ? `Post-dispatch / RTO fee applies: ${inr(quote.deductionInr)}`
+                    : `Past free window (${formatWindowDuration(quote.elapsedMinutes)}) — Default fee ${inr(quote.deductionInr)}`
+                  : quote.withinFreeWindow
+                    ? `Inside free refund window (${formatWindowDuration(quote.freeWindowMinutes)}) — 100% refundable`
                     : "100% refundable under current policy"}
               </Pill>
             ) : null}
@@ -406,7 +408,13 @@ export function AdminRefundDialog({
           <div>
             <div className="text-[0.6875rem] uppercase tracking-[0.06em] text-muted">Policy Window</div>
             <div className="text-body-sm font-medium text-ink">
-              {quote.withinFreeWindow ? "Inside free window" : cancelPolicy.enabled && cancelPolicy.chargeInr > 0 ? "After window" : "Full eligible"}
+              {quote.chargeApplied
+                ? quote.isPostDispatch
+                  ? "RTO / Dispatch fee"
+                  : "After free window"
+                : quote.withinFreeWindow
+                  ? "Inside free window (₹0 fee)"
+                  : "Full eligible"}
             </div>
           </div>
         </div>
@@ -416,8 +424,8 @@ export function AdminRefundDialog({
           <span>
             {quote.chargeApplied
               ? `Configured ${quote.chargeName} is ${inr(quote.deductionInr)}${quote.isPostDispatch ? " (post-dispatch / RTO rate)" : ""}. Policy-suggested net refund: ${inr(quote.refundInr)}.`
-              : cancelPolicy.enabled && cancelPolicy.chargeInr > 0
-                ? `Configured cancellation fee is ${inr(cancelPolicy.chargeInr)} (${cancelPolicy.chargeName}) after ${formatWindowDuration(cancelPolicy.freeWindowMinutes)}. Policy-suggested net refund: ${inr(quote.refundInr)}.`
+              : quote.withinFreeWindow
+                ? `Inside ${formatWindowDuration(quote.freeWindowMinutes)} free cancellation window — 100% full refund (${inr(quote.refundInr)}, ₹0 fee) applies.`
                 : "Current store policy grants 100% full refund with ₹0 cancellation fee."}
           </span>
         </div>
