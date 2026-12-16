@@ -281,3 +281,69 @@ export async function ensureMidBannerConfig(): Promise<MidBannerConfig | null> {
 export async function ensureSiteSeoConfig(): Promise<SiteSeoConfig | null> {
   return readSiteContentValue(SITE_SEO_CONFIG_KEY, normalizeSiteSeoConfig);
 }
+
+export interface ServerProductReview {
+  authorName: string;
+  rating: number;
+  title?: string;
+  body?: string;
+  createdAt?: string;
+}
+
+let reviewsMapCache: { at: number; map: Map<string, ServerProductReview[]> } | null = null;
+let reviewsMapInflight: Promise<Map<string, ServerProductReview[]>> | null = null;
+
+async function fetchPublishedReviewsMap(): Promise<Map<string, ServerProductReview[]>> {
+  if (!isSupabaseConfigured) return new Map();
+  if (reviewsMapCache && Date.now() - reviewsMapCache.at < ISOLATE_TTL_MS) return reviewsMapCache.map;
+  if (reviewsMapInflight) return reviewsMapInflight;
+  reviewsMapInflight = (async () => {
+    try {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/product_reviews?select=display_name,rating,title,body,created_at,products(slug)&order=created_at.desc&limit=500`,
+        {
+          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+          next: { revalidate: REVALIDATE_SECONDS, tags: ["reviews"] },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+        }
+      );
+      if (!res.ok) return reviewsMapCache?.map ?? new Map();
+      const rows = (await res.json()) as {
+        display_name?: string;
+        rating?: number;
+        title?: string;
+        body?: string;
+        created_at?: string;
+        products?: { slug?: string } | { slug?: string }[] | null;
+      }[];
+      const map = new Map<string, ServerProductReview[]>();
+      for (const r of rows ?? []) {
+        const rel = Array.isArray(r.products) ? r.products[0] : r.products;
+        const slug = rel?.slug?.trim();
+        if (!slug || typeof r.rating !== "number") continue;
+        const arr = map.get(slug) ?? [];
+        arr.push({
+          authorName: r.display_name || "Verified Buyer",
+          rating: r.rating,
+          title: r.title,
+          body: r.body,
+          createdAt: r.created_at
+        });
+        map.set(slug, arr);
+      }
+      reviewsMapCache = { at: Date.now(), map };
+      return map;
+    } catch {
+      return reviewsMapCache?.map ?? new Map();
+    } finally {
+      reviewsMapInflight = null;
+    }
+  })();
+  return reviewsMapInflight;
+}
+
+/** Public published reviews for a product slug (empty array cleanly if offline or none). */
+export async function ensureProductReviewsForSlug(slug: string): Promise<ServerProductReview[]> {
+  const map = await fetchPublishedReviewsMap();
+  return map.get(slug) ?? [];
+}

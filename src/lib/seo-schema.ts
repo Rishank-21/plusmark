@@ -4,11 +4,22 @@ import { imageUrl } from "@/lib/media";
 import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import { absoluteUrl } from "@/lib/seo";
 import type { ProductSeoKeywordPack } from "@/lib/seo-keywords";
-import type { Category, Product } from "@/types";
+import type { Category, Product, Variant } from "@/types";
 
-function rollingPriceValidUntil(): string {
-  const nextYear = new Date().getFullYear() + 1;
-  return `${nextYear}-12-31`;
+export interface SeoProductReview {
+  authorName: string;
+  rating: number;
+  title?: string;
+  body?: string;
+  createdAt?: string;
+}
+
+function offerValidityWindow(): { validFrom: string; priceValidUntil: string } {
+  const year = new Date().getFullYear();
+  return {
+    validFrom: `${year}-01-01T00:00:00+05:30`,
+    priceValidUntil: `${year + 1}-12-31T23:59:59+05:30`
+  };
 }
 
 function buildMerchantReturnPolicy() {
@@ -127,21 +138,85 @@ export function buildGlobalStorefrontGraphJsonLd() {
   };
 }
 
+function buildVariantOffer(params: {
+  url: string;
+  variant: Variant;
+  orgId: string;
+  validity: { validFrom: string; priceValidUntil: string };
+}) {
+  const priceNum = Number(params.variant.priceInr);
+  return {
+    "@type": "Offer",
+    url: params.url,
+    priceCurrency: "INR",
+    price: priceNum.toFixed(2),
+    validFrom: params.validity.validFrom,
+    priceValidUntil: params.validity.priceValidUntil,
+    availability: params.variant.available ? "https://schema.org/InStock" : "https://schema.org/MadeToOrder",
+    itemCondition: "https://schema.org/NewCondition",
+    seller: { "@id": params.orgId },
+    shippingDetails: buildShippingDetails(priceNum),
+    hasMerchantReturnPolicy: buildMerchantReturnPolicy()
+  };
+}
+
 /**
  * Builds Google-compliant ProductGroup (multi-size) or Product schema with
- * nested Offer, OfferShippingDetails, MerchantReturnPolicy, and 100+ keywords.
+ * nested Offer (validFrom + priceValidUntil), OfferShippingDetails, MerchantReturnPolicy,
+ * optional verified reviews, and 100+ keywords.
+ * Returns null for quote-only/unpriced products that lack published reviews so Google
+ * never flags "Either 'offers', 'review' or 'aggregateRating' should be specified".
  */
 export function buildProductRichJsonLd(params: {
   product: Product;
   category?: Category;
   keywordPack: ProductSeoKeywordPack;
+  reviews?: SeoProductReview[];
 }) {
-  const { product, category, keywordPack } = params;
+  const { product, category, keywordPack, reviews = [] } = params;
   const base = SITE_URL.replace(/\/$/, "");
   const orgId = `${base}/#organization`;
   const productUrl = absoluteUrl(`/product/${product.slug}`);
   const images = product.media.map((asset) => imageUrl(asset.publicId, { fit: "scale", width: 1200 }));
-  const validUntil = rollingPriceValidUntil();
+  const validity = offerValidityWindow();
+
+  const allPriced =
+    !DEMO_PRICING_ENABLED || product.enquiryOnly
+      ? []
+      : product.variants.filter((v) => v.priceInr !== null && v.priceMode !== "on_request");
+  const singlePackPriced = allPriced.filter((v) => (v.packQty ?? 1) === 1);
+  const pricedVariants = singlePackPriced.length > 0 ? singlePackPriced : allPriced;
+
+  const validReviews = reviews.filter((r) => Number.isFinite(r.rating) && r.rating >= 1 && r.rating <= 5);
+  if (pricedVariants.length === 0 && validReviews.length === 0) {
+    return null;
+  }
+
+  const reviewProps =
+    validReviews.length > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: (validReviews.reduce((s, r) => s + r.rating, 0) / validReviews.length).toFixed(1),
+            reviewCount: validReviews.length,
+            bestRating: 5,
+            worstRating: 1
+          },
+          review: validReviews.slice(0, 5).map((r) => ({
+            "@type": "Review",
+            author: { "@type": "Person", name: r.authorName || "Verified Buyer" },
+            ...(r.createdAt ? { datePublished: r.createdAt.slice(0, 10) } : {}),
+            ...(r.title ? { name: r.title } : {}),
+            ...(r.body ? { reviewBody: r.body } : {}),
+            reviewRating: {
+              "@type": "Rating",
+              ratingValue: r.rating,
+              bestRating: 5,
+              worstRating: 1
+            }
+          }))
+        }
+      : {};
 
   const materials = [product.surface, product.frame, product.corners, product.variants[0]?.coreType].filter(
     (v): v is string => Boolean(v?.trim())
@@ -156,11 +231,6 @@ export function buildProductRichJsonLd(params: {
     ...(product.warranty ? [{ "@type": "PropertyValue", name: "Warranty", value: product.warranty }] : [])
   ];
 
-  const singlePackPriced =
-    !DEMO_PRICING_ENABLED || product.enquiryOnly
-      ? []
-      : product.variants.filter((v) => (v.packQty ?? 1) === 1 && v.priceInr !== null && v.priceMode !== "on_request");
-
   const commonProps = {
     "@context": "https://schema.org",
     name: product.name,
@@ -174,10 +244,11 @@ export function buildProductRichJsonLd(params: {
     ...(materials.length ? { material: materials.join(", ") } : {}),
     ...(keywordPack.keywords.length ? { keywords: keywordPack.keywords.join(", ") } : {}),
     ...(additionalProperty.length ? { additionalProperty } : {}),
+    ...reviewProps,
     image: images
   };
 
-  if (singlePackPriced.length > 1) {
+  if (pricedVariants.length > 1) {
     const variesBy = ["https://schema.org/size", ...(product.colours && product.colours.length > 0 ? ["https://schema.org/color"] : [])];
     return {
       ...commonProps,
@@ -185,7 +256,7 @@ export function buildProductRichJsonLd(params: {
       "@id": `${productUrl}#product-group`,
       productGroupID: product.slug,
       variesBy,
-      hasVariant: singlePackPriced.slice(0, 12).map((v) => ({
+      hasVariant: pricedVariants.slice(0, 12).map((v) => ({
         "@type": "Product",
         sku: v.sku,
         mpn: v.sku,
@@ -196,43 +267,31 @@ export function buildProductRichJsonLd(params: {
         ...(product.colours?.[0] ? { color: product.colours[0] } : {}),
         brand: { "@type": "Brand", name: "Plusmark" },
         ...(product.gtin ? { gtin: product.gtin } : {}),
-        offers: {
-          "@type": "Offer",
+        offers: buildVariantOffer({
           url: `${productUrl}?size=${encodeURIComponent(v.size.label)}`,
-          priceCurrency: "INR",
-          price: Number(v.priceInr).toFixed(2),
-          priceValidUntil: validUntil,
-          availability: v.available ? "https://schema.org/InStock" : "https://schema.org/MadeToOrder",
-          itemCondition: "https://schema.org/NewCondition",
-          seller: { "@id": orgId },
-          shippingDetails: buildShippingDetails(Number(v.priceInr)),
-          hasMerchantReturnPolicy: buildMerchantReturnPolicy()
-        }
+          variant: v,
+          orgId,
+          validity
+        })
       }))
     };
   }
 
-  const singleVar = singlePackPriced[0] ?? product.variants[0];
+  const singleVar = pricedVariants[0] ?? product.variants[0];
   return {
     ...commonProps,
     "@type": "Product",
     "@id": `${productUrl}#product`,
     ...(singleVar?.sku ? { sku: singleVar.sku, mpn: singleVar.sku } : {}),
     ...(singleVar?.size?.label ? { size: singleVar.size.label } : {}),
-    ...(singlePackPriced.length === 1 && singleVar?.priceInr !== null
+    ...(pricedVariants.length === 1 && singleVar?.priceInr !== null
       ? {
-          offers: {
-            "@type": "Offer",
+          offers: buildVariantOffer({
             url: productUrl,
-            priceCurrency: "INR",
-            price: Number(singleVar.priceInr).toFixed(2),
-            priceValidUntil: validUntil,
-            availability: singleVar.available ? "https://schema.org/InStock" : "https://schema.org/MadeToOrder",
-            itemCondition: "https://schema.org/NewCondition",
-            seller: { "@id": orgId },
-            shippingDetails: buildShippingDetails(Number(singleVar.priceInr)),
-            hasMerchantReturnPolicy: buildMerchantReturnPolicy()
-          }
+            variant: singleVar,
+            orgId,
+            validity
+          })
         }
       : {})
   };

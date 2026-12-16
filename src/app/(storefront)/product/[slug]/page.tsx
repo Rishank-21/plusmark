@@ -8,7 +8,7 @@ import { ProductSeoSection } from "@/components/product/ProductSeoSection";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { hasComparison } from "@/lib/compare";
 import { frameSiblingsFor, getCategory, getProduct, getSeries, products, productsInCategory, relatedProducts } from "@/lib/catalog";
-import { fetchRelations } from "@/lib/backend/server";
+import { ensureProductReviewsForSlug, fetchRelations } from "@/lib/backend/server";
 import { ogImageUrl } from "@/lib/media";
 import { productColours, swatchHexForColour } from "@/lib/product-colours";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
@@ -58,7 +58,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const category = getCategory(product.categoryId);
   const series = getSeries(product.seriesId);
   const frameSiblings = frameSiblingsFor(product);
-  const relations = await fetchRelations(slug, 5);
+  const [relations, publishedReviews] = await Promise.all([
+    fetchRelations(slug, 5),
+    ensureProductReviewsForSlug(product.slug)
+  ]);
   const pickedRelated = (relations?.alsoBought ?? [])
     .map((s) => getProduct(s))
     .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.slug !== product.slug);
@@ -91,7 +94,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       colourLinksMap.set(cSlug, { href: `/colors/${cSlug}`, label: c, hex: swatchHexForColour(c) });
     }
   }
-  const jsonLd = buildProductRichJsonLd({ product, category, keywordPack });
+  const jsonLd = buildProductRichJsonLd({
+    product,
+    category,
+    keywordPack,
+    reviews: publishedReviews
+  });
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: category?.name ?? "Shop", path: category ? `/shop/${category.slug}` : "/shop" },
@@ -103,11 +111,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        // eslint-disable-next-line react/no-danger
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          // eslint-disable-next-line react/no-danger
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      )}
       <script
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger

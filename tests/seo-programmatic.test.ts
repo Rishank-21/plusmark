@@ -69,18 +69,35 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
     const pack = buildProductKeywordPack(mp, getCategory(mp.categoryId)?.name, getSeries(mp.seriesId)?.name);
     const rich = buildProductRichJsonLd({ product: mp, category: getCategory(mp.categoryId), keywordPack: pack });
 
-    expect(rich["@type"]).toBe("ProductGroup");
-    expect("hasVariant" in rich && Array.isArray(rich.hasVariant)).toBe(true);
-    if ("hasVariant" in rich && Array.isArray(rich.hasVariant)) {
+    expect(rich).not.toBeNull();
+    expect(rich?.["@type"]).toBe("ProductGroup");
+    expect(Boolean(rich && "hasVariant" in rich && Array.isArray(rich.hasVariant))).toBe(true);
+    if (rich && "hasVariant" in rich && Array.isArray(rich.hasVariant)) {
       expect(rich.hasVariant.length).toBeGreaterThan(1);
       const v0 = rich.hasVariant[0];
       expect(v0.offers["@type"]).toBe("Offer");
       expect(v0.offers.priceCurrency).toBe("INR");
+      expect(v0.offers.validFrom).toMatch(/^\d{4}-01-01T00:00:00\+05:30$/);
+      expect(v0.offers.priceValidUntil).toMatch(/^\d{4}-12-31T23:59:59\+05:30$/);
       expect(v0.offers.shippingDetails["@type"]).toBe("OfferShippingDetails");
       expect(v0.offers.shippingDetails.shippingDestination.addressCountry).toBe("IN");
       expect(v0.offers.hasMerchantReturnPolicy["@type"]).toBe("MerchantReturnPolicy");
       expect(v0.offers.hasMerchantReturnPolicy.applicableCountry).toBe("IN");
     }
+
+    // Quote-only / unpriced items with 0 reviews return null (never emit invalid bare Product)
+    const quoteOnly = { ...mp, enquiryOnly: true };
+    expect(buildProductRichJsonLd({ product: quoteOnly, category: getCategory(mp.categoryId), keywordPack: pack })).toBeNull();
+
+    // Verified reviews unlock valid Product schema even for quote-only items
+    const reviewedQuote = buildProductRichJsonLd({
+      product: quoteOnly,
+      category: getCategory(mp.categoryId),
+      keywordPack: pack,
+      reviews: [{ authorName: "Aarav Patel", rating: 5, title: "Great board", body: "Smooth wipe." }]
+    });
+    expect(reviewedQuote?.["@type"]).toBe("Product");
+    expect("aggregateRating" in (reviewedQuote ?? {})).toBe(true);
 
     const faqSchema = faqJsonLd(pack.faqs);
     expect(faqSchema["@type"]).toBe("FAQPage");
