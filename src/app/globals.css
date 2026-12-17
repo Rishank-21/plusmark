@@ -259,11 +259,13 @@
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
     background-color: rgb(var(--c-bg));
+    overflow-x: clip;
   }
 
   body {
     @apply bg-page text-ink font-sans text-body antialiased;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
 
   h1,
@@ -307,7 +309,7 @@
 
 @layer components {
   .pm-shell {
-    @apply mx-auto w-full max-w-page px-md sm:px-lg xl:px-xl;
+    @apply mx-auto w-full min-w-0 max-w-page px-md sm:px-lg xl:px-xl;
   }
 
   .pm-rule {

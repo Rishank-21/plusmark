@@ -570,7 +570,7 @@ export function ProductApp({
 
   return (
     <>
-      <div className="product-page-shell">
+      <div className="product-page-shell overflow-x-clip">
         <div className="pm-shell py-2 lg:py-4">
           <Breadcrumbs
             trail={[

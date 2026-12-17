@@ -36,7 +36,7 @@ export async function StorefrontShell({ children }: { children: ReactNode }) {
         </Suspense>
         <div
           data-surface="storefront"
-          className="flex min-h-dvh flex-col pb-[calc(var(--pm-nav-h)+env(safe-area-inset-bottom))] lg:pb-0"
+          className="flex min-h-dvh flex-col overflow-x-clip pb-[calc(var(--pm-nav-h)+env(safe-area-inset-bottom))] lg:pb-0"
         >
           <Header initialNav={headerNav} />
           <OfferTickerStrip />

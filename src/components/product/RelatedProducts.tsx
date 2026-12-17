@@ -43,7 +43,7 @@ export function RelatedProducts({
 
   if (embedded) {
     return (
-      <div>
+      <div className="min-w-0 overflow-x-clip">
         {subtitle && <p className="pb-3 text-caption text-muted">{subtitle}</p>}
         {grid}
         <QuickView product={quick} open={quick !== null} onClose={() => setQuick(null)} />
@@ -53,7 +53,7 @@ export function RelatedProducts({
 
   if (collapsible) {
     return (
-      <section aria-labelledby={headingId} className="pm-shell border-t border-line">
+      <section aria-labelledby={headingId} className="pm-shell overflow-x-clip border-t border-line">
         <h2 id={headingId}>
           <button
             type="button"
@@ -84,7 +84,7 @@ export function RelatedProducts({
   }
 
   return (
-    <section aria-labelledby={headingId} className="pm-shell py-8 lg:py-12">
+    <section aria-labelledby={headingId} className="pm-shell overflow-x-clip py-8 lg:py-12">
       <h2 id={headingId} className="font-display text-[1.25rem] font-bold leading-7 text-ink sm:text-h2 sm:leading-[1.15]">
         {title}
       </h2>

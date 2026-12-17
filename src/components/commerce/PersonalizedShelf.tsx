@@ -63,6 +63,7 @@ export function PersonalizedShelf({
     <section
       aria-label="Personalized recommendations and recently viewed boards"
       className={classNames(
+        "min-w-0 overflow-x-clip",
         compact ? "py-4" : "py-7 sm:py-10 lg:py-12",
         tone === "surface" ? "bg-surface" : "bg-page"
       )}
