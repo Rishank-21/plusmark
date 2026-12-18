@@ -113,7 +113,7 @@ export const DEFAULT_STRIP_SPECS: ReadonlyArray<{
   { id: "white-boards", label: "White Boards", href: "/shop/white-boards", categoryId: "white-boards", ctaLabel: "Browse all white boards" },
   { id: "chalk-boards", label: "Chalk Boards", href: "/shop/chalk-boards", categoryId: "chalk-boards", ctaLabel: "Browse all chalk boards" },
   { id: "notice-boards", label: "Notice Boards", href: "/shop/notice-boards", categoryId: "notice-boards", ctaLabel: "Browse all notice boards" },
-  { id: "ceramic-boards", label: "Ceramic Boards", href: "/collections/ceramic-boards", categoryId: "ceramic-boards", ctaLabel: "Browse all ceramic boards" },
+  { id: "ceramic-boards", label: "Ceramic Boards", href: "/shop/white-boards/white-boards-ceramic", categoryId: "white-boards", ctaLabel: "Browse all ceramic boards" },
   { id: "display-boards", label: "Display Boards", href: "/shop/display-boards", categoryId: "display-boards", ctaLabel: "Browse all display boards" },
   { id: "board-stands", label: "Board Stands", href: "/shop/board-stands", categoryId: "board-stands", ctaLabel: "Browse all board stands" }
 ];

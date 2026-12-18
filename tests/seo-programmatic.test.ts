@@ -249,6 +249,9 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
 
     const redirects = buildLegacyProductRedirectsText();
     expect(redirects).toContain(
+      "/collections/ceramic-boards /shop/white-boards/white-boards-ceramic 301"
+    );
+    expect(redirects).toContain(
       "/product/metallic-premium-ceramic-board /product/ceramic-whiteboard-2x3-to-8x4-ft-metallic-premium 301"
     );
   });

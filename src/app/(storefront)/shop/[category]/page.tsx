@@ -6,6 +6,7 @@ import { categories, getCategory } from "@/lib/catalog";
 import { EMPTY_FILTERS, filterProducts, sortProducts } from "@/lib/filters";
 import { posterForCategorySlug } from "@/lib/poster-library";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { buildItemListJsonLd } from "@/lib/seo-schema";
 
 const PER_PAGE = 12;
 
@@ -56,6 +57,11 @@ export default async function CategoryPage({
     { name: "Shop", path: "/shop" },
     { name: category.name, path: `/shop/${category.slug}` }
   ]);
+  const itemListSchema = buildItemListJsonLd({
+    name: `${category.name} — Plusmark`,
+    path: `/shop/${category.slug}`,
+    products: all
+  });
 
   return (
     <>
@@ -63,6 +69,11 @@ export default async function CategoryPage({
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }}
+      />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
       />
       <Listing
         basePath={`/shop/${category.slug}`}

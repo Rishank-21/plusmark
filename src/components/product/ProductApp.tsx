@@ -35,7 +35,7 @@ import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST, STORAGE_
 import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
 import { productColours, swatchHexForColour } from "@/lib/product-colours";
-import { productPath } from "@/lib/product-urls";
+import { productPath, type ProductExploreLink } from "@/lib/product-urls";
 import { buildProductDetailContent } from "@/lib/product-details";
 import { isProductReviewsVisible } from "@/lib/storefront-flags";
 import { readJson, writeJson } from "@/lib/storage";
@@ -177,6 +177,7 @@ export function ProductApp({
   boughtTogether: initialBoughtTogether = [],
   siblings: initialSiblings = [],
   comparison,
+  exploreLinks = [],
   companions
 }: {
   product: Product;
@@ -184,6 +185,7 @@ export function ProductApp({
   boughtTogether?: Product[];
   siblings?: Product[];
   comparison?: ReactNode;
+  exploreLinks?: ProductExploreLink[];
   companions?: ReactNode;
 }) {
   const rev = useCatalogRevision();
@@ -941,6 +943,26 @@ export function ProductApp({
         )}
 
         <RelatedProducts products={related} title="You May Also Like" />
+        {exploreLinks.length > 0 && (
+          <section
+            aria-label="Browse related categories and sizes"
+            className="pm-shell overflow-hidden border-t border-line/60 py-6 lg:py-8"
+          >
+            <h2 className="font-display text-h4 font-bold text-ink">Browse by category, purpose &amp; size</h2>
+            <div className="mt-3 flex flex-wrap gap-1.5 sm:gap-2">
+              {exploreLinks.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={false}
+                  className="inline-flex max-w-full items-center rounded-full bg-subtle/75 px-3 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-[var(--pm-paper-soft)] hover:text-[var(--pm-paper-ink)]"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
         <PersonalizedShelf mode="recent" excludeSlug={product.slug} maxItems={8} />
       </div>
 

@@ -10,9 +10,11 @@ import { frameSiblingsFor, getCategory, getProduct, getSeries, products, product
 import { ensureProductReviewsForSlug, fetchRelations } from "@/lib/backend/server";
 import { ogImageUrl } from "@/lib/media";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
-import { buildBuyerFirstSeoTitle, canonicalProductSlug, productPath } from "@/lib/product-urls";
+import { buildBuyerFirstSeoTitle, canonicalProductSlug, productPath, type ProductExploreLink } from "@/lib/product-urls";
 import { buildProductKeywordPack } from "@/lib/seo-keywords";
+import { BOARD_MANUFACTURER_TYPES } from "@/lib/seo-manufacturers";
 import { buildProductRichJsonLd } from "@/lib/seo-schema";
+import { getSizeVariantHub, normalizeSizeSlugFromLabel } from "@/lib/seo-sizes";
 
 export function generateStaticParams() {
   return products.map((product) => ({ slug: canonicalProductSlug(product) }));
@@ -98,6 +100,40 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   const showComparison = hasComparison(product.slug, relations?.compare);
 
+  const exploreMap = new Map<string, ProductExploreLink>();
+  const pushExplore = (href: string, label: string) => {
+    if (!exploreMap.has(href)) exploreMap.set(href, { href, label });
+  };
+  if (category) {
+    for (const sub of category.subcategories) {
+      if (product.subcategoryIds.includes(sub.id)) {
+        pushExplore(`/shop/${category.slug}/${sub.id}`, sub.name);
+      }
+    }
+    pushExplore(`/shop/${category.slug}`, category.name);
+  }
+  if (series) {
+    pushExplore(`/collections/${series.id}`, `${series.name} Series`);
+  }
+  for (const hub of keywordPack.recommendedHubs.slice(0, 4)) {
+    pushExplore(`/for/${hub.slug}`, hub.label);
+  }
+  const mType = BOARD_MANUFACTURER_TYPES.filter((t) => t.matchesProduct(product)).pop();
+  if (mType) {
+    pushExplore(`/manufacturers/${mType.slug}`, `${mType.name} Factory Supply`);
+  }
+  let sizeCount = 0;
+  for (const v of product.variants) {
+    if ((v.packQty ?? 1) !== 1 || sizeCount >= 6) continue;
+    const szSlug = normalizeSizeSlugFromLabel(v.size.label);
+    const szHub = szSlug ? getSizeVariantHub(szSlug) : undefined;
+    if (szHub && !exploreMap.has(`/sizes/${szHub.slug}`)) {
+      pushExplore(`/sizes/${szHub.slug}`, `${szHub.label} Boards`);
+      sizeCount += 1;
+    }
+  }
+  const exploreLinks = Array.from(exploreMap.values());
+
   return (
     <>
       {jsonLd && (
@@ -118,6 +154,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         related={related}
         boughtTogether={boughtTogether}
         comparison={showComparison ? <ProductComparison slug={product.slug} pickedSlugs={relations?.compare} embedded /> : null}
+        exploreLinks={exploreLinks}
         companions={
           companions.length > 0 ? (
             <RelatedProducts

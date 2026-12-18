@@ -6,6 +6,7 @@ import { categories, getCategory } from "@/lib/catalog";
 import { EMPTY_FILTERS, filterProducts, sortProducts } from "@/lib/filters";
 import { posterForCategorySlug } from "@/lib/poster-library";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { buildItemListJsonLd } from "@/lib/seo-schema";
 
 const PER_PAGE = 12;
 
@@ -26,8 +27,9 @@ export async function generateMetadata({
   const sub = category?.subcategories.find((item) => item.id === subId);
   if (!category || !sub) return {};
   return pageMetadata({
-    title: `${sub.name} — ${category.name}`,
-    description: `${sub.name} made to order by Plusmark, in the ${category.name.toLowerCase()} range. Sized from 1 × 1 ft to 8 × 4 ft and quoted per requirement.`,
+    title: `${sub.name} — Sizes, Frames & Pricing`,
+    description: `Buy ${sub.name} direct from Plusmark Ahmedabad. Compare frames, sizes (1 × 1 ft to 8 × 4 ft) and GST-inclusive prices with pan-India delivery.`,
+    keywords: [sub.name.toLowerCase(), category.name.toLowerCase(), `${sub.name.toLowerCase()} india`, "plusmark"],
     path: `/shop/${category.slug}/${sub.id}`
   });
 }
@@ -52,6 +54,11 @@ export default async function SubcategoryPage({
     { name: category.name, path: `/shop/${category.slug}` },
     { name: sub.name, path: `/shop/${category.slug}/${sub.id}` }
   ]);
+  const itemListSchema = buildItemListJsonLd({
+    name: `${sub.name} — Plusmark`,
+    path: `/shop/${category.slug}/${sub.id}`,
+    products: all
+  });
 
   return (
     <>
@@ -59,6 +66,11 @@ export default async function SubcategoryPage({
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }}
+      />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }}
       />
       <Listing
         basePath={`/shop/${category.slug}/${sub.id}`}

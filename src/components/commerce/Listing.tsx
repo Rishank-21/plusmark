@@ -23,6 +23,45 @@ const BAND_LABELS = new Map<string, string>([
   ["on_request", "Price on request"]
 ]);
 
+const CATEGORY_QUICK_HUBS: Readonly<Record<string, { label: string; href: string }[]>> = {
+  "white-boards": [
+    { label: "For Kids", href: "/for/whiteboard-for-kids" },
+    { label: "For School", href: "/for/whiteboard-for-school" },
+    { label: "For Office", href: "/for/whiteboard-for-office" },
+    { label: "Compare Sizes", href: "/sizes" }
+  ],
+  "chalk-boards": [
+    { label: "Green Chalkboards", href: "/for/green-chalkboard-india" },
+    { label: "For School", href: "/for/whiteboard-for-school" },
+    { label: "Compare Sizes", href: "/sizes" }
+  ],
+  "double-sided-boards": [
+    { label: "2-in-1 Marker + Chalk", href: "/for/2-in-1-whiteboard-chalkboard" },
+    { label: "For Kids", href: "/for/whiteboard-for-kids" }
+  ],
+  "notice-boards": [
+    { label: "Society Lockable Boards", href: "/for/lockable-notice-board-for-society" },
+    { label: "Cork Pin Boards", href: "/for/cork-pin-board-india" },
+    { label: "Compare Sizes", href: "/sizes" }
+  ],
+  "acrylic-door-cover-notice-boards": [
+    { label: "Society Notice Boards", href: "/for/lockable-notice-board-for-society" },
+    { label: "All Notice Boards", href: "/shop/notice-boards" }
+  ],
+  "display-boards": [
+    { label: "Exhibitions & Directory", href: "/for/display-boards-exhibitions" },
+    { label: "Hotel Welcome Boards", href: "/for/hotel-welcome-directory-boards" }
+  ],
+  "schedule-boards": [{ label: "Factory 5S & SOP Boards", href: "/for/factory-5s-sop-display-boards" }],
+  "specialty-boards": [{ label: "Factory 5S & SOP Boards", href: "/for/factory-5s-sop-display-boards" }],
+  "board-stands": [{ label: "Stand Buying Guide", href: "/for/whiteboard-easel-stands" }],
+  clipboards: [{ label: "Exam Clipboards", href: "/for/exam-clipboards-india" }],
+  "school-benches": [
+    { label: "Classroom Benches Guide", href: "/for/school-classroom-benches" },
+    { label: "Factory Bulk Supply", href: "/manufacturers/school-bench" }
+  ]
+};
+
 export type ListingProps = FilterTarget & {
   filters: ProductFilterState;
   sort: SortKey;
@@ -146,6 +185,8 @@ function ListingView(props: ListingProps) {
 
   const chips = filterChips(filters, sort, basePath, lockedCategoryId, lockedSubcategoryId);
   const pageCount = Math.max(1, Math.ceil(total / props.perPage));
+  const activeCategory = lockedCategoryId ? categories.find((c) => c.id === lockedCategoryId) ?? null : null;
+  const quickHubs = lockedCategoryId ? CATEGORY_QUICK_HUBS[lockedCategoryId] ?? [] : [];
   const clearAll = () => push(lockedCategoryId ? { ...EMPTY_FILTERS, categoryId: lockedCategoryId, subcategoryId: null } : EMPTY_FILTERS, sort, 1);
 
   return (
@@ -157,6 +198,49 @@ function ListingView(props: ListingProps) {
           <h1 className="font-display text-[1.75rem] font-extrabold leading-[2.125rem] text-ink sm:text-h1 sm:leading-[1.08]">{props.heading}</h1>
           <p className="mt-1 text-caption text-muted">{total} products</p>
         </div>
+        {(Boolean(activeCategory && activeCategory.subcategories.length > 0) || quickHubs.length > 0) && (
+          <nav aria-label="Specific board categories" className="mt-3 flex flex-wrap items-center gap-1.5 sm:mt-4">
+            {activeCategory && activeCategory.subcategories.length > 0 && (
+              <>
+                <Link
+                  href={`/shop/${activeCategory.slug}`}
+                  className={
+                    !lockedSubcategoryId
+                      ? "rounded-full bg-ink px-3 py-1.5 text-caption font-semibold text-page"
+                      : "rounded-full bg-subtle/75 px-3 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-subtle"
+                  }
+                >
+                  All {activeCategory.name}
+                </Link>
+                {activeCategory.subcategories.map((sub) => {
+                  const active = lockedSubcategoryId === sub.id;
+                  return (
+                    <Link
+                      key={sub.id}
+                      href={`/shop/${activeCategory.slug}/${sub.id}`}
+                      className={
+                        active
+                          ? "rounded-full bg-ink px-3 py-1.5 text-caption font-semibold text-page"
+                          : "rounded-full bg-subtle/75 px-3 py-1.5 text-caption font-medium text-ink transition-colors hover:bg-subtle"
+                      }
+                    >
+                      {sub.name}
+                    </Link>
+                  );
+                })}
+              </>
+            )}
+            {quickHubs.map((hub) => (
+              <Link
+                key={hub.href}
+                href={hub.href}
+                className="rounded-full bg-[var(--pm-paper-soft)]/80 px-3 py-1.5 text-caption font-medium text-[var(--pm-paper-ink)] transition-opacity hover:opacity-85"
+              >
+                {hub.label}
+              </Link>
+            ))}
+          </nav>
+        )}
       </header>
 
       {campaignPoster && (

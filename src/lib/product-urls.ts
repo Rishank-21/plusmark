@@ -209,9 +209,18 @@ export function buildBuyerFirstMerchantTitle(input: {
   return full.slice(0, 150);
 }
 
-/** Renders Cloudflare Workers Static Assets `_redirects` 301 rules for all legacy `/product/` slugs. */
+export interface ProductExploreLink {
+  label: string;
+  href: string;
+}
+
+/** Renders Cloudflare Workers Static Assets `_redirects` 301 rules for all legacy `/product/` and collection slugs. */
 export function buildLegacyProductRedirectsText(): string {
   const lines = [
+    "# Legacy category/collection aliases -> 301 canonical category URLs",
+    "/collections/ceramic-boards /shop/white-boards/white-boards-ceramic 301",
+    "/collections/ceramic-boards/ /shop/white-boards/white-boards-ceramic 301",
+    "",
     "# Legacy frame-first and model-code product URLs -> 301 canonical buyer-first URLs"
   ];
   for (const [legacy, canonical] of Object.entries(LEGACY_TO_CANONICAL_SLUG)) {

@@ -1,3 +1,7 @@
+# Legacy category/collection aliases -> 301 canonical category URLs
+/collections/ceramic-boards /shop/white-boards/white-boards-ceramic 301
+/collections/ceramic-boards/ /shop/white-boards/white-boards-ceramic 301
+
 # Legacy frame-first and model-code product URLs -> 301 canonical buyer-first URLs
 /product/metallic-premium-white-board /product/white-board-2x3-to-8x4-ft-metallic-premium 301
 /product/metallic-premium-white-board/ /product/white-board-2x3-to-8x4-ft-metallic-premium 301
