@@ -63,6 +63,9 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
     expect(graph["@graph"][0].address.addressLocality).toBe("Ahmedabad");
     expect(graph["@graph"][0].hasMerchantReturnPolicy.applicableCountry).toBe("IN");
     expect(graph["@graph"][1]["@type"]).toBe("WebSite");
+    expect(graph["@graph"][1].name).toBe("Plusmark");
+    expect(graph["@graph"][1].alternateName).toContain("Plusmark Retail");
+    expect(graph["@graph"][1].alternateName).toContain("plusmarkretail.com");
     expect(graph["@graph"][1].potentialAction["@type"]).toBe("SearchAction");
 
     const mp = getProduct("metallic-premium-white-board")!;

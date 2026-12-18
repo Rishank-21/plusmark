@@ -1,0 +1,21 @@
+{
+  "name": "Plusmark",
+  "short_name": "Plusmark",
+  "description": "Writing boards, chalk boards, notice boards, magnetic & ceramic boards, stands and school benches — direct from Plusmark Ahmedabad.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#04296b",
+  "icons": [
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

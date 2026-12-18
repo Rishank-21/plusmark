@@ -81,7 +81,7 @@ export function buildGlobalStorefrontGraphJsonLd() {
         "@type": ["Organization", "LocalBusiness"],
         "@id": orgId,
         name: "Plusmark Display System",
-        alternateName: ["Plusmark", "Plusmark Brands", "Plusmark Boards India"],
+        alternateName: ["Plusmark", "Plusmark Retail", "Plusmark Brands", "Plusmark Boards India"],
         url: base,
         sameAs: [B2B_SITE_URL, GOOGLE_REVIEW_URL].filter(Boolean),
         logo: {
@@ -121,7 +121,8 @@ export function buildGlobalStorefrontGraphJsonLd() {
       {
         "@type": "WebSite",
         "@id": siteId,
-        name: "Plusmark — Writing & Display Systems",
+        name: "Plusmark",
+        alternateName: ["Plusmark Retail", "Plusmark Display System", "Plusmark Boards", "plusmarkretail.com"],
         url: base,
         publisher: { "@id": orgId },
         inLanguage: "en-IN",
