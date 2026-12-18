@@ -13,6 +13,7 @@ import {
 } from "@/lib/bought-together";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
+import { productPath } from "@/lib/product-urls";
 import { useCart } from "@/state/cart";
 import { useToast } from "@/state/toast";
 import type { Product, Variant } from "@/types";
@@ -282,7 +283,7 @@ export function BoughtTogetherBundle({
                           </label>
                         ) : (
                           <Link
-                            href={`/product/${entry.product.slug}`}
+                            href={productPath(entry.product)}
                             prefetch={false}
                             className="line-clamp-2 rounded-xs underline-offset-4 hover:underline"
                           >

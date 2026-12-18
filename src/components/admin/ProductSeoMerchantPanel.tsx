@@ -5,6 +5,7 @@ import { Check, CheckCircle2, Copy, ExternalLink, Globe, ShoppingBag, Sparkles, 
 import { Button } from "@/components/ui/Button";
 import { SITE_URL } from "@/lib/config";
 import { db } from "@/lib/backend/admin";
+import { productPath } from "@/lib/product-urls";
 import { classNames } from "@/lib/format";
 import {
   MERCHANT_FEED_COLUMNS,
@@ -263,7 +264,7 @@ export function ProductSeoMerchantPanel({
   const titleLen = audit.resolvedTitle.length;
   const descLen = audit.resolvedDescription.length;
   const cleanOrigin = SITE_URL.replace(/\/$/, "");
-  const canonicalUrl = `${cleanOrigin}/product/${slug || "product-slug"}`;
+  const canonicalUrl = `${cleanOrigin}${slug ? productPath(slug) : "/product/product-slug"}`;
 
   return (
     <div className="flex flex-col gap-5">

@@ -9,6 +9,7 @@ import { ProductImage } from "@/components/ui/ProductImage";
 import { allLinesPriced } from "@/components/checkout/cart-support";
 import { EmptyState } from "@/components/ui/States";
 import { formatInr, variantLabel } from "@/lib/format";
+import { productPath } from "@/lib/product-urls";
 import { couponBenefitShort, useCouponCopy, useOfferSummary } from "@/lib/use-offer-summary";
 import { useCart } from "@/state/cart";
 
@@ -170,7 +171,7 @@ export function CartDrawer() {
             <ul className="flex flex-col gap-1">
               {cart.views.map((line) => (
                 <li key={line.id} className="flex gap-3.5 rounded-xl px-2 py-3 transition-colors hover:bg-subtle/50">
-                  <Link href={`/product/${line.product.slug}`} onClick={cart.closeDrawer} className="size-[4.5rem] shrink-0 overflow-hidden rounded-md bg-white lg:size-20 lg:rounded-lg">
+                  <Link href={productPath(line.product)} onClick={cart.closeDrawer} className="size-[4.5rem] shrink-0 overflow-hidden rounded-md bg-white lg:size-20 lg:rounded-lg">
                     <ProductImage
                       asset={line.product.media[0] ?? null}
                       name={line.product.name}
@@ -183,7 +184,7 @@ export function CartDrawer() {
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <div className="flex items-start justify-between gap-2">
                       <Link
-                        href={`/product/${line.product.slug}`}
+                        href={productPath(line.product)}
                         onClick={cart.closeDrawer}
                         className="line-clamp-2 text-[0.9375rem] font-semibold leading-5 text-ink hover:text-ink lg:text-body-sm lg:font-medium lg:leading-snug"
                       >

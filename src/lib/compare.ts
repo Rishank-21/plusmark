@@ -7,6 +7,7 @@ import {
 } from "@/data/compare-curation";
 import { getLiveCompareCuration, type ProductCompareMeta } from "@/lib/compare-meta";
 import { getCategory, products, seriesList } from "@/lib/catalog";
+import { productPath } from "@/lib/product-urls";
 import { CATALOG_COPY } from "@/lib/catalog-copy";
 import type { MediaAsset, Product, ProductSpec, UsageLevel } from "@/types";
 
@@ -121,7 +122,7 @@ export function buildCompareEntry(
   const curation = COMPARE_CURATION[product.slug];
   const live = metaOverride ?? getLiveCompareCuration()[product.slug];
   const guide = guideFor(product);
-  const url = `/product/${product.slug}`;
+  const url = productPath(product);
 
   const subCategory =
     category?.subcategories.find((item) => product.subcategoryIds.includes(item.id))?.name ?? null;

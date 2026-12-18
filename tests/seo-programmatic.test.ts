@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { categories, getCategory, getProduct, getSeries, products, seriesList } from "../src/lib/catalog";
 import { EMPTY_FILTERS, filterProducts } from "../src/lib/filters";
-import { faqJsonLd } from "../src/lib/seo";
+import {
+  buildBuyerFirstMerchantTitle,
+  buildBuyerFirstSeoTitle,
+  buildLegacyProductRedirectsText,
+  canonicalProductSlug,
+  productPath
+} from "../src/lib/product-urls";
+import { faqJsonLd, pageMetadata } from "../src/lib/seo";
+import { buildMerchantRowsFromCatalog } from "../src/lib/seo-meta";
 import { CITY_SUPPLY_HUBS, INDIA_ZONES } from "../src/lib/seo-cities";
 import {
   BOARD_MANUFACTURER_TYPES,
@@ -185,5 +193,63 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
       expect(guide.faqs.length).toBeGreaterThanOrEqual(1);
       expect(guide.relatedProductSlugs.every((slug) => Boolean(getProduct(slug)))).toBe(true);
     }
+  });
+
+  it("enforces buyer-first product URLs, non-duplicated Plusmark titles, Merchant titles, and 301 redirects", () => {
+    const canonicalSlugs = products.map((p) => canonicalProductSlug(p));
+    expect(new Set(canonicalSlugs).size).toBe(products.length);
+
+    expect(canonicalProductSlug("metallic-premium-ceramic-board")).toBe("ceramic-whiteboard-2x3-to-8x4-ft-metallic-premium");
+    expect(canonicalProductSlug("eco-premium-magnetic-board")).toBe("magnetic-whiteboard-1x1-to-8x4-ft-eco-premium");
+    expect(canonicalProductSlug("pds-sb-801")).toBe("school-classroom-desk-bench-pds-sb-801");
+    expect(canonicalProductSlug("pds-500")).toBe("board-display-stand-pds-500");
+
+    // Both legacy and canonical slugs resolve to the exact product
+    const ceramicByLegacy = getProduct("metallic-premium-ceramic-board");
+    const ceramicByCanonical = getProduct("ceramic-whiteboard-2x3-to-8x4-ft-metallic-premium");
+    expect(ceramicByLegacy?.slug).toBe("metallic-premium-ceramic-board");
+    expect(ceramicByCanonical?.slug).toBe("metallic-premium-ceramic-board");
+
+    // Titles put Board Type -> Size -> Frame first without double Plusmark branding
+    const seoTitle = buildBuyerFirstSeoTitle({
+      slug: "metallic-premium-ceramic-board",
+      name: "Metallic Premium Ceramic Board",
+      seriesName: "Metallic Premium",
+      sizes: ["2 x 3 ft", "8 x 4 ft"],
+      existingSeoTitle: "Metallic Premium Ceramic Board (2 x 3 ft to 8 x 4 ft) | Plusmark"
+    });
+    expect(seoTitle).toMatch(/^Ceramic White Board \(2×3–8×4 ft\) — Metallic Premium \| Plusmark$/);
+
+    const meta = pageMetadata({
+      title: seoTitle,
+      description: "Test",
+      path: productPath("metallic-premium-ceramic-board")
+    });
+    expect(meta.title).toEqual({ absolute: seoTitle });
+    expect(meta.alternates?.canonical).toBe("https://plusmarkretail.com/product/ceramic-whiteboard-2x3-to-8x4-ft-metallic-premium");
+
+    // Merchant feed puts board type + size first and points to canonical URL
+    const feedTitle = buildBuyerFirstMerchantTitle({
+      slug: "eco-premium-chalk-board",
+      name: "Eco Premium Chalk Board",
+      seriesName: "Eco Premium",
+      sizeLabel: "1 x 1 ft"
+    });
+    expect(feedTitle).toBe("Green Chalk Board - 1 x 1 ft (Eco Premium Frame)");
+
+    const feedRows = buildMerchantRowsFromCatalog(
+      products,
+      new Map(categories.map((c) => [c.id, c.name])),
+      new Map(seriesList.map((s) => [s.id, s.name])),
+      "https://plusmarkretail.com"
+    );
+    expect(feedRows.length).toBeGreaterThan(0);
+    expect(feedRows.some((r) => r.link.includes("/product/ceramic-whiteboard-2x3-to-8x4-ft-metallic-premium"))).toBe(true);
+    expect(feedRows.some((r) => /^(Metallic|Eco|Deluxe) /.test(r.title))).toBe(false);
+
+    const redirects = buildLegacyProductRedirectsText();
+    expect(redirects).toContain(
+      "/product/metallic-premium-ceramic-board /product/ceramic-whiteboard-2x3-to-8x4-ft-metallic-premium 301"
+    );
   });
 });

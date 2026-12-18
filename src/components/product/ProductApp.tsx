@@ -35,6 +35,7 @@ import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST, STORAGE_
 import { computeDiscountPercent } from "@/lib/discount";
 import { classNames, formatInr, variantLabel } from "@/lib/format";
 import { productColours, swatchHexForColour } from "@/lib/product-colours";
+import { productPath } from "@/lib/product-urls";
 import { buildProductDetailContent } from "@/lib/product-details";
 import { isProductReviewsVisible } from "@/lib/storefront-flags";
 import { readJson, writeJson } from "@/lib/storage";
@@ -95,7 +96,7 @@ function FrameSwitcher({
           const qs = new URLSearchParams();
           qs.set("size", choice.target.size.label);
           if (colour) qs.set("colour", colour);
-          const href = `/product/${choice.sibling.slug}?${qs.toString()}`;
+          const href = `${productPath(choice.sibling)}?${qs.toString()}`;
           const swatch = FRAME_SWATCH_STYLES[choice.seriesKey] ?? FRAME_SWATCH_STYLES.default;
 
           const chipContent = (

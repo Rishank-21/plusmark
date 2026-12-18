@@ -11,6 +11,7 @@ import { ProductImage } from "@/components/ui/ProductImage";
 import { getSeries, resolveProductGallery } from "@/lib/catalog";
 import { classNames, variantLabel } from "@/lib/format";
 import { productColours, swatchHexForColour } from "@/lib/product-colours";
+import { productPath } from "@/lib/product-urls";
 import { useCart } from "@/state/cart";
 import { useToast } from "@/state/toast";
 import { useWishlist } from "@/state/wishlist";
@@ -92,9 +93,10 @@ export function ProductCard({
   const secondary = gallery[1] ?? product.media[1] ?? null;
 
   const frameBadge = cardFrameBadge(product);
+  const baseProductPath = productPath(product);
   const productHref = chosenColour
-    ? `/product/${product.slug}?colour=${encodeURIComponent(chosenColour)}`
-    : `/product/${product.slug}`;
+    ? `${baseProductPath}?colour=${encodeURIComponent(chosenColour)}`
+    : baseProductPath;
 
   const handleQuickView = () => {
     if (onQuickView) {

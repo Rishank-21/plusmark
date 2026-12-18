@@ -9,6 +9,7 @@ import { kindDisplayLabel } from "@/lib/collection-meta";
 import { classNames } from "@/lib/format";
 import { makeNavId, type HeaderNavChildItem } from "@/lib/header-nav";
 import { imageUrl } from "@/lib/media";
+import { internalProductSlug, productPath } from "@/lib/product-urls";
 import { useToast } from "@/state/toast";
 import type { CollectionGroupKind } from "@/types";
 
@@ -103,7 +104,10 @@ export function CatalogDestinationSelect({
     if (topCategories.some((c) => `/shop/${c.id}` === value)) return value;
     if (childCategories.some((c) => c.parentId && `/shop/${c.parentId}/${c.id}` === value)) return value;
     if (series.some((s) => `/collections/${s.id}` === value)) return value;
-    if (products.some((p) => `/product/${p.slug}` === value)) return value;
+    if (products.some((p) => productPath(p.slug) === value || `/product/${p.slug}` === value)) {
+      const matched = products.find((p) => productPath(p.slug) === value || `/product/${p.slug}` === value);
+      if (matched) return productPath(matched.slug);
+    }
     return "__custom__";
   }, [value, topCategories, childCategories, series, products]);
 
@@ -136,9 +140,12 @@ export function CatalogDestinationSelect({
       onSelect({ label: ser.name, href, categoryId: null, image: ser.image });
       return;
     }
-    const prod = products.find((p) => `/product/${p.slug}` === href);
+    const rawSlugMatch = href.match(/^\/product\/([^/?#]+)/);
+    const prod = rawSlugMatch
+      ? products.find((p) => p.slug === rawSlugMatch[1] || p.slug === internalProductSlug(rawSlugMatch[1]))
+      : undefined;
     if (prod) {
-      onSelect({ label: prod.name, href, categoryId: prod.categoryId, image: prod.image ? `product:${prod.slug}` : null });
+      onSelect({ label: prod.name, href: productPath(prod.slug), categoryId: prod.categoryId, image: prod.image ? `product:${prod.slug}` : null });
     }
   };
 
@@ -165,7 +172,7 @@ export function CatalogDestinationSelect({
             (c) => [`/shop/${c.parentId}/${c.id}`, `Subcategory: ${parentNameMap.get(c.parentId ?? "") ?? c.parentId} → ${c.name}`] as [string, string]
           ),
           ...series.map((s) => [`/collections/${s.id}`, `${kindDisplayLabel(s.kind)}: ${s.name}`] as [string, string]),
-          ...filteredProducts.map((p) => [`/product/${p.slug}`, `Product: ${p.name}`] as [string, string])
+          ...filteredProducts.map((p) => [productPath(p.slug), `Product: ${p.name}`] as [string, string])
         ]}
       />
       <input
@@ -422,7 +429,7 @@ export function ChildItemAdder({
     onAddChildItem({
       id: p.slug,
       label: p.name,
-      href: `/product/${p.slug}`,
+      href: productPath(p.slug),
       image: p.image ? `product:${p.slug}` : null,
       subcategoryId: null
     });

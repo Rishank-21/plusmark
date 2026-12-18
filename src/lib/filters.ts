@@ -1,4 +1,5 @@
 import { allSizes, categories, priceRangeFor, products, seriesList } from "@/lib/catalog";
+import { productPath } from "@/lib/product-urls";
 import { buildProductKeywordPack } from "@/lib/seo-keywords";
 import { compareShowcaseProducts } from "@/lib/showcase-order";
 import type { Product, ProductFilterState, SearchSuggestion, SortKey } from "@/types";
@@ -174,7 +175,7 @@ export function searchCatalog(query: string, limit = 8): SearchSuggestion[] {
         kind: "product",
         label: p.name,
         sublabel: categoryName(p.categoryId),
-        href: `/product/${p.slug}`,
+        href: productPath(p),
         imagePublicId: p.media[0]?.publicId ?? null
       });
       if (out.filter((o) => o.kind === "product").length >= limit) break;

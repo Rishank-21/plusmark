@@ -180,7 +180,7 @@ export function buildDefaultHeroConfig(): HeroSectionConfig {
       {
         id: "key-boards-home-for-every-key",
         active: true,
-        href: "/product/key-hanger-board",
+        href: "/product/key-hanger-board-15-to-100-keys",
         alt: "A silver 20-hook key cabinet on a red hotel wall, beside a brass reception bell.",
         overlayMode: "image-only",
         eyebrow: "Plusmark Key Cabinets",
@@ -196,7 +196,7 @@ export function buildDefaultHeroConfig(): HeroSectionConfig {
       {
         id: "homework-tables-small-table-big-ideas",
         active: true,
-        href: "/product/student-study-table",
+        href: "/product/kids-homework-study-table",
         alt: "A folded paper giraffe and two trees on a tilted homework table with crayons.",
         overlayMode: "image-only",
         eyebrow: "Study Essentials",

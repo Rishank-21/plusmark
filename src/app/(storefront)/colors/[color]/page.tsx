@@ -11,6 +11,7 @@ import { PageHeader, Section } from "@/components/static/Editorial";
 import { ensureLiveCatalog } from "@/lib/backend/server";
 import { products } from "@/lib/catalog";
 import { productColours } from "@/lib/product-colours";
+import { productPath } from "@/lib/product-urls";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
 import { COLOR_VARIANT_HUBS, getColorVariantHub } from "@/lib/seo-colors";
 import { buildItemListJsonLd } from "@/lib/seo-schema";
@@ -129,7 +130,7 @@ export default async function ColorDetailPage({
               const matchedColour =
                 productColours(p.slug, p.colours).find((c) => c.toLowerCase().includes(hub.name.toLowerCase().split(" ").pop() ?? "")) ??
                 hub.name;
-              const deepHref = `/product/${p.slug}?colour=${encodeURIComponent(matchedColour)}`;
+              const deepHref = `${productPath(p)}?colour=${encodeURIComponent(matchedColour)}`;
               return (
                 <Link
                   key={p.id}

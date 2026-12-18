@@ -12,6 +12,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/States";
 import { fetchLiveCatalogBrowser } from "@/lib/backend/browser-catalog";
 import { frameSiblingsFor, getCategory, getProduct, relatedProducts } from "@/lib/catalog";
+import { canonicalProductSlug, productPath } from "@/lib/product-urls";
 import { EMPTY_FILTERS, filterProducts, sortProducts } from "@/lib/filters";
 import { orderDetailHref, orderInvoiceHref } from "@/lib/order-links";
 import { posterForCategorySlug } from "@/lib/poster-library";
@@ -59,8 +60,16 @@ export function NotFoundRecovery() {
         .then(() => {
           if (!alive) return;
           if (productMatch) {
-            const found = getProduct(decodeURIComponent(productMatch[1]));
-            if (found) setLiveProduct(found);
+            const rawSlug = decodeURIComponent(productMatch[1]);
+            const found = getProduct(rawSlug);
+            if (found) {
+              const targetPath = productPath(found);
+              if (canonicalProductSlug(found) !== rawSlug) {
+                router.replace(targetPath);
+                return;
+              }
+              setLiveProduct(found);
+            }
             return;
           }
           if (shopMatch) {

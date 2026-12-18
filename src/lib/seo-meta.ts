@@ -1,5 +1,6 @@
 import { PRICES_INCLUDE_GST, SITE_URL } from "@/lib/config";
 import { imageUrl } from "@/lib/media";
+import { buildBuyerFirstMerchantTitle, buildBuyerFirstSeoTitle, productPath } from "@/lib/product-urls";
 import { buildProductKeywordPack } from "@/lib/seo-keywords";
 import type { Product, Variant } from "@/types";
 
@@ -315,11 +316,12 @@ export function buildMerchantRowForVariant(params: {
   const salePrice = hasSale ? v.priceInr : null;
 
   const sku = (v.sku || `${params.slug}-${v.sizeLabel}`).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 50) || params.slug.slice(0, 50);
-  const titleBase = `${params.name}${v.sizeLabel ? ` - ${v.sizeLabel.replace(/\s*x\s*/gi, " x ")}` : ""}`;
-  const fullTitle = (params.seriesName && !titleBase.toLowerCase().includes(params.seriesName.toLowerCase())
-    ? `${titleBase} (${params.seriesName})`
-    : titleBase
-  ).slice(0, 150);
+  const fullTitle = buildBuyerFirstMerchantTitle({
+    slug: params.slug,
+    name: params.name,
+    seriesName: params.seriesName,
+    sizeLabel: v.sizeLabel
+  });
 
   const linkQs = v.sizeLabel ? `?size=${encodeURIComponent(v.sizeLabel)}` : "";
   const primaryImg = params.mediaIds[0] ? absMediaUrl(params.mediaIds[0], base) : "";
@@ -346,7 +348,7 @@ export function buildMerchantRowForVariant(params: {
     item_group_id: params.slug.slice(0, 50),
     title: fullTitle,
     description: cleanPlainText(descParts, 5000) || fullTitle,
-    link: `${base}/product/${params.slug}${linkQs}`,
+    link: `${base}${productPath(params.slug)}${linkQs}`,
     image_link: primaryImg,
     additional_image_link: extraImgs,
     availability: v.available ? "in_stock" : "preorder",
@@ -489,10 +491,12 @@ export function buildRuleBasedSeoSuggestion(input: {
   const cleanName = input.name.trim() || "Plusmark Display Board";
   const sizes = (input.sizes ?? []).filter(Boolean);
   const sizeSpan = sizes.length >= 2 ? `${sizes[0]} to ${sizes[sizes.length - 1]}` : sizes[0] || "";
-  const titleCandidate = sizeSpan
-    ? `${cleanName} (${sizeSpan}) | Plusmark`
-    : `${cleanName} — Direct Factory Price | Plusmark`;
-  const seoTitle = titleCandidate.length <= 66 ? titleCandidate : `${cleanName} | Plusmark Boards`.slice(0, 66);
+  const seoTitle = buildBuyerFirstSeoTitle({
+    slug: input.slug,
+    name: cleanName,
+    seriesName: input.seriesName,
+    sizes
+  });
 
   const surfaceText = input.surface?.trim() || (input.magnetic ? "magnetic writing surface" : "smooth writing surface");
   const frameText = input.frame?.trim() || input.seriesName?.trim() || "heavy-duty aluminium frame";

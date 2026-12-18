@@ -13,6 +13,7 @@ import { ensureLiveCatalog } from "@/lib/backend/server";
 import { getCategory, getSeries, products } from "@/lib/catalog";
 import { DEMO_PRICING_ENABLED } from "@/lib/config";
 import { formatInr } from "@/lib/format";
+import { productPath } from "@/lib/product-urls";
 import { breadcrumbJsonLd, faqJsonLd, pageMetadata } from "@/lib/seo";
 import { buildItemListJsonLd } from "@/lib/seo-schema";
 import { findMatchingSizeVariant, getSizeVariantHub, SIZE_VARIANT_HUBS } from "@/lib/seo-sizes";
@@ -166,7 +167,7 @@ export default async function SizeDetailPage({
                   const ser = getSeries(p.seriesId);
                   const showPrice =
                     DEMO_PRICING_ENABLED && !p.enquiryOnly && v.priceMode !== "on_request" && v.priceInr !== null;
-                  const href = `/product/${p.slug}?size=${encodeURIComponent(v.size.label)}`;
+                  const href = `${productPath(p)}?size=${encodeURIComponent(v.size.label)}`;
                   return (
                     <tr key={p.id} className="hover:bg-subtle/35">
                       <td className="px-3 py-2.5 sm:px-5 sm:py-3">

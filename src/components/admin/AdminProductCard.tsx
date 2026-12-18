@@ -12,6 +12,7 @@ import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import { classNames, formatInr } from "@/lib/format";
 import { localProductImages } from "@/lib/local-assets";
 import { imageUrl } from "@/lib/media";
+import { productPath } from "@/lib/product-urls";
 import { useToast } from "@/state/toast";
 
 export interface AdminListingProduct {
@@ -277,7 +278,7 @@ export function AdminProductCard({
               <Star className={classNames("size-4", product.featured && "fill-current")} aria-hidden />
             </button>
             <StorefrontLink
-              href={`/product/${product.slug}`}
+              href={productPath(product.slug)}
               target="_blank"
               title="Open live storefront page"
               aria-label={`View ${product.name} live`}

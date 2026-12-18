@@ -4,6 +4,7 @@ import { policies } from "@/components/static/policy-data";
 import { ensureLiveCatalog } from "@/lib/backend/server";
 import { categories, products } from "@/lib/catalog";
 import { SITE_URL } from "@/lib/config";
+import { productPath } from "@/lib/product-urls";
 import { CITY_SUPPLY_HUBS } from "@/lib/seo-cities";
 import { COLOR_VARIANT_HUBS } from "@/lib/seo-colors";
 import { BOARD_MANUFACTURER_TYPES } from "@/lib/seo-manufacturers";
@@ -37,7 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: route === "" ? 1 : 0.8
     })),
     ...products.map((product) => ({
-      url: `${base}/product/${product.slug}`,
+      url: `${base}${productPath(product)}`,
       lastModified: product.createdAt,
       changeFrequency: "weekly" as const,
       priority: 0.85

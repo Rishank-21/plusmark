@@ -12,6 +12,7 @@ import { ColourSelector } from "@/components/commerce/ColourSelector";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { PriceRange } from "@/components/ui/Price";
 import { productColours } from "@/lib/product-colours";
+import { productPath } from "@/lib/product-urls";
 import { useCart } from "@/state/cart";
 import { useToast } from "@/state/toast";
 import { useWishlist } from "@/state/wishlist";
@@ -155,7 +156,7 @@ export function QuickView({ product, open, onClose }: { product: Product | null;
           </div>
 
           <div className="flex flex-wrap gap-4 border-t border-line pt-3 text-caption">
-            <Link href={`/product/${product.slug}`} className={classNames("pm-link")} onClick={onClose}>
+            <Link href={productPath(product)} className={classNames("pm-link")} onClick={onClose}>
               Full specifications
             </Link>
             <Link href="/contact" className="pm-link" onClick={onClose}>

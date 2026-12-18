@@ -19,6 +19,7 @@ import { db, revalidateStorefront, type Json } from "@/lib/backend/admin";
 import { categories as builtinCategories, products as builtinProducts, seriesList as builtinSeries } from "@/lib/catalog";
 import { COLLECTION_META_KEY, kindDisplayLabel, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
 import { classNames } from "@/lib/format";
+import { productPath } from "@/lib/product-urls";
 import {
   autoMegaCategories,
   autoRangesForCategory,
@@ -411,7 +412,7 @@ export function HeaderNavManager() {
         .map((p) => ({
           id: p.slug,
           label: p.name,
-          href: `/product/${p.slug}`,
+          href: productPath(p.slug),
           image: p.image ? `product:${p.slug}` : null,
           subcategoryId: null
         })),
@@ -433,7 +434,7 @@ export function HeaderNavManager() {
     const item: HeaderNavStripItem = {
       id: ensureUniqueStripId(prod.slug),
       label: prod.name,
-      href: `/product/${prod.slug}`,
+      href: productPath(prod.slug),
       visible: true,
       categoryId: prod.categoryId,
       rangesHeading: "Category products",
@@ -447,7 +448,7 @@ export function HeaderNavManager() {
       showFeatured: true,
       featuredSlugs: [prod.slug],
       ctaLabel: `View ${prod.name}`,
-      ctaHref: `/product/${prod.slug}`
+      ctaHref: productPath(prod.slug)
     };
     mutateDraft((cur) => ({ ...cur, items: [...cur.items, item] }));
     setSelectedKey(item.id);

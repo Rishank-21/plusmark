@@ -22,6 +22,7 @@ import {
   type ProductSeoMap,
   type SiteSeoConfig
 } from "@/lib/seo-meta";
+import { canonicalProductSlug, internalProductSlug } from "@/lib/product-urls";
 import type {
   BoardType,
   Category,
@@ -467,7 +468,8 @@ export const assurances: string[] = raw.assurances as unknown as string[];
 /* ------------------------------- accessors ------------------------------- */
 
 export function getProduct(slug: string): Product | undefined {
-  return products.find((p) => p.slug === slug);
+  const internal = internalProductSlug(slug);
+  return products.find((p) => p.slug === slug || p.slug === internal || canonicalProductSlug(p.slug) === slug);
 }
 
 /** Resolves a live or static Product from an order line using slug, ID, or variant SKU. */
@@ -477,7 +479,8 @@ export function findProductForOrderLine(line: {
   sku?: string | null;
 }): Product | undefined {
   if (line.slug) {
-    const bySlug = products.find((p) => p.slug === line.slug);
+    const internal = internalProductSlug(line.slug);
+    const bySlug = products.find((p) => p.slug === line.slug || p.slug === internal);
     if (bySlug) return bySlug;
   }
   if (line.productId) {

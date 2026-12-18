@@ -7,6 +7,7 @@ import { Bookmark, Heart, Headphones, Layers, LayoutGrid, Menu, MessageCircle, P
 import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
 import { brand, categories, products, seriesList } from "@/lib/catalog";
 import { imageUrl } from "@/lib/media";
+import { productPath } from "@/lib/product-urls";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { classNames } from "@/lib/format";
 import {
@@ -348,7 +349,7 @@ function NavDropdownPanel({
               {featured.map((product) => (
                 <Link
                   key={product.slug}
-                  href={`/product/${product.slug}`}
+                  href={productPath(product)}
                   prefetch={false}
                   onClick={onNavigate}
                   className="group flex items-center gap-3 rounded-lg border border-line bg-surface p-2 transition-colors hover:border-line-strong"

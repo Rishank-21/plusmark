@@ -15,6 +15,7 @@ import { db, downloadText, revalidateStorefront, rpc, type Json } from "@/lib/ba
 import { classNames } from "@/lib/format";
 import { localProductImages } from "@/lib/local-assets";
 import { imageUrl } from "@/lib/media";
+import { buildBuyerFirstSeoTitle, productPath } from "@/lib/product-urls";
 import {
   PRODUCT_SEO_KEY,
   SITE_SEO_CONFIG_KEY,
@@ -132,11 +133,17 @@ export default function AdminSeoPage() {
     return q.data.products.map((p) => {
       const override = seoMap[p.slug.toLowerCase()];
       const builtin = getProduct(p.slug);
-      const seoTitle = override?.seoTitle ?? builtin?.seoTitle ?? "";
-      const seoDescription = override?.seoDescription ?? builtin?.seoDescription ?? "";
-      const tags = (p.tags ?? []).filter(Boolean);
       const singleVars = (p.product_variants ?? []).filter((v) => (v.pack_qty ?? 1) === 1);
       const pricedVars = singleVars.filter((v) => v.price_inr !== null && v.price_mode !== "on_request");
+      const seoTitle = buildBuyerFirstSeoTitle({
+        slug: p.slug,
+        name: p.name,
+        seriesName: serMap.get(p.series_id ?? ""),
+        sizes: singleVars.map((v) => v.title),
+        existingSeoTitle: override?.seoTitle ?? builtin?.seoTitle ?? ""
+      });
+      const seoDescription = override?.seoDescription ?? builtin?.seoDescription ?? "";
+      const tags = (p.tags ?? []).filter(Boolean);
       const autoPack = buildProductKeywordPack(
         {
           id: p.id,
@@ -710,7 +717,7 @@ export default function AdminSeoPage() {
                           )}
                           <div className="min-w-0">
                             <p className="font-semibold text-ink">{p.name}</p>
-                            <p className="font-mono text-[0.6875rem] text-muted">/product/{p.slug}</p>
+                            <p className="font-mono text-[0.6875rem] text-muted">{productPath(p.slug)}</p>
                           </div>
                         </div>
                       </td>

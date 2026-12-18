@@ -3,6 +3,7 @@ import { ArrowRight, Check } from "lucide-react";
 import { PriceRange } from "@/components/ui/Price";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { productCardMeta } from "@/lib/format";
+import { productPath } from "@/lib/product-urls";
 import type { Product } from "@/types";
 
 export function FeaturedSpotlight({ product }: { product: Product }) {
@@ -31,7 +32,7 @@ export function FeaturedSpotlight({ product }: { product: Product }) {
 
         <div className="grid overflow-hidden rounded-md border border-line bg-surface lg:grid-cols-[1.05fr_0.95fr]">
           <Link
-            href={`/product/${product.slug}`}
+            href={productPath(product)}
             className="flex min-h-[15rem] items-center justify-center border-b border-line bg-surface p-6 sm:min-h-[26rem] sm:p-12 lg:border-b-0 lg:border-r"
             aria-label={`View ${product.name}`}
           >
@@ -64,7 +65,7 @@ export function FeaturedSpotlight({ product }: { product: Product }) {
               ))}
             </ul>
             <Link
-              href={`/product/${product.slug}`}
+              href={productPath(product)}
               className="mt-7 inline-flex h-11 w-fit items-center justify-center gap-2 rounded-md bg-primary px-6 text-body-sm font-semibold text-onprimary transition-colors hover:bg-primary-strong sm:h-12"
             >
               Select size

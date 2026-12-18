@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { invalidateServerCaches } from "@/lib/backend/server";
+import { productPath } from "@/lib/product-urls";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
 import { consumeRateLimit, requestKey } from "@/lib/server/rate-limit";
 
@@ -63,7 +64,11 @@ export async function POST(request: Request) {
   }
 
   revalidatePath("/", "layout");
-  if (slug) revalidatePath(`/product/${slug}`);
+  if (slug) {
+    revalidatePath(`/product/${slug}`);
+    const canonical = productPath(slug);
+    if (canonical !== `/product/${slug}`) revalidatePath(canonical);
+  }
 
   return NextResponse.json({ revalidated: true, scope, ...(slug ? { slug } : {}) }, { headers });
 }

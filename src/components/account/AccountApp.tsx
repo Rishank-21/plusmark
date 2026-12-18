@@ -43,6 +43,7 @@ import { Breadcrumbs } from "@/components/ui/Nav";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { Notice, Skeleton } from "@/components/ui/States";
 import { getProduct } from "@/lib/catalog";
+import { productPath } from "@/lib/product-urls";
 import { formatDate, formatInr } from "@/lib/format";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { changeEmail, getOrderByReference, guestOrderRefs, listOrders } from "@/lib/supabase/account";
@@ -1137,14 +1138,14 @@ function OrderHistory({
                         return (
                           <li key={line.id} className="flex items-center gap-3.5">
                             <Link
-                              href={`/product/${line.slug}`}
+                              href={productPath(line.slug)}
                               className={`relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface p-1 ${FOCUS}`}
                               aria-label={`${line.name} — view product`}
                             >
                               <ProductImage asset={product?.media[0] ?? null} name={line.name} categoryId={product?.categoryId} preset="thumb" sizes="56px" className="h-full w-full object-contain" />
                             </Link>
                             <div className="min-w-0 flex-1">
-                              <Link href={`/product/${line.slug}`} className="line-clamp-1 text-body-sm font-medium text-ink transition-colors hover:underline">
+                              <Link href={productPath(line.slug)} className="line-clamp-1 text-body-sm font-medium text-ink transition-colors hover:underline">
                                 {line.name}
                               </Link>
                               <p className="mt-0.5 text-caption text-muted">

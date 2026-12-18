@@ -10,6 +10,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { EmptyState, GridSkeleton, Notice, Skeleton } from "@/components/ui/States";
 import { getProduct } from "@/lib/catalog";
+import { productPath } from "@/lib/product-urls";
 import { useSession } from "@/state/session";
 import { useWishlist } from "@/state/wishlist";
 import { useState } from "react";
@@ -90,7 +91,7 @@ export function WishlistView({ inAccount = false }: { inAccount?: boolean }) {
                       <Trash2 className="size-4" aria-hidden />
                       Remove
                     </Button>
-                    <ButtonLink href={`/product/${product.slug}`} variant="secondary" size="sm" className="h-10 rounded-full border-0 bg-surface px-4 hover:bg-hair">
+                    <ButtonLink href={productPath(product)} variant="secondary" size="sm" className="h-10 rounded-full border-0 bg-surface px-4 hover:bg-hair">
                       View product <ArrowUpRight className="size-4" aria-hidden />
                     </ButtonLink>
                   </div>
@@ -152,7 +153,7 @@ export function WishlistView({ inAccount = false }: { inAccount?: boolean }) {
 
 function LinkCardImage({ product }: { product: Product }) {
   return (
-    <Link href={`/product/${product.slug}`} className="relative block aspect-[4/3] overflow-hidden bg-surface p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset" aria-label={`${product.name} — view product`}>
+    <Link href={productPath(product)} className="relative block aspect-[4/3] overflow-hidden bg-surface p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset" aria-label={`${product.name} — view product`}>
       <ProductImage
         asset={product.media[0] ?? null}
         name={product.name}
@@ -166,7 +167,7 @@ function LinkCardImage({ product }: { product: Product }) {
 
 function LinkCardName({ product }: { product: Product }) {
   return (
-    <Link href={`/product/${product.slug}`} className="line-clamp-2 text-body-sm font-semibold text-ink underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+    <Link href={productPath(product)} className="line-clamp-2 text-body-sm font-semibold text-ink underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
       {product.name}
     </Link>
   );

@@ -7,6 +7,7 @@ import { TextArea, TextField } from "@/components/ui/Field";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { Notice } from "@/components/ui/States";
 import { formatDate } from "@/lib/format";
+import { productPath } from "@/lib/product-urls";
 import { GOOGLE_REVIEW_SUMMARY, GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import {
   deleteProductReview,
@@ -198,7 +199,7 @@ export function ProductReviews({
     }
   };
 
-  const signInHref = `/login?next=${encodeURIComponent(`/product/${productSlug}`)}`;
+  const signInHref = `/login?next=${encodeURIComponent(productPath(productSlug))}`;
 
   const innerContent = (
     <div

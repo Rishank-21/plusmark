@@ -8,6 +8,7 @@ import { ErrorLine, Loading, Pick, Pill, Section, statusTone } from "@/component
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { Button } from "@/components/ui/Button";
 import { when } from "@/lib/backend/admin";
+import { productPath } from "@/lib/product-urls";
 import { listAllReviews, moderateReview, type ProductReview } from "@/lib/supabase/reviews";
 import { useToast } from "@/state/toast";
 
@@ -60,7 +61,7 @@ export default function AdminReviewsPage() {
               </div>
               <p className="py-2 text-body-sm">{r.body}</p>
               <p className="text-caption text-muted">
-                {r.authorName} · <Link href={`/product/${r.productSlug}`} className="underline underline-offset-4">{r.productName}</Link> · {when(r.createdAt)}
+                {r.authorName} · <Link href={productPath(r.productSlug)} className="underline underline-offset-4">{r.productName}</Link> · {when(r.createdAt)}
               </p>
               {(r.fraudFlags ?? []).length > 0 && (
                 <ul className="mt-2 flex flex-wrap gap-2 text-caption">{(r.fraudFlags ?? []).map((f) => <li key={f} className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-900">{FLAG_TEXT[f] ?? f}</li>)}</ul>

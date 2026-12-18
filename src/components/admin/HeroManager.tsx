@@ -14,6 +14,7 @@ import { categories as builtinCategories, products as builtinProducts, seriesLis
 import { COLLECTION_META_KEY, kindDisplayLabel, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
 import { classNames } from "@/lib/format";
 import { makeNavId } from "@/lib/header-nav";
+import { productPath } from "@/lib/product-urls";
 import {
   buildDefaultHeroConfig,
   buildDefaultMidBannerConfig,
@@ -816,7 +817,7 @@ export function HeroManager() {
                     ["", "Pick category, collection/series or product…"],
                     ...(q.data?.cats ?? []).map((c) => [`/shop/${c.id}`, `Category: ${c.name}`] as [string, string]),
                     ...(q.data?.series ?? []).map((s) => [`/collections/${s.id}`, `${kindDisplayLabel(s.kind)}: ${s.name}`] as [string, string]),
-                    ...(q.data?.products ?? []).map((p) => [`/product/${p.slug}`, `Product: ${p.name}`] as [string, string])
+                    ...(q.data?.products ?? []).map((p) => [productPath(p.slug), `Product: ${p.name}`] as [string, string])
                   ]}
                 />
 

@@ -32,9 +32,11 @@ export function pageMetadata({
   absoluteTitle?: boolean;
 }): Metadata {
   const url = absoluteUrl(path);
-  const fullTitle = absoluteTitle ? title : `${title} · ${META_TITLE_SUFFIX}`;
+  const hasBrandSuffix = /(?:\||—|·|-)\s*Plusmark(?:\b|\s*$)/i.test(title);
+  const useAbsolute = absoluteTitle || hasBrandSuffix;
+  const fullTitle = useAbsolute ? title : `${title} · ${META_TITLE_SUFFIX}`;
   return {
-    title: absoluteTitle ? { absolute: title } : title,
+    title: useAbsolute ? { absolute: title } : title,
     description,
     ...(keywords && keywords.length > 0 ? { keywords } : {}),
     alternates: { canonical: url },

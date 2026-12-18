@@ -3,6 +3,7 @@ import { brand } from "@/lib/catalog";
 import { imageUrl } from "@/lib/media";
 import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import { absoluteUrl } from "@/lib/seo";
+import { buyerFirstBoardName, productPath } from "@/lib/product-urls";
 import type { ProductSeoKeywordPack } from "@/lib/seo-keywords";
 import type { Category, Product, Variant } from "@/types";
 
@@ -177,7 +178,7 @@ export function buildProductRichJsonLd(params: {
   const { product, category, keywordPack, reviews = [] } = params;
   const base = SITE_URL.replace(/\/$/, "");
   const orgId = `${base}/#organization`;
-  const productUrl = absoluteUrl(`/product/${product.slug}`);
+  const productUrl = absoluteUrl(productPath(product));
   const images = product.media.map((asset) => imageUrl(asset.publicId, { fit: "scale", width: 1200 }));
   const validity = offerValidityWindow();
 
@@ -235,7 +236,7 @@ export function buildProductRichJsonLd(params: {
   const commonProps = {
     "@context": "https://schema.org",
     name: product.name,
-    alternateName: keywordPack.genericAliases,
+    alternateName: Array.from(new Set([buyerFirstBoardName(product), ...keywordPack.genericAliases])),
     description: product.seoDescription || product.description || product.blurb,
     url: productUrl,
     brand: { "@type": "Brand", name: "Plusmark" },
@@ -337,7 +338,7 @@ export function buildItemListJsonLd(params: { name: string; path: string; produc
       "@type": "ListItem",
       position: idx + 1,
       name: p.name,
-      url: absoluteUrl(`/product/${p.slug}`)
+      url: absoluteUrl(productPath(p))
     }))
   };
 }

@@ -7,6 +7,7 @@ import { DemoBadge, StatusBadge } from "@/components/ui/Badge";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { paymentMethodLabel, paymentWording } from "@/components/checkout/order-display";
 import { getProduct } from "@/lib/catalog";
+import { productPath } from "@/lib/product-urls";
 import { classNames, formatInr } from "@/lib/format";
 import { DEMO_PRICING_LABEL, PRICES_ARE_LIVE, PRICES_INCLUDE_GST } from "@/lib/config";
 import { useToast } from "@/state/toast";
@@ -311,7 +312,7 @@ export function OrderLinesTable({ order }: { order: Order }) {
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
                     <Link
-                      href={`/product/${line.slug}`}
+                      href={productPath(line.slug)}
                       className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface p-1"
                       aria-label={line.name}
                     >
@@ -326,7 +327,7 @@ export function OrderLinesTable({ order }: { order: Order }) {
                     </Link>
                     <div className="min-w-0">
                       <Link
-                        href={`/product/${line.slug}`}
+                        href={productPath(line.slug)}
                         className="font-medium text-ink transition-colors hover:underline hover:decoration-line-strong hover:underline-offset-4"
                       >
                         {line.name}

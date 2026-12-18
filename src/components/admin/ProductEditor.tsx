@@ -45,6 +45,7 @@ import { UnitNumberInput } from "@/components/admin/UnitNumberInput";
 import { calculateDiscountedPrice, computeDiscountPercent } from "@/lib/discount";
 import { type FrameTierId, getProduct, isInternalFrameTag } from "@/lib/catalog";
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
+import { productPath } from "@/lib/product-urls";
 import { GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST } from "@/lib/config";
 import {
   DIMENSION_UNIT_OPTIONS,
@@ -1400,7 +1401,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
         <div className="flex flex-wrap items-center gap-2">
           {id && form.slug && (
             <StorefrontLink
-              href={`/product/${form.slug}`}
+              href={productPath(form.slug)}
               target="_blank"
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-subtle px-3.5 text-caption font-medium text-ink hover:bg-hair"
             >
@@ -1659,7 +1660,7 @@ export function ProductEditor({ slug }: { slug?: string }) {
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
                     <Input
                       label="Web URL Slug (Auto)"
-                      hint={slug ? `Live link: /product/${form.slug}` : `Auto link: /product/${form.slug || slugify(form.name) || "product-name"}`}
+                      hint={slug ? `Live link: ${productPath(form.slug)}` : `Auto link: ${productPath(form.slug || slugify(form.name) || "product-name")}`}
                       value={form.slug}
                       onChange={(e) => set("slug", e.target.value)}
                       placeholder="auto-generated-from-name"

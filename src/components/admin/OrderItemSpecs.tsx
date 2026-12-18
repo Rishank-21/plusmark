@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { getProduct, getSeries, parseFrameTag } from "@/lib/catalog";
 import { localProductImages } from "@/lib/local-assets";
 import { imageUrl } from "@/lib/media";
+import { productPath } from "@/lib/product-urls";
 import { swatchHexForColour } from "@/lib/product-colours";
 
 export interface OrderItemLineData {
@@ -137,7 +138,7 @@ export function resolveOrderItemSpecs(
     extraOptions,
     thumbSrc,
     editHref: slug ? `/admin/products/${slug}/edit` : null,
-    viewHref: slug ? `/product/${slug}` : null
+    viewHref: slug ? productPath(slug) : null
   };
 }
 

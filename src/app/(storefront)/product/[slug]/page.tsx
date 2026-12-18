@@ -10,11 +10,12 @@ import { frameSiblingsFor, getCategory, getProduct, getSeries, products, product
 import { ensureProductReviewsForSlug, fetchRelations } from "@/lib/backend/server";
 import { ogImageUrl } from "@/lib/media";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
+import { buildBuyerFirstSeoTitle, canonicalProductSlug, productPath } from "@/lib/product-urls";
 import { buildProductKeywordPack } from "@/lib/seo-keywords";
 import { buildProductRichJsonLd } from "@/lib/seo-schema";
 
 export function generateStaticParams() {
-  return products.map((product) => ({ slug: product.slug }));
+  return products.map((product) => ({ slug: canonicalProductSlug(product) }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -33,9 +34,19 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     ])
   ).filter(Boolean);
 
+  const canonicalPath = productPath(product);
+  const title = buildBuyerFirstSeoTitle({
+    slug: product.slug,
+    name: product.name,
+    seriesName: series?.name,
+    sizes: product.variants.map((v) => v.size.label),
+    existingSeoTitle: product.seoTitle
+  });
+
   return pageMetadata({
-    title: product.seoTitle ?? product.name,
-    path: `/product/${product.slug}`,
+    title,
+    absoluteTitle: true,
+    path: canonicalPath,
     description:
       product.seoDescription ??
       `${product.blurb} ${series ? `${series.name} — ${series.surface}.` : ""}`.trim(),
@@ -78,10 +89,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     keywordPack,
     reviews: publishedReviews
   });
+  const canonicalPath = productPath(product);
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: category?.name ?? "Shop", path: category ? `/shop/${category.slug}` : "/shop" },
-    { name: product.name, path: `/product/${product.slug}` }
+    { name: product.name, path: canonicalPath }
   ]);
 
   const showComparison = hasComparison(product.slug, relations?.compare);

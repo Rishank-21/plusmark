@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { formatDate, formatDateTime, formatInr } from "@/lib/format";
+import { productPath } from "@/lib/product-urls";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Modal";
@@ -191,7 +192,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                   {order.lines.map((line) => (
                     <tr key={line.id} className="transition-colors hover:bg-subtle/45">
                       <th scope="row" className="px-3.5 py-3 text-body-sm font-medium text-ink">
-                        <Link href={`/product/${line.slug}`} className="underline decoration-hair-strong underline-offset-4 hover:decoration-ink">
+                        <Link href={productPath(line.slug)} className="underline decoration-hair-strong underline-offset-4 hover:decoration-ink">
                           {line.name}
                         </Link>
                       </th>

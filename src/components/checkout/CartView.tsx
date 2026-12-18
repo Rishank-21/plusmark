@@ -13,6 +13,7 @@ import { Breadcrumbs } from "@/components/ui/Nav";
 import { ProductImage } from "@/components/ui/ProductImage";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { getSeries } from "@/lib/catalog";
+import { productPath } from "@/lib/product-urls";
 import { useLiveCoupons } from "@/components/checkout/coupon-store";
 import { computeTotals, gstBreakdownByRate } from "@/lib/pricing";
 import { quoteCart, quoteLinesFrom } from "@/lib/backend/storefront";
@@ -136,7 +137,7 @@ export function CartView() {
                     the line.
                   </p>
                   <div className="mt-1 flex flex-wrap gap-2">
-                    <ButtonLink href={`/product/${blockedLine.product.slug}`} size="sm" variant="secondary">
+                    <ButtonLink href={productPath(blockedLine.product)} size="sm" variant="secondary">
                       Change the size
                     </ButtonLink>
                     <ButtonLink href="/contact" size="sm" variant="quiet">
@@ -311,7 +312,7 @@ function CartRow({
   return (
     <li className={classNames("flex gap-3 rounded-md border border-line bg-surface p-3 lg:gap-4 lg:p-4", line.problem && "border-warning/40 bg-warning-wash/40")}>
       <Link
-        href={`/product/${line.product.slug}`}
+        href={productPath(line.product)}
         className="size-[4.5rem] shrink-0 overflow-hidden rounded-md border border-line bg-surface lg:size-24 lg:rounded-lg"
         aria-label={`${line.product.name} — open product page`}
       >
@@ -330,7 +331,7 @@ function CartRow({
           <div className="flex min-w-0 flex-col gap-1">
             <h2 className="text-[0.9375rem] font-semibold leading-5 text-ink lg:font-display lg:text-h4 lg:font-bold lg:leading-snug">
               <Link
-                href={`/product/${line.product.slug}`}
+                href={productPath(line.product)}
                 className="line-clamp-2 rounded-xs underline-offset-4 hover:underline"
               >
                 {line.product.name}
