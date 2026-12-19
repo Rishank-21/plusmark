@@ -28,6 +28,7 @@ import { CouponControl } from "@/components/checkout/CouponControl";
 import { fetchPublicSettings, quoteCart, quoteLinesFrom } from "@/lib/backend/storefront";
 import { getLiveCheckoutGstConfig, normalizeCheckoutGstConfig, STOREFRONT_CHECKOUT_GST_KEY } from "@/lib/storefront-flags";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { trackStoreEvent } from "@/lib/analytics";
 import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useCart } from "@/state/cart";
 import { useSession } from "@/state/session";
@@ -120,6 +121,13 @@ export function CheckoutFlow() {
   const [businessName, setBusinessName] = useState("");
   const [gstError, setGstError] = useState<string | null>(null);
   const initialised = useRef(false);
+  const checkoutTrackedRef = useRef(false);
+
+  useEffect(() => {
+    if (checkoutTrackedRef.current || !cart.hydrated || cart.lines.length === 0) return;
+    checkoutTrackedRef.current = true;
+    trackStoreEvent({ eventType: "begin_checkout", path: "/checkout", quantity: cart.count });
+  }, [cart.hydrated, cart.lines.length, cart.count]);
 
   const couponFeed = useLiveCoupons();
   const shippingFeed = useLiveShipping();

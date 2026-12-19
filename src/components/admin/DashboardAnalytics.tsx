@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Plus, RefreshCw } from "lucide-react";
+import { Activity, ArrowRight, Plus, RefreshCw } from "lucide-react";
 import {
   AreaTrendChart,
   CHART_PALETTE,
@@ -431,6 +431,10 @@ export function DashboardAnalytics() {
               <RefreshCw className={classNames("size-3.5", loading && "animate-spin")} aria-hidden />
               <span className="hidden sm:inline">Refresh</span>
             </button>
+            <ButtonLink href="/admin/live" variant="secondary" size="sm" className="rounded-full">
+              <Activity className="size-3.5" aria-hidden />
+              Live Store &amp; Carts
+            </ButtonLink>
             <ButtonLink href="/admin/products/new" size="sm" className="rounded-full">
               <Plus className="size-4" aria-hidden />
               New product

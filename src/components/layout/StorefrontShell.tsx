@@ -9,6 +9,7 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { LiveCatalogHydrator } from "@/components/layout/LiveCatalogHydrator";
 import { StorefrontThemeProvider } from "@/components/layout/StorefrontThemeProvider";
 import { TopNavProgress } from "@/components/layout/TopNavProgress";
+import { AnalyticsTracker } from "@/components/layout/AnalyticsTracker";
 import { compactLiveCatalog } from "@/lib/catalog";
 import { ensureHeaderNav, ensureLiveCatalog, ensureStorefrontTheme } from "@/lib/backend/server";
 import { buildGlobalStorefrontGraphJsonLd } from "@/lib/seo-schema";
@@ -31,6 +32,7 @@ export async function StorefrontShell({ children }: { children: ReactNode }) {
       />
       <MobileChromeProvider>
         <LiveCatalogHydrator live={clientLive} />
+        <AnalyticsTracker />
         <Suspense fallback={null}>
           <TopNavProgress />
         </Suspense>

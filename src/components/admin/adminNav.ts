@@ -1,4 +1,5 @@
 import {
+  Activity,
   BarChart3,
   Boxes,
   CreditCard,
@@ -50,6 +51,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     defaultOpen: true,
     items: [
       { href: "/admin", label: "Dashboard", icon: LayoutDashboard, keywords: "charts graphs overview kpi metrics" },
+      { href: "/admin/live", label: "Live Store & Carts", icon: Activity, keywords: "live traffic visitors users trending add to cart active carts wishlist funnel" },
       { href: "/admin/reports", label: "Reports & CSV", icon: BarChart3, keywords: "gst export sales cohorts analytics" },
       { href: "/admin/agent", label: "AI Copilot", icon: Sparkles, keywords: "assistant chat insights" }
     ]
@@ -114,6 +116,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
 
 export const ADMIN_AREA_LABELS: Record<string, string> = {
   "": "Dashboard & Analytics",
+  live: "Live Store & Carts",
   login: "Sign in",
   agent: "AI Copilot",
   products: "Products",

@@ -37,6 +37,7 @@ import { formatInr, variantLabel, classNames } from "@/lib/format";
 import { productColours, swatchHexForColour } from "@/lib/product-colours";
 import { productPath, type ProductExploreLink } from "@/lib/product-urls";
 import { isCloudinaryPublicId, videoPoster, videoUrl } from "@/lib/media";
+import { trackStoreEvent } from "@/lib/analytics";
 import { buildProductDetailContent } from "@/lib/product-details";
 import { isProductReviewsVisible } from "@/lib/storefront-flags";
 import { readJson, writeJson } from "@/lib/storage";
@@ -242,6 +243,7 @@ export function ProductApp({
 
   useEffect(() => {
     recordView(product.slug);
+    trackStoreEvent({ eventType: "product_view", productSlug: product.slug });
   }, [product.slug, recordView]);
 
   // Respect ?size= and ?colour= deep-links (from Size hubs, Colour hubs, and Google Merchant Feed)

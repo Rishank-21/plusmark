@@ -7,6 +7,7 @@ import { variantLabel } from "@/lib/format";
 import { computeTotals, defaultShippingMethod, findCoupon, SHIPPING_METHODS } from "@/lib/pricing";
 import { useLiveShipping } from "@/components/checkout/shipping-store";
 import { getRemoteCart, saveRemoteCart } from "@/lib/supabase/account";
+import { syncGuestCartSnapshot, trackStoreEvent } from "@/lib/analytics";
 import { readJson, writeJson } from "@/lib/storage";
 import { useSession } from "@/state/session";
 import type { CartLine, CartLineView, Coupon, Order, ShippingMethod } from "@/types";
@@ -151,6 +152,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const mutationEpochRef = useRef(0);
   const syncTimerRef = useRef<number | null>(null);
   const linesRef = useRef<CartLine[]>([]);
+  const guestCartSyncedRef = useRef(false);
   const couponRef = useRef<string | null>(null);
   const shippingIdRef = useRef<string>(shippingMethodId);
 
@@ -173,6 +175,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     writeJson(STORAGE_KEYS.cart, { lines, couponCode, shippingMethodId } satisfies StoredCartShape);
   }, [lines, couponCode, shippingMethodId, hydrated]);
+
+  // Anonymous guest cart snapshot sync so admins see real cart demand across guests + signed-in users.
+  // Skips the RPC when a guest has never added items in this browser session (keeps Supabase Free Tier quiet).
+  useEffect(() => {
+    if (!hydrated || !session.hydrated || session.user) return;
+    if (lines.length === 0 && !guestCartSyncedRef.current) return;
+    const timer = window.setTimeout(() => {
+      guestCartSyncedRef.current = lines.length > 0;
+      syncGuestCartSnapshot(lines);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [lines, hydrated, session.hydrated, session.user]);
 
   /* Sync cart across guest -> account creation / login, and across devices when signed in. */
   useEffect(() => {
@@ -313,6 +327,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           addedAt: new Date().toISOString()
         }
       ];
+    });
+    trackStoreEvent({
+      eventType: "add_to_cart",
+      productSlug: product.slug,
+      variantId,
+      quantity: Math.max(product.minimumOrderQuantity, quantity)
     });
     return { ok: true, message };
   }, []);
