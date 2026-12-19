@@ -13,7 +13,7 @@ import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { buildBuyerFirstSeoTitle, canonicalProductSlug, productPath, type ProductExploreLink } from "@/lib/product-urls";
 import { buildProductKeywordPack } from "@/lib/seo-keywords";
 import { BOARD_MANUFACTURER_TYPES } from "@/lib/seo-manufacturers";
-import { buildProductRichJsonLd } from "@/lib/seo-schema";
+import { buildProductRichJsonLd, buildProductVideoJsonLd } from "@/lib/seo-schema";
 import { getSizeVariantHub, normalizeSizeSlugFromLabel } from "@/lib/seo-sizes";
 
 export function generateStaticParams() {
@@ -91,6 +91,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     keywordPack,
     reviews: publishedReviews
   });
+  const videoJsonLd = buildProductVideoJsonLd({
+    product,
+    seriesName: series?.name ?? null
+  });
   const canonicalPath = productPath(product);
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
@@ -141,6 +145,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           type="application/ld+json"
           // eslint-disable-next-line react/no-danger
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+      )}
+      {videoJsonLd && (
+        <script
+          type="application/ld+json"
+          // eslint-disable-next-line react/no-danger
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(videoJsonLd) }}
         />
       )}
       <script

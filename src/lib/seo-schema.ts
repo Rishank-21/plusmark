@@ -1,6 +1,6 @@
 import { B2B_SITE_URL, DEMO_PRICING_ENABLED, SITE_URL } from "@/lib/config";
 import { brand } from "@/lib/catalog";
-import { imageUrl } from "@/lib/media";
+import { imageUrl, isCloudinaryPublicId, videoPoster, videoUrl } from "@/lib/media";
 import { GOOGLE_REVIEW_URL } from "@/lib/reviews";
 import { absoluteUrl } from "@/lib/seo";
 import { buyerFirstBoardName, productPath } from "@/lib/product-urls";
@@ -324,6 +324,35 @@ export function buildArticleJsonLd(params: {
     publisher: { "@id": `${base}/#organization` },
     keywords: params.keywords.join(", "),
     image: [params.image ?? absoluteUrl("/images/plusmark/hero/hero-whiteboards-price-desktop.jpg")]
+  };
+}
+
+export function buildProductVideoJsonLd(params: {
+  product: Product;
+  seriesName?: string | null;
+}) {
+  const { product, seriesName } = params;
+  if (!product.videoId || !isCloudinaryPublicId(product.videoId)) return null;
+  const base = SITE_URL.replace(/\/$/, "");
+  const orgId = `${base}/#organization`;
+  const productUrl = absoluteUrl(productPath(product));
+  const cleanName = buyerFirstBoardName({ slug: product.slug, name: product.name, seriesName });
+  const description = (product.seoDescription || product.blurb || product.description || `${cleanName} demo video by Plusmark.`)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "@id": `${productUrl}#video`,
+    name: `${cleanName}${seriesName ? ` (${seriesName})` : ""} Product Demo — Plusmark`,
+    description,
+    thumbnailUrl: [videoPoster(product.videoId, { width: 1200 })],
+    contentUrl: videoUrl(product.videoId),
+    uploadDate: product.createdAt || "2026-01-01T09:30:00.000Z",
+    publisher: { "@id": orgId }
   };
 }
 

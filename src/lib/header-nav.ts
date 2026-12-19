@@ -110,13 +110,13 @@ export const DEFAULT_STRIP_SPECS: ReadonlyArray<{
   categoryId: string;
   ctaLabel: string;
 }> = [
-  { id: "white-boards", label: "White Boards", href: "/shop/white-boards", categoryId: "white-boards", ctaLabel: "Browse all white boards" },
-  { id: "chalk-boards", label: "Chalk Boards", href: "/shop/chalk-boards", categoryId: "chalk-boards", ctaLabel: "Browse all chalk boards" },
-  { id: "notice-boards", label: "Notice Boards", href: "/shop/notice-boards", categoryId: "notice-boards", ctaLabel: "Browse all notice boards" },
-  { id: "ceramic-boards", label: "Ceramic Boards", href: "/shop/white-boards/white-boards-ceramic", categoryId: "white-boards", ctaLabel: "Browse all ceramic boards" },
-  { id: "display-boards", label: "Display Boards", href: "/shop/display-boards", categoryId: "display-boards", ctaLabel: "Browse all display boards" },
-  { id: "board-stands", label: "Board Stands", href: "/shop/board-stands", categoryId: "board-stands", ctaLabel: "Browse all board stands" }
-];
+    { id: "white-boards", label: "White Boards", href: "/shop/white-boards", categoryId: "white-boards", ctaLabel: "Browse all white boards" },
+    { id: "chalk-boards", label: "Chalk Boards", href: "/shop/chalk-boards", categoryId: "chalk-boards", ctaLabel: "Browse all chalk boards" },
+    { id: "notice-boards", label: "Notice Boards", href: "/shop/notice-boards", categoryId: "notice-boards", ctaLabel: "Browse all notice boards" },
+    { id: "ceramic-boards", label: "Ceramic Boards", href: "/shop/white-boards/white-boards-ceramic", categoryId: "white-boards", ctaLabel: "Browse all ceramic boards" },
+    { id: "display-boards", label: "Display Boards", href: "/shop/display-boards", categoryId: "display-boards", ctaLabel: "Browse all display boards" },
+    { id: "board-stands", label: "Board Stands", href: "/shop/board-stands", categoryId: "board-stands", ctaLabel: "Browse all board stands" }
+  ];
 
 export function sanitizeNavHref(raw: unknown, fallback = "/shop"): string {
   const value = typeof raw === "string" ? raw.trim() : "";
@@ -432,9 +432,9 @@ function resolveRangesList(
   const merged =
     mode === "auto"
       ? [
-          ...autoItems,
-          ...customItems.filter((custom) => !autoItems.some((auto) => auto.href === custom.href || auto.id === custom.id))
-        ]
+        ...autoItems,
+        ...customItems.filter((custom) => !autoItems.some((auto) => auto.href === custom.href || auto.id === custom.id))
+      ]
       : customItems;
 
   return merged.map((item) => ({

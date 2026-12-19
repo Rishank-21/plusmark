@@ -33,9 +33,10 @@ import {
 } from "@/lib/catalog";
 import { DEMO_PRICING_ENABLED, GST_INCLUSIVE_LABEL, PRICES_INCLUDE_GST, STORAGE_KEYS } from "@/lib/config";
 import { computeDiscountPercent } from "@/lib/discount";
-import { classNames, formatInr, variantLabel } from "@/lib/format";
+import { formatInr, variantLabel, classNames } from "@/lib/format";
 import { productColours, swatchHexForColour } from "@/lib/product-colours";
 import { productPath, type ProductExploreLink } from "@/lib/product-urls";
+import { isCloudinaryPublicId, videoPoster, videoUrl } from "@/lib/media";
 import { buildProductDetailContent } from "@/lib/product-details";
 import { isProductReviewsVisible } from "@/lib/storefront-flags";
 import { readJson, writeJson } from "@/lib/storage";
@@ -927,6 +928,28 @@ export function ProductApp({
           mainColour={colour}
           companions={boughtTogether}
         />
+
+        {product.videoId && isCloudinaryPublicId(product.videoId) && (
+          <section
+            aria-label={`${product.name} product video`}
+            className="pm-shell scroll-mt-24 pt-6 lg:scroll-mt-32 lg:pt-10"
+          >
+            <div className="mx-auto max-w-4xl">
+              <h2 className="font-display text-h4 font-bold text-ink">Product video</h2>
+              <div className="mt-3 overflow-hidden rounded-2xl bg-subtle/40 p-2 sm:p-3">
+                <video
+                  src={videoUrl(product.videoId)}
+                  poster={videoPoster(product.videoId, { width: 1200 })}
+                  controls
+                  playsInline
+                  preload="none"
+                  className="aspect-video w-full rounded-xl bg-black object-contain"
+                  aria-label={`Plusmark product demo video for ${product.name}`}
+                />
+              </div>
+            </div>
+          </section>
+        )}
 
         {hasShowcase && (
           <section aria-label="Product showcase" className="pm-shell scroll-mt-24 pt-6 lg:scroll-mt-32 lg:pt-10">

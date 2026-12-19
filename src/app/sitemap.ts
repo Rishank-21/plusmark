@@ -2,9 +2,10 @@ import type { MetadataRoute } from "next";
 import { getLiveCollections } from "@/components/static/collection-data";
 import { policies } from "@/components/static/policy-data";
 import { ensureLiveCatalog } from "@/lib/backend/server";
-import { categories, products } from "@/lib/catalog";
+import { categories, products, seriesList } from "@/lib/catalog";
 import { SITE_URL } from "@/lib/config";
-import { productPath } from "@/lib/product-urls";
+import { imageUrl, isCloudinaryPublicId, videoPoster, videoUrl } from "@/lib/media";
+import { buyerFirstBoardName, productPath } from "@/lib/product-urls";
 import { CITY_SUPPLY_HUBS } from "@/lib/seo-cities";
 import { COLOR_VARIANT_HUBS } from "@/lib/seo-colors";
 import { BOARD_MANUFACTURER_TYPES } from "@/lib/seo-manufacturers";
@@ -14,9 +15,26 @@ import { USE_CASE_HUBS } from "@/lib/seo-use-cases";
 
 export const dynamic = "force-static";
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function absoluteMediaUrl(raw: string | null | undefined, base: string): string | null {
+  if (!raw?.trim()) return null;
+  const resolved = imageUrl(raw.trim(), { fit: "limit", width: 1200 });
+  if (resolved.startsWith("http://") || resolved.startsWith("https://")) return resolved;
+  return `${base}${resolved.startsWith("/") ? resolved : `/${resolved}`}`;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await ensureLiveCatalog().catch(() => null);
   const base = SITE_URL.replace(/\/$/, "");
+  const seriesNameById = new Map(seriesList.map((s) => [s.id, s.name]));
   const staticRoutes = [
     "",
     "/shop",
@@ -37,17 +55,58 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: route === "" || route === "/shop" ? ("weekly" as const) : ("monthly" as const),
       priority: route === "" ? 1 : 0.8
     })),
-    ...products.map((product) => ({
-      url: `${base}${productPath(product)}`,
-      lastModified: product.createdAt,
-      changeFrequency: "weekly" as const,
-      priority: 0.85
-    })),
-    ...categories.map((category) => ({
-      url: `${base}/shop/${category.slug}`,
-      changeFrequency: "weekly" as const,
-      priority: 0.8
-    })),
+    ...products.map((product) => {
+      const imgs = Array.from(
+        new Set(
+          product.media
+            .slice(0, 8)
+            .map((m) => absoluteMediaUrl(m.publicId, base))
+            .filter((u): u is string => Boolean(u))
+        )
+      ).map(escapeXml);
+
+      const hasCloudVideo = Boolean(product.videoId && isCloudinaryPublicId(product.videoId));
+      const seriesName = product.seriesId ? seriesNameById.get(product.seriesId) ?? null : null;
+      const cleanName = buyerFirstBoardName({ slug: product.slug, name: product.name, seriesName });
+      const plainDesc = (product.seoDescription || product.blurb || product.description || `${cleanName} by Plusmark.`)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 220);
+
+      return {
+        url: `${base}${productPath(product)}`,
+        lastModified: product.createdAt,
+        changeFrequency: "weekly" as const,
+        priority: 0.85,
+        ...(imgs.length > 0 ? { images: imgs } : {}),
+        ...(hasCloudVideo && product.videoId
+          ? {
+              videos: [
+                {
+                  title: escapeXml(
+                    `${cleanName}${seriesName ? ` (${seriesName})` : ""} Product Video — Plusmark`.slice(0, 100)
+                  ),
+                  thumbnail_loc: escapeXml(videoPoster(product.videoId, { width: 1200 })),
+                  description: escapeXml(plainDesc),
+                  content_loc: escapeXml(videoUrl(product.videoId)),
+                  publication_date: product.createdAt,
+                  family_friendly: "yes" as const
+                }
+              ]
+            }
+          : {})
+      };
+    }),
+    ...categories.map((category) => {
+      const catImg = absoluteMediaUrl(category.image, base);
+      return {
+        url: `${base}/shop/${category.slug}`,
+        changeFrequency: "weekly" as const,
+        priority: 0.8,
+        ...(catImg ? { images: [escapeXml(catImg)] } : {})
+      };
+    }),
     ...categories.flatMap((category) =>
       category.subcategories.map((sub) => ({
         url: `${base}/shop/${category.slug}/${sub.id}`,

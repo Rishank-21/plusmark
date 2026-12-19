@@ -84,7 +84,20 @@ export async function generateMetadata(): Promise<Metadata> {
       ? { verification: { google: siteSeo.googleSiteVerification } }
       : {}),
     // Vercel preview builds must never compete with the production URLs.
-    robots: process.env.VERCEL_ENV === "preview" ? { index: false, follow: false } : { index: true, follow: true }
+    robots:
+      process.env.VERCEL_ENV === "preview"
+        ? { index: false, follow: false }
+        : {
+            index: true,
+            follow: true,
+            googleBot: {
+              index: true,
+              follow: true,
+              "max-image-preview": "large",
+              "max-video-preview": -1,
+              "max-snippet": -1
+            }
+          }
   };
 }
 

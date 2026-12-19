@@ -23,7 +23,8 @@ import {
   buildArticleJsonLd,
   buildGlobalStorefrontGraphJsonLd,
   buildItemListJsonLd,
-  buildProductRichJsonLd
+  buildProductRichJsonLd,
+  buildProductVideoJsonLd
 } from "../src/lib/seo-schema";
 import { findMatchingSizeVariant, normalizeSizeSlugFromLabel, SIZE_VARIANT_HUBS } from "../src/lib/seo-sizes";
 import { USE_CASE_HUBS } from "../src/lib/seo-use-cases";
@@ -254,5 +255,12 @@ describe("Programmatic SEO — 100+ Keywords, Schema, Hubs & Guides", () => {
     expect(redirects).toContain(
       "/product/metallic-premium-ceramic-board /product/ceramic-whiteboard-2x3-to-8x4-ft-metallic-premium 301"
     );
+
+    const vidProduct = getProduct("metallic-premium-white-board")!;
+    const videoLd = buildProductVideoJsonLd({ product: vidProduct, seriesName: "Metallic Premium" });
+    expect(videoLd?.["@type"]).toBe("VideoObject");
+    expect(videoLd?.contentUrl).toContain("res.cloudinary.com");
+    expect(videoLd?.thumbnailUrl[0]).toContain("res.cloudinary.com");
+    expect(buildProductVideoJsonLd({ product: { ...vidProduct, videoId: undefined } })).toBeNull();
   });
 });
