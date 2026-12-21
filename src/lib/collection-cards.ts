@@ -1,3 +1,4 @@
+import { isStorefrontListed } from "@/lib/catalog";
 import { kindDisplayLabel } from "@/lib/collection-meta";
 import type { CollectionGroupKind, MediaAsset, Product, Series } from "@/types";
 
@@ -97,7 +98,7 @@ export function buildCollectionSeriesCards(
 
   return activeSeries.map((info, index) => {
     const meta = LEGACY_META[info.id];
-    const items = productList.filter((p) => p.published && p.seriesId === info.id);
+    const items = productList.filter((p) => isStorefrontListed(p) && p.seriesId === info.id);
     const kind: CollectionGroupKind = info.kind === "collection" ? "collection" : "series";
 
     let minPriceInr: number | null = null;

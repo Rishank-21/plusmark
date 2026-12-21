@@ -6,7 +6,7 @@ import {
   type Guide
 } from "@/data/compare-curation";
 import { getLiveCompareCuration, type ProductCompareMeta } from "@/lib/compare-meta";
-import { getCategory, products, seriesList } from "@/lib/catalog";
+import { getCategory, isStorefrontListed, products, seriesList } from "@/lib/catalog";
 import { productPath } from "@/lib/product-urls";
 import { CATALOG_COPY } from "@/lib/catalog-copy";
 import type { MediaAsset, Product, ProductSpec, UsageLevel } from "@/types";
@@ -214,11 +214,20 @@ function sameSubcategory(a: CompareEntry, b: CompareEntry, current: CompareEntry
  * 2. same category with a different surface,
  * 3. the nearest adjacent category.
  */
-export function getSimilarProducts(currentSlug: string, limit = 3): CompareEntry[] {
+export function getSimilarProducts(
+  currentSlug: string,
+  limit = 3,
+  options?: { listedOnly?: boolean }
+): CompareEntry[] {
   const current = getCompareEntry(currentSlug);
   if (!current) return [];
 
-  const pool = liveCompareEntries().filter((entry) => entry.slug !== current.slug);
+  const listedSet = options?.listedOnly
+    ? new Set(products.filter(isStorefrontListed).map((p) => p.slug))
+    : null;
+  const pool = liveCompareEntries().filter(
+    (entry) => entry.slug !== current.slug && (!listedSet || listedSet.has(entry.slug))
+  );
   const picked: CompareEntry[] = [];
   const seen = new Set<string>();
 
@@ -534,15 +543,23 @@ function listAnd(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-export function computeComparisonModel(slug: string, pickedSlugs?: string[]): ComparisonModel | null {
+export function computeComparisonModel(
+  slug: string,
+  pickedSlugs?: string[],
+  options?: { listedOnly?: boolean }
+): ComparisonModel | null {
   const current = getCompareEntry(slug);
   if (!current) return null;
 
+  const listedSet = options?.listedOnly
+    ? new Set(products.filter(isStorefrontListed).map((p) => p.slug))
+    : null;
   const picked = (pickedSlugs ?? [])
+    .filter((s) => !listedSet || listedSet.has(s))
     .map((s) => getCompareEntry(s))
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry) && entry!.slug !== slug)
     .slice(0, 3);
-  const peers = picked.length > 0 ? picked : getSimilarProducts(slug, 3);
+  const peers = picked.length > 0 ? picked : getSimilarProducts(slug, 3, options);
   if (peers.length === 0) return null;
 
   const columns = [current, ...peers];
@@ -571,6 +588,6 @@ export function computeComparisonModel(slug: string, pickedSlugs?: string[]): Co
   };
 }
 
-export function hasComparison(slug: string, pickedSlugs?: string[]): boolean {
-  return computeComparisonModel(slug, pickedSlugs) !== null;
+export function hasComparison(slug: string, pickedSlugs?: string[], options?: { listedOnly?: boolean }): boolean {
+  return computeComparisonModel(slug, pickedSlugs, options) !== null;
 }

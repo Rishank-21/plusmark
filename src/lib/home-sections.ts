@@ -1,19 +1,13 @@
-import { priceRangeFor, products } from "@/lib/catalog";
+import { isStorefrontListed, products } from "@/lib/catalog";
 import { compareFrameWiseProducts, compareShowcaseProducts } from "@/lib/showcase-order";
 import type { Product } from "@/types";
 
-const CORE_SHOWCASE_SERIES = new Set(["metallic-premium", "eco-premium", "deluxe-standard", "eco-regular"]);
-
 function isHomeShowcaseProduct(product: Product): boolean {
-  if (!product.published || product.media.length === 0) return false;
-  if (priceRangeFor(product).min !== null) return true;
-  const seriesKey = product.frameSeries ?? product.seriesId;
-  return Boolean(seriesKey && CORE_SHOWCASE_SERIES.has(seriesKey));
+  return isStorefrontListed(product) && product.media.length > 0;
 }
 
 /**
- * Builds both homepage shelves from all priced boards plus the full 4-frame board range
- * (Metallic Premium, Eco Premium, Deluxe Standard, Eco Regular):
+ * Builds both homepage shelves strictly from priced, storefront-listed products:
  * - `featured` (above Collections & Banner 2): arranged Frame-wise
  *   (Metallic Premium -> Eco Premium -> Deluxe Standard -> Eco Regular).
  * - `more` (below Banner 2): arranged Product-wise

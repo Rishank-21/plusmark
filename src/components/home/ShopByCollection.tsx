@@ -14,7 +14,7 @@ export function ShopByCollection({ items }: { items?: CollectionSeriesCard[] }) 
   const { mode } = useStorefrontTheme();
   const rev = useCatalogRevision();
   const cards = useMemo(
-    () => (rev > 0 || !items ? buildCollectionSeriesCards(seriesList, products) : items),
+    () => (rev > 0 || !items ? buildCollectionSeriesCards(seriesList, products) : items).filter((c) => c.productCount > 0),
     [rev, items]
   );
 

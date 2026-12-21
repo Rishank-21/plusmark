@@ -1,4 +1,4 @@
-import { allSizes, categories, priceRangeFor, products, seriesList } from "@/lib/catalog";
+import { allSizes, categories, isStorefrontListed, priceRangeFor, products, seriesList } from "@/lib/catalog";
 import { productPath } from "@/lib/product-urls";
 import { buildProductKeywordPack } from "@/lib/seo-keywords";
 import { compareShowcaseProducts } from "@/lib/showcase-order";
@@ -43,7 +43,7 @@ export const PRICE_BANDS = [
 ] as const;
 
 export function filterProducts(state: ProductFilterState): Product[] {
-  let list = products.filter((p) => p.published);
+  let list = products.filter(isStorefrontListed);
 
   if (state.categoryId) list = list.filter((p) => p.categoryId === state.categoryId);
   const sub = state.subcategoryId;
@@ -153,22 +153,26 @@ export function searchCatalog(query: string, limit = 8): SearchSuggestion[] {
   const out: SearchSuggestion[] = [];
 
   for (const c of categories) {
+    const count = productsIn(c.id);
+    if (count === 0) continue;
     if (c.name.toLowerCase().includes(q) || c.subject.toLowerCase().includes(q)) {
       out.push({
         kind: "category",
         label: c.name,
-        sublabel: `${productsIn(c.id)} products`,
+        sublabel: `${count} products`,
         href: `/shop/${c.slug}`,
         imagePublicId: c.image
       });
     }
   }
   for (const s of seriesList) {
+    if (!products.some((p) => p.seriesId === s.id && isStorefrontListed(p))) continue;
     if (s.name.toLowerCase().includes(q)) {
       out.push({ kind: "series", label: s.name, sublabel: `${s.surface}`, href: `/shop?series=${s.id}`, imagePublicId: null });
     }
   }
   for (const p of products) {
+    if (!isStorefrontListed(p)) continue;
     if (out.length >= limit + out.filter((o) => o.kind !== "product").length) break;
     if (matches(p, q)) {
       out.push({
@@ -185,7 +189,7 @@ export function searchCatalog(query: string, limit = 8): SearchSuggestion[] {
 }
 
 function productsIn(id: string): number {
-  return products.filter((p) => p.categoryId === id).length;
+  return products.filter((p) => p.categoryId === id && isStorefrontListed(p)).length;
 }
 
 function categoryName(id: string): string {

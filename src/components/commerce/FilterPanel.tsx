@@ -4,9 +4,9 @@ import { useRef } from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
 import { Collapsible } from "@/components/ui/Accordion";
-import { categories, seriesList } from "@/lib/catalog";
+import { categories, isStorefrontListed, products, seriesList } from "@/lib/catalog";
 import { DEMO_PRICING_ENABLED, PRICES_ARE_LIVE } from "@/lib/config";
-import { activeFilterCount, FILTER_SIZE_OPTIONS, PRICE_BANDS } from "@/lib/filters";
+import { activeFilterCount, countByCategory, FILTER_SIZE_OPTIONS, PRICE_BANDS } from "@/lib/filters";
 import { filtersToQuery } from "@/lib/listing-query";
 import { classNames } from "@/lib/format";
 import { useFocusTrap } from "@/lib/useFocusTrap";
@@ -30,6 +30,9 @@ interface FilterPanelProps extends Omit<FilterTarget, "basePath"> {
 export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategoryId, onChange, onClear }: FilterPanelProps) {
   const active = activeFilterCount(filters);
   const lockedCategory = categories.find((c) => c.id === lockedCategoryId) ?? null;
+  const catCounts = countByCategory();
+  const visibleCategories = categories.filter((c) => (catCounts[c.id] ?? 0) > 0);
+  const visibleSeries = seriesList.filter((s) => products.some((p) => p.seriesId === s.id && isStorefrontListed(p)));
 
   return (
     <div className="flex flex-col">
@@ -58,7 +61,7 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
                 All categories
               </RowLink>
             </li>
-            {categories.map((category) => (
+            {visibleCategories.map((category) => (
               <li key={category.id}>
                 <RowLink
                   href={`/shop/${category.slug}${filtersToQuery({ ...filters, categoryId: null, subcategoryId: null }, sort, 1)}`}
@@ -94,19 +97,19 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
         </Collapsible>
       )}
 
-      {seriesList.length > 0 && (
+      {visibleSeries.length > 0 && (
         <Collapsible
           title={
-            seriesList.every((s) => s.kind === "collection")
+            visibleSeries.every((s) => s.kind === "collection")
               ? "Collection"
-              : seriesList.every((s) => s.kind !== "collection")
+              : visibleSeries.every((s) => s.kind !== "collection")
                 ? "Series"
                 : "Collection / Series"
           }
           defaultOpen
         >
           <ul className="flex flex-col gap-2">
-            {seriesList.map((series) => (
+            {visibleSeries.map((series) => (
               <li key={series.id}>
                 <CheckRow
                   label={series.name}
@@ -195,8 +198,7 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
           value={filters.availability}
           options={[
             { value: "any", label: "Any" },
-            { value: "in_stock", label: "Ready to ship" },
-            { value: "on_request", label: "Quoted on request" }
+            { value: "in_stock", label: "Ready to ship" }
           ]}
           onChange={(value) => onChange({ ...filters, availability: value as ProductFilterState["availability"] })}
         />
@@ -205,7 +207,7 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
       {(PRICES_ARE_LIVE || DEMO_PRICING_ENABLED) && (
         <Collapsible title={PRICES_ARE_LIVE ? "Price range" : "Demo price band"}>
           <ul className="flex flex-col gap-2">
-            {[...PRICE_BANDS, { value: "on_request", label: "Price on request" }].map((band) => (
+            {PRICE_BANDS.map((band) => (
               <li key={band.value}>
                 <RadioRow
                   name="priceBand"
@@ -218,7 +220,7 @@ export function FilterPanel({ filters, sort, lockedCategoryId, lockedSubcategory
           </ul>
           <p className="pt-2 text-caption leading-snug text-muted">
             {PRICES_ARE_LIVE
-              ? "Filter by unit price excluding GST."
+              ? "Filter by GST-inclusive unit price."
               : "Offline preview rate card. Plusmark quotes per series, size and quantity."}
           </p>
         </Collapsible>

@@ -1,4 +1,4 @@
-import { categories, getSeries, priceRangeFor, products, seriesList } from "@/lib/catalog";
+import { categories, getSeries, isStorefrontListed, priceRangeFor, products, seriesList } from "@/lib/catalog";
 import { kindDisplayLabel } from "@/lib/collection-meta";
 import type { MediaAsset, Product } from "@/types";
 
@@ -40,7 +40,7 @@ function seriesToCollection(s: (typeof seriesList)[number]): EditorialCollection
     image: customImage,
     select: () =>
       products
-        .filter((p) => p.published && p.seriesId === s.id)
+        .filter((p) => isStorefrontListed(p) && p.seriesId === s.id)
         .sort((a, b) => Number(priceRangeFor(b).min !== null) - Number(priceRangeFor(a).min !== null))
   };
 }
@@ -69,7 +69,7 @@ function legacyVirtualCollection(slug: string): EditorialCollection | undefined 
       kind: "Collection",
       blurb: "Hard, non-porous porcelain enamel / ceramic steel boards for continuous writing.",
       basis: "Ceramic steel products across categories.",
-      select: () => products.filter((p) => p.published && (p.boardType === "ceramic" || p.slug.includes("ceramic")))
+      select: () => products.filter((p) => isStorefrontListed(p) && (p.boardType === "ceramic" || p.slug.includes("ceramic")))
     };
   }
   if (slug === "magnetic-boards") {
@@ -79,7 +79,7 @@ function legacyVirtualCollection(slug: string): EditorialCollection | undefined 
       kind: "Collection",
       blurb: "Resin coated steel and ceramic faces that hold magnets and charts.",
       basis: "Magnetic boards across categories.",
-      select: () => products.filter((p) => p.published && p.magnetic)
+      select: () => products.filter((p) => isStorefrontListed(p) && p.magnetic)
     };
   }
   const cat = categories.find((c) => c.id === slug || c.slug === slug);
@@ -90,7 +90,7 @@ function legacyVirtualCollection(slug: string): EditorialCollection | undefined 
       kind: "Collection",
       blurb: cat.description || cat.name,
       basis: `Products in ${cat.name}.`,
-      select: () => products.filter((p) => p.published && p.categoryId === cat.id)
+      select: () => products.filter((p) => isStorefrontListed(p) && p.categoryId === cat.id)
     };
   }
   return undefined;

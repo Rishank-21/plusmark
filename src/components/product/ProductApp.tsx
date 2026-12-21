@@ -26,6 +26,7 @@ import {
   categories,
   frameSiblingsFor,
   getProduct,
+  isStorefrontListed,
   getSeries,
   matchingVariantForSize,
   resolveProductAPlus,
@@ -211,27 +212,25 @@ export function ProductApp({
     if (liveRelations && liveRelations.alsoBought.length > 0) {
       const resolved = liveRelations.alsoBought
         .map((s) => getProduct(s))
-        .filter((p): p is Product => Boolean(p && p.slug !== product.slug));
+        .filter((p): p is Product => Boolean(p && p.slug !== product.slug && isStorefrontListed(p)));
       if (resolved.length > 0) return resolved;
     }
-    return rev > 0
-      ? initialRelated.map((p) => getProduct(p.slug) ?? p)
-      : initialRelated;
+    return (rev > 0 ? initialRelated.map((p) => getProduct(p.slug) ?? p) : initialRelated).filter(isStorefrontListed);
   }, [liveRelations, rev, initialRelated, product.slug]);
 
   const boughtTogether = useMemo(() => {
     if (liveRelations && liveRelations.boughtTogether.length > 0) {
       return liveRelations.boughtTogether
         .map((s) => getProduct(s))
-        .filter((p): p is Product => Boolean(p && p.slug !== product.slug));
+        .filter((p): p is Product => Boolean(p && p.slug !== product.slug && isStorefrontListed(p)));
     }
-    return rev > 0
-      ? initialBoughtTogether.map((p) => getProduct(p.slug) ?? p)
-      : initialBoughtTogether;
+    return (rev > 0 ? initialBoughtTogether.map((p) => getProduct(p.slug) ?? p) : initialBoughtTogether).filter(
+      isStorefrontListed
+    );
   }, [liveRelations, rev, initialBoughtTogether, product.slug]);
 
   const siblings = useMemo(
-    () => (rev > 0 ? frameSiblingsFor(product) : initialSiblings),
+    () => (rev > 0 ? frameSiblingsFor(product) : initialSiblings).filter(isStorefrontListed),
     [rev, product, initialSiblings]
   );
   const colours = useMemo(

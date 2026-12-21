@@ -1,7 +1,7 @@
 import { ensureLiveCatalog } from "@/lib/backend/server";
 import type { Metadata } from "next";
 import { Listing } from "@/components/commerce/Listing";
-import { categories, products } from "@/lib/catalog";
+import { categories, isStorefrontListed, products } from "@/lib/catalog";
 import { EMPTY_FILTERS, filterProducts, sortProducts } from "@/lib/filters";
 import { posterForCategorySlug } from "@/lib/poster-library";
 import { pageMetadata } from "@/lib/seo";
@@ -30,7 +30,7 @@ export default async function ShopAllPage() {
       results={all.slice(0, PER_PAGE)}
       total={all.length}
       heading="Shop all products"
-      description={`${products.length} products across ${categories.length} ranges, from 1 × 1 ft desk boards to 8 × 4 ft lecture halls. Every board is made to order — ask Plusmark about any size that is not listed.`}
+      description={`${all.length} priced products across ${categories.filter((c) => products.some((p) => p.categoryId === c.id && isStorefrontListed(p))).length} ranges, from 1 × 1 ft desk boards to 8 × 4 ft lecture halls. Need a custom size or unlisted product? Contact Plusmark directly.`}
       trail={[{ label: "Home", href: "/" }, { label: "Shop" }]}
       campaignPoster={posterForCategorySlug(null)}
     />

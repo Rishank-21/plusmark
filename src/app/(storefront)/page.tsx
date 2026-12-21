@@ -10,7 +10,7 @@ import { ShopByCategory } from "@/components/home/ShopByCategory";
 import { ShopByCollection } from "@/components/home/ShopByCollection";
 import { PersonalizedShelf } from "@/components/commerce/PersonalizedShelf";
 import type { Metadata } from "next";
-import { categories, products, seriesList } from "@/lib/catalog";
+import { categories, isStorefrontListed, products, seriesList } from "@/lib/catalog";
 import { buildCollectionSeriesCards } from "@/lib/collection-cards";
 import { buildShopCategoryItems } from "@/lib/category-cards";
 import { buildHomeSelections } from "@/lib/home-sections";
@@ -39,7 +39,7 @@ export default async function HomePage() {
     <>
       <HeroCarousel initialConfig={heroConfig} />
       <ServiceStickersRow variant="hero-strip" />
-      <ShopByCategory items={categoryItems} totalProducts={products.length} />
+      <ShopByCategory items={categoryItems} totalProducts={products.filter(isStorefrontListed).length} />
       <PersonalizedShelf mode="both" maxItems={10} />
       <Selection
         products={featured}

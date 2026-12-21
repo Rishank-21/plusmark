@@ -1,3 +1,4 @@
+import { isStorefrontListed } from "@/lib/catalog";
 import { isDeadSeedMediaId } from "@/lib/local-assets";
 import type { Category, Product } from "@/types";
 
@@ -24,7 +25,7 @@ export function buildShopCategoryItems(
   const fallbackImages = new Map<string, string>();
 
   for (const product of productList) {
-    if (!product.published) continue;
+    if (!isStorefrontListed(product)) continue;
     const catId = product.categoryId;
     counts.set(catId, (counts.get(catId) ?? 0) + 1);
 

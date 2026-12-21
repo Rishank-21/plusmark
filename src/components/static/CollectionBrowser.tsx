@@ -28,21 +28,23 @@ export function CollectionBrowser({ items: initialItems }: { items: BrowseCollec
   const [kind, setKind] = useState<Kind>("All");
 
   const items = useMemo<BrowseCollection[]>(() => {
-    if (rev === 0) return initialItems;
-    return getLiveCollections().map((collection) => {
-      const selected = collection.select();
-      const lead = selected.find((product) => product.media.length > 0);
-      return {
-        slug: collection.slug,
-        name: collection.name,
-        kind: collection.kind,
-        blurb: collection.blurb,
-        count: selected.length,
-        media: collection.image ?? lead?.media[0] ?? null,
-        productName: lead?.name ?? collection.name,
-        categoryId: lead?.categoryId
-      };
-    });
+    if (rev === 0) return initialItems.filter((c) => c.count > 0);
+    return getLiveCollections()
+      .map((collection) => {
+        const selected = collection.select();
+        const lead = selected.find((product) => product.media.length > 0);
+        return {
+          slug: collection.slug,
+          name: collection.name,
+          kind: collection.kind,
+          blurb: collection.blurb,
+          count: selected.length,
+          media: collection.image ?? lead?.media[0] ?? null,
+          productName: lead?.name ?? collection.name,
+          categoryId: lead?.categoryId
+        };
+      })
+      .filter((c) => c.count > 0);
   }, [rev, initialItems]);
 
   const counts = useMemo(() => {

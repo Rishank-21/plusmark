@@ -40,7 +40,7 @@ export function ProductComparison({
   }, [slug]);
 
   const model = useMemo(
-    () => computeComparisonModel(slug, livePickedSlugs),
+    () => computeComparisonModel(slug, livePickedSlugs, { listedOnly: true }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [slug, livePickedSlugs, rev]
   );

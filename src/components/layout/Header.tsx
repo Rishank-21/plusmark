@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bookmark, Heart, Headphones, Layers, LayoutGrid, Menu, MessageCircle, Phone, Search, ShoppingBag, ShoppingCart, User, X } from "lucide-react";
 import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
-import { brand, categories, products, seriesList } from "@/lib/catalog";
+import { brand, categories, isStorefrontListed, products, seriesList } from "@/lib/catalog";
 import { imageUrl } from "@/lib/media";
 import { productPath } from "@/lib/product-urls";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -128,7 +128,7 @@ export function Header({ initialNav = null }: { initialNav?: HeaderNavConfig | n
   }, []);
 
   const resolvedNav = useMemo(
-    () => resolveHeaderNav(navConfig, { categories, seriesList, products }),
+    () => resolveHeaderNav(navConfig, { categories, seriesList, products: products.filter(isStorefrontListed) }),
     // Recompute nav menus dynamically whenever live categories/series/products hydrate from Supabase.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [navConfig, rev]

@@ -18,20 +18,22 @@ export default async function CollectionsPage() {
   await ensureLiveCatalog();
   const liveCollections = getLiveCollections();
   const featuredBanner = posterForCollectionSlug("metallic-premium");
-  const items: BrowseCollection[] = liveCollections.map((collection) => {
-    const selected = collection.select();
-    const lead = selected.find((product) => product.media.length > 0);
-    return {
-      slug: collection.slug,
-      name: collection.name,
-      kind: collection.kind,
-      blurb: collection.blurb,
-      count: selected.length,
-      media: collection.image ?? lead?.media[0] ?? null,
-      productName: lead?.name ?? collection.name,
-      categoryId: lead?.categoryId
-    };
-  });
+  const items: BrowseCollection[] = liveCollections
+    .map((collection) => {
+      const selected = collection.select();
+      const lead = selected.find((product) => product.media.length > 0);
+      return {
+        slug: collection.slug,
+        name: collection.name,
+        kind: collection.kind,
+        blurb: collection.blurb,
+        count: selected.length,
+        media: collection.image ?? lead?.media[0] ?? null,
+        productName: lead?.name ?? collection.name,
+        categoryId: lead?.categoryId
+      };
+    })
+    .filter((item) => item.count > 0);
 
   return (
     <>

@@ -1,4 +1,4 @@
-import { relatedProducts } from "@/lib/catalog";
+import { isStorefrontListed, relatedProducts } from "@/lib/catalog";
 import type { Product } from "@/types";
 
 export const MAX_CLIENT_RECENT_VIEWS = 24;
@@ -42,7 +42,7 @@ export function scoreClientRecommendations({
   excludeSlugs?: string[];
   limit?: number;
 }): Product[] {
-  const published = allProducts.filter((p) => p.published);
+  const published = allProducts.filter(isStorefrontListed);
   if (viewedProducts.length === 0) return [];
 
   const excludeSet = new Set(excludeSlugs);

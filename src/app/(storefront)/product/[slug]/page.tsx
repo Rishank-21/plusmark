@@ -6,7 +6,7 @@ import { ProductApp } from "@/components/product/ProductApp";
 import { ProductComparison } from "@/components/product/ProductComparison";
 import { RelatedProducts } from "@/components/product/RelatedProducts";
 import { hasComparison } from "@/lib/compare";
-import { frameSiblingsFor, getCategory, getProduct, getSeries, products, productsInCategory, relatedProducts } from "@/lib/catalog";
+import { frameSiblingsFor, getCategory, getProduct, getSeries, isStorefrontListed, products, productsInCategory, relatedProducts } from "@/lib/catalog";
 import { ensureProductReviewsForSlug, fetchRelations } from "@/lib/backend/server";
 import { ogImageUrl } from "@/lib/media";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
@@ -66,22 +66,22 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   const category = getCategory(product.categoryId);
   const series = getSeries(product.seriesId);
-  const frameSiblings = frameSiblingsFor(product);
+  const frameSiblings = frameSiblingsFor(product).filter(isStorefrontListed);
   const [relations, publishedReviews] = await Promise.all([
     fetchRelations(slug, 5),
     ensureProductReviewsForSlug(product.slug)
   ]);
   const pickedRelated = (relations?.alsoBought ?? [])
     .map((s) => getProduct(s))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.slug !== product.slug);
+    .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.slug !== product.slug && isStorefrontListed(p!));
   const related = pickedRelated.length > 0 ? pickedRelated : relatedProducts(product, 5);
   const boughtTogether = (relations?.boughtTogether ?? [])
     .map((s) => getProduct(s))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.slug !== product.slug);
+    .filter((p): p is NonNullable<typeof p> => Boolean(p) && p!.slug !== product.slug && isStorefrontListed(p!));
   const companions = ["white-boards", "chalk-boards", "notice-boards", "display-boards", "ceramic-boards"].includes(
     product.categoryId
   )
-    ? productsInCategory("board-stands").slice(0, 3)
+    ? productsInCategory("board-stands").filter(isStorefrontListed).slice(0, 3)
     : [];
 
   const keywordPack = buildProductKeywordPack(product, category?.name, series?.name);
@@ -102,7 +102,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     { name: product.name, path: canonicalPath }
   ]);
 
-  const showComparison = hasComparison(product.slug, relations?.compare);
+  const showComparison = hasComparison(product.slug, relations?.compare, { listedOnly: true });
 
   const exploreMap = new Map<string, ProductExploreLink>();
   const pushExplore = (href: string, label: string) => {

@@ -509,9 +509,18 @@ export function productsInSubcategory(id: string): Product[] {
   return products.filter((p) => p.subcategoryIds.includes(id));
 }
 
+/** True when a product should appear in storefront browse, search, and recommendation lists (published + has a live price). Direct /product/[slug] pages and sitemap remain accessible. */
+export function isStorefrontListed(product: Product): boolean {
+  return product.published && priceRangeFor(product).min !== null;
+}
+
 export function relatedProducts(product: Product, count = 4): Product[] {
-  const sameCategory = products.filter((p) => p.categoryId === product.categoryId && p.slug !== product.slug);
-  const sameSeries = products.filter((p) => p.seriesId === product.seriesId && p.categoryId !== product.categoryId);
+  const sameCategory = products.filter(
+    (p) => isStorefrontListed(p) && p.categoryId === product.categoryId && p.slug !== product.slug
+  );
+  const sameSeries = products.filter(
+    (p) => isStorefrontListed(p) && p.seriesId === product.seriesId && p.categoryId !== product.categoryId
+  );
   const seen = new Set([product.slug]);
   return [...sameCategory, ...sameSeries]
     .filter((p) => (seen.has(p.slug) ? false : (seen.add(p.slug), true)))

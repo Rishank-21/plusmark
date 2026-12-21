@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { getProduct, products } from "@/lib/catalog";
+import { getProduct, isStorefrontListed, products } from "@/lib/catalog";
 import { STORAGE_KEYS } from "@/lib/config";
 import { mergeRecentSlugs, scoreClientRecommendations } from "@/lib/recommendations";
 import { readJson, writeJson } from "@/lib/storage";
@@ -153,7 +153,7 @@ export function RecentlyViewedProvider({ children }: { children: React.ReactNode
   }, [session.user, commitRecent]);
 
   const recentlyViewedProducts = useMemo(
-    () => recentSlugs.map((s) => getProduct(s)).filter((p): p is Product => Boolean(p && p.published)),
+    () => recentSlugs.map((s) => getProduct(s)).filter((p): p is Product => Boolean(p && isStorefrontListed(p))),
     [recentSlugs]
   );
 
@@ -161,7 +161,7 @@ export function RecentlyViewedProvider({ children }: { children: React.ReactNode
     if (dbRecommendedSlugs.length > 0) {
       const fromDb = dbRecommendedSlugs
         .map((s) => getProduct(s))
-        .filter((p): p is Product => Boolean(p && p.published));
+        .filter((p): p is Product => Boolean(p && isStorefrontListed(p)));
       if (fromDb.length >= 4) return fromDb.slice(0, 12);
 
       const fallback = scoreClientRecommendations({
