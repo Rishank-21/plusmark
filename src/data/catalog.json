@@ -311,6 +311,10 @@
         {
           "label": "Durability",
           "value": "Extremely long-lasting and highly resistant to wear and tear"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Metallic Premium White Board is built from high-quality, durable materials with a High Gloss Marker Grade HPL Sheet. Heavy-duty framing with Signature Dual-Tone Corners frames an ultra-smooth, high-gloss surface for effortless writing and easy erasing. It is extremely long-lasting and highly resistant to wear and tear.",
@@ -318,7 +322,7 @@
       "frameGroupKey": "white-board--non-magnetic",
       "frameSeries": "metallic-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1XJFr_36Jiixp8IaKdOthZvKO79Hft-t_.webp",
         "/images/plusmark/media/drive/1ehyLKNTysjSzjWNf2m4lx3K4kp8MMHhP.webp",
@@ -335,59 +339,59 @@
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MT-WB-23-P1",
-          "priceInr": 2299,
-          "compareAtInr": 4999,
+          "priceInr": 1458,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 4.65,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MT-WB-24-P1",
-          "priceInr": 2799,
-          "compareAtInr": 5999,
+          "priceInr": 1857,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 6.2,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MT-WB-34-P1",
-          "priceInr": 3699,
-          "compareAtInr": 7999,
+          "priceInr": 2559,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 9.3,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3646,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4083,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4846,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6407,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -478,7 +482,7 @@
         },
         {
           "label": "Material",
-          "value": "High-quality materials with rigid core construction"
+          "value": "High-quality materials with Particle Board inside core"
         },
         {
           "label": "Design",
@@ -495,6 +499,10 @@
         {
           "label": "Installation",
           "value": "Wall-mountable, easy to install"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Metallic Premium Chalk Board is made from high-quality materials with rigid core construction. Heavy-duty aluminium framing with Signature Dual-Tone Corners surrounds a Hardcore Chalk Grade HPL Sheet with enhanced scratch resistance — non-reflective, glare-free, with clear visibility from all angles. Designed for intensive daily institutional use and wall-mountable for easy installation.",
@@ -502,7 +510,7 @@
       "frameGroupKey": "chalk-board--non-magnetic",
       "frameSeries": "metallic-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1mNtUEC2pu5bwMidlM1bjxxRVGQMDcs-T.webp",
         "/images/plusmark/media/drive/1MZ7L_gceOr4J-U3JgxVX7DzE6n73Evjz.webp",
@@ -519,59 +527,59 @@
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MT-CB-23-P1",
-          "priceInr": 2299,
-          "compareAtInr": 4999,
+          "priceInr": 1560,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 4.65,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MT-CB-24-P1",
-          "priceInr": 2799,
-          "compareAtInr": 5999,
+          "priceInr": 1993,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 6.2,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MT-CB-34-P1",
-          "priceInr": 3699,
-          "compareAtInr": 7999,
+          "priceInr": 2761,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 9.3,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3671,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4421,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 5253,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6950,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -675,6 +683,10 @@
         {
           "label": "Finish",
           "value": "Smooth writing surface for regular writing and erasing"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Metallic Premium Magnetic Board is a Resin Coated Steel Magnetic Board that accepts magnets. Its resin coated writing surface is suitable for marker (white) and chalk (green) boards and is compatible with magnetic accessories such as magnets, charts and holders. Heavy-duty aluminium framing with Signature Dual-Tone Corners surrounds a smooth writing surface for regular writing and erasing.",
@@ -682,7 +694,7 @@
       "frameGroupKey": "white-board--magnetic",
       "frameSeries": "metallic-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/16ocfklChik3ruTq8Fw8dVMSZyah603Lr.webp",
         "/images/plusmark/media/drive/1WperFtda8cakMEsLfpfX3tN6MMOmk9JF.webp",
@@ -699,59 +711,59 @@
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MT-MAG.WB-23-P1",
-          "priceInr": 3099,
-          "compareAtInr": 6999,
+          "priceInr": 1856,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 5.475,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MT-MAG.WB-24-P1",
-          "priceInr": 3999,
-          "compareAtInr": 6999,
+          "priceInr": 2387,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 7.3,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MT-MAG.WB-34-P1",
-          "priceInr": 5599,
-          "compareAtInr": 10999,
+          "priceInr": 3352,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 10.9,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4499,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 5407,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6435,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 8527,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -864,6 +876,10 @@
         {
           "label": "Finish",
           "value": "Smooth green writing surface for regular chalk writing and erasing"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Metallic Premium Magnetic Chalk Board is a Resin Coated Steel Magnetic Board designed for chalk writing. It accepts magnets and is compatible with magnetic accessories such as magnetic pins, charts, and holders. Heavy-duty aluminium framing with Signature Dual-Tone Corners surrounds a durable, non-reflective green chalk surface.",
@@ -871,7 +887,7 @@
       "frameGroupKey": "chalk-board--magnetic",
       "frameSeries": "metallic-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1vB9moev07WBZEca7155rCteiiV3XEBo3.webp",
         "/images/plusmark/media/drive/13Tg5LwA6YmfllpQFmD20vGHMZAFebbuL.webp",
@@ -888,59 +904,59 @@
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MT-MAG.CB-23-P1",
-          "priceInr": 3099,
-          "compareAtInr": 6999,
+          "priceInr": 1856,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 5.475,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MT-MAG.CB-24-P1",
-          "priceInr": 3999,
-          "compareAtInr": 6999,
+          "priceInr": 2387,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 7.3,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MT-MAG.CB-34-P1",
-          "priceInr": 5599,
-          "compareAtInr": 10999,
+          "priceInr": 3352,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 10.9,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4499,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 5407,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6435,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 8527,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -1061,6 +1077,10 @@
         {
           "label": "Design",
           "value": "Aluminium frame with Signature Dual-Tone Corners"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Metallic Premium Ceramic Board has a ceramic steel / porcelain enamel steel surface, available in White Board (marker writing) and Chalk Board (chalk writing) options. The hard, non-porous surface is suitable for continuous writing and frequent cleaning, with consistent performance over time, and is designed for very long product life under regular institutional use. Aluminium frame with Signature Dual-Tone Corners.",
@@ -1068,7 +1088,7 @@
       "frameGroupKey": "white-board--ceramic",
       "frameSeries": "metallic-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1u6KHkaNkGEXSO1tf7TrTEoXfSdt5ia8W.webp",
         "/images/plusmark/media/drive/1K8KmWK36Hc--nOhD9EYxh6o7nTWKPJFO.webp",
@@ -1085,59 +1105,59 @@
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MT-CER.WB-23-P1",
-          "priceInr": 5499,
-          "compareAtInr": 10999,
+          "priceInr": 2922,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 6.1,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MT-CER.WB-24-P1",
-          "priceInr": 7099,
-          "compareAtInr": 14999,
+          "priceInr": 3808,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 8.175,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MT-CER.WB-34-P1",
-          "priceInr": 10999,
-          "compareAtInr": 20999,
+          "priceInr": 5485,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 12.262,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 7251,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 8959,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 10698,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 14210,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -1245,6 +1265,10 @@
         {
           "label": "Design",
           "value": "Aluminium frame with Signature Dual-Tone Corners"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Metallic Premium Ceramic Chalk Board has a porcelain enamel / ceramic steel green surface that accepts magnets. The ultra-hard, scratch-resistant surface is built for decades of intensive institutional use with glare-free chalk writing and effortless cleaning. Heavy-duty aluminium framing with Signature Dual-Tone Corners.",
@@ -1252,7 +1276,7 @@
       "frameGroupKey": "chalk-board--ceramic",
       "frameSeries": "metallic-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1LktZ3HEl9qIXMnRCEANSbWAatOGE7JuC.webp",
         "/images/plusmark/media/drive/1uvjDWL5K4j7JsKoN4DVMXrRaiJ93bbDd.webp",
@@ -1269,59 +1293,59 @@
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MT-CER.CB-23-P1",
-          "priceInr": 5499,
-          "compareAtInr": 10999,
+          "priceInr": 2922,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 6.1,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MT-CER.CB-24-P1",
-          "priceInr": 7099,
-          "compareAtInr": 14999,
+          "priceInr": 3808,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 8.175,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MT-CER.CB-34-P1",
-          "priceInr": 10999,
-          "compareAtInr": 20999,
+          "priceInr": 5485,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 12.262,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 7251,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 8959,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 10698,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 14210,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -1423,12 +1447,12 @@
           "value": "2 mm Blazer Cloth with long-lasting colour retention"
         },
         {
-          "label": "Core",
-          "value": "Soft pin-friendly core for frequent and heavy pin usage"
-        },
-        {
           "label": "Durability",
           "value": "Highest grade, designed for long-term institutional use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "Plusmark Metallic Premium Notice Board features heavy-duty anodized aluminium framing with signature Dual-Tone corners and a 2 mm blazer cloth surface built for repeated daily pinning in schools, institutions and corporate spaces.",
@@ -1436,7 +1460,7 @@
       "frameGroupKey": "notice-board--pin-up",
       "frameSeries": "metallic-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1KjeSv2ZFabZRrncG5Hm5JDhJJNOeZRap.webp",
         "/images/plusmark/media/drive/1rXbvSeuwPDMpJcfpZagYXewaorqT5cHy.webp",
@@ -1453,11 +1477,11 @@
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MT-NB-B-23-P1",
-          "priceInr": 2180,
+          "priceInr": 1520,
           "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 4,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "MT-NB-B-23-P1",
             "Green": "MT-NB-G-23-P1",
@@ -1471,11 +1495,11 @@
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MT-NB-B-24-P1",
-          "priceInr": 2430,
+          "priceInr": 1938,
           "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 5.3,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "MT-NB-B-24-P1",
             "Green": "MT-NB-G-24-P1",
@@ -1489,11 +1513,11 @@
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MT-NB-B-34-P1",
-          "priceInr": 3498,
+          "priceInr": 2680,
           "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 7.8,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "MT-NB-B-34-P1",
             "Green": "MT-NB-G-34-P1",
@@ -1506,30 +1530,30 @@
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3552,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4286,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 5089,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6732,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         }
       ],
       "colours": [
@@ -1677,14 +1701,18 @@
         {
           "label": "Durability",
           "value": "Reliable and long-lasting for daily institutional use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
-      "sourceDescription": "Plusmark Eco Premium Non-Magnetic White Board features a smooth high-gloss marker-grade laminate surface for effortless dry-erase writing without ghosting. Constructed with a ribbed silver anodized aluminium frame, dual-tone ABS safety corners and a rigid 750-density engineered wood / particle wood core (no honeycomb core).",
+      "sourceDescription": "Plusmark Eco Premium Non-Magnetic White Board features a smooth high-gloss marker-grade laminate surface for effortless dry-erase writing without ghosting. Constructed with a ribbed silver anodized aluminium frame, dual-tone ABS safety corners and a Particle Board inside core.",
       "published": true,
       "frameGroupKey": "white-board--non-magnetic",
       "frameSeries": "eco-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1TOV32G2bvSN1hvTztuTJyxbbmOWW9Oqu.webp",
         "/images/plusmark/media/drive/1E-BibiRYNrEBOAiKMuaLoD9eKpK_rZIO.webp",
@@ -1701,119 +1729,119 @@
           "sizeLabel": "1 x 1 ft",
           "packQty": 1,
           "sku": "WB-11-P1",
-          "priceInr": 385,
-          "compareAtInr": 520,
+          "priceInr": 401,
+          "compareAtInr": null,
           "packageCm": "32 × 32 × 2.5 cm",
           "weightKg": 1,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1 x 1.5 ft",
           "packQty": 1,
           "sku": "WB-11.5-P1",
-          "priceInr": 620,
-          "compareAtInr": 775,
+          "priceInr": 479,
+          "compareAtInr": null,
           "packageCm": "48 × 32 × 2.5 cm",
           "weightKg": 1.7,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1 x 2 ft",
           "packQty": 1,
           "sku": "WB-12-P1",
-          "priceInr": 826,
-          "compareAtInr": 1045,
+          "priceInr": 566,
+          "compareAtInr": null,
           "packageCm": "63 × 32 × 2.5 cm",
           "weightKg": 2.3,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1.5 x 2 ft",
           "packQty": 1,
           "sku": "WB-1.52-P1",
-          "priceInr": 952,
-          "compareAtInr": 1190,
+          "priceInr": 735,
+          "compareAtInr": null,
           "packageCm": "48 × 63 × 2.5 cm",
           "weightKg": 2.46,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 2 ft",
           "packQty": 1,
           "sku": "WB-22-P1",
-          "priceInr": 998,
-          "compareAtInr": 1250,
+          "priceInr": 949,
+          "compareAtInr": null,
           "packageCm": "63 × 63 × 2.5 cm",
           "weightKg": 3.28,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1.5 x 3 ft",
           "packQty": 1,
           "sku": "WB-1.53-P1",
-          "priceInr": 1419,
-          "compareAtInr": 1775,
+          "priceInr": 1050,
+          "compareAtInr": null,
           "packageCm": "48 × 93 × 2.5 cm",
           "weightKg": 3.568,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "WB-23-P1",
-          "priceInr": 1950,
-          "compareAtInr": 2438,
+          "priceInr": 1317,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 4.92,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "WB-24-P1",
-          "priceInr": 2336,
-          "compareAtInr": 2920,
+          "priceInr": 1691,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 6.56,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "WB-34-P1",
-          "priceInr": 2950,
-          "compareAtInr": 3688,
+          "priceInr": 2384,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 9.84,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3144,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3888,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4642,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6183,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -1955,14 +1983,18 @@
         {
           "label": "Ideal for",
           "value": "Home, Office, Play School, Tuition, Kids Learning"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
-      "sourceDescription": "PLUSMARK ECO non-magnetic single-sided chalkboard designed for chalk writing, drawing, learning, planning and everyday notes. The front provides a practical chalk writing surface, while the rear is a decorative laminate support sheet rather than a writing surface. The board uses a silver anodized aluminium frame, dual-tone ABS corners and a 750-density engineered wood base with no honeycomb core. It supports horizontal or vertical wall mounting and is suitable for children’s learning, home use, schools, tuition areas, offices and classroom applications, depending on the selected size.",
+      "sourceDescription": "PLUSMARK ECO non-magnetic single-sided chalkboard designed for chalk writing, drawing, learning, planning and everyday notes. The front provides a practical chalk writing surface, while the rear is a decorative laminate support sheet rather than a writing surface. The board uses a silver anodized aluminium frame, dual-tone ABS corners and a Particle Board inside core. It supports horizontal or vertical wall mounting and is suitable for children’s learning, home use, schools, tuition areas, offices and classroom applications, depending on the selected size.",
       "published": true,
       "frameGroupKey": "chalk-board--non-magnetic",
       "frameSeries": "eco-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1eZ3J-73puA-B93_6NIswAilUSN-zMAGF.webp",
         "/images/plusmark/media/drive/1n30saVmVrJ91z_K0P5wATF2Spr_JRlEi.webp",
@@ -1979,119 +2011,119 @@
           "sizeLabel": "1 x 1 ft",
           "packQty": 1,
           "sku": "CB-11-P1",
-          "priceInr": 385,
-          "compareAtInr": 520,
+          "priceInr": 418,
+          "compareAtInr": null,
           "packageCm": "32 × 32 × 2.5 cm",
           "weightKg": 1.1,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1 x 1.5 ft",
           "packQty": 1,
           "sku": "CB-11.5-P1",
-          "priceInr": 620,
-          "compareAtInr": 775,
+          "priceInr": 503,
+          "compareAtInr": null,
           "packageCm": "48 × 32 × 2.5 cm",
           "weightKg": 1.7,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1 x 2 ft",
           "packQty": 1,
           "sku": "CB-12-P1",
-          "priceInr": 826,
-          "compareAtInr": 1045,
+          "priceInr": 589,
+          "compareAtInr": null,
           "packageCm": "63 × 32 × 2.5 cm",
           "weightKg": 2.3,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1.5 x 2 ft",
           "packQty": 1,
           "sku": "CB-1.52-P1",
-          "priceInr": 952,
-          "compareAtInr": 1190,
+          "priceInr": 782,
+          "compareAtInr": null,
           "packageCm": "48 × 63 × 2.5 cm",
           "weightKg": 2.46,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 2 ft",
           "packQty": 1,
           "sku": "CB-22-P1",
-          "priceInr": 998,
-          "compareAtInr": 1250,
+          "priceInr": 1012,
+          "compareAtInr": null,
           "packageCm": "63 × 63 × 2.5 cm",
           "weightKg": 3.28,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1.5 x 3 ft",
           "packQty": 1,
           "sku": "CB-1.53-P1",
-          "priceInr": 1419,
-          "compareAtInr": 1775,
+          "priceInr": 768,
+          "compareAtInr": null,
           "packageCm": "48 × 93 × 2.5 cm",
           "weightKg": 3.568,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "CB-23-P1",
-          "priceInr": 1950,
-          "compareAtInr": 2438,
+          "priceInr": 1411,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 4.92,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "CB-24-P1",
-          "priceInr": 2336,
-          "compareAtInr": 2920,
+          "priceInr": 1820,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 6.56,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "CB-34-P1",
-          "priceInr": 2950,
-          "compareAtInr": 3688,
+          "priceInr": 2574,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 9.84,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3404,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4204,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 5022,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6691,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -2234,12 +2266,12 @@
           "value": "2 mm Blazer Cloth suitable for regular institutional use"
         },
         {
-          "label": "Core",
-          "value": "Soft core material for repeated pinning"
-        },
-        {
           "label": "Durability",
           "value": "Long-lasting with consistent performance"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "Plusmark Eco Premium Notice Board is built with a soft pin-friendly cushion core and super fine velvet fabric in Blue, Green and Maroon, framed in anodized aluminium with ABS dual-tone corners for offices, schools, hostels and notice corridors.",
@@ -2247,7 +2279,7 @@
       "frameGroupKey": "notice-board--pin-up",
       "frameSeries": "eco-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/17L-oHZ0OKFgSVMBlA-t8HgYOJSbqB3wd.webp",
         "/images/plusmark/media/drive/1vOp-TDOINOPzMbhW1La3hE-_3Brb-ey1.webp",
@@ -2264,11 +2296,11 @@
           "sizeLabel": "1.5 x 2 ft",
           "packQty": 1,
           "sku": "NB-1.52-B-P1",
-          "priceInr": 952,
-          "compareAtInr": 1190,
+          "priceInr": 752,
+          "compareAtInr": null,
           "packageCm": "48 × 63 × 2.5 cm",
           "weightKg": 1.935,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "NB-1.52-B-P1",
             "Green": "NB-1.52-G-P1",
@@ -2279,11 +2311,11 @@
           "sizeLabel": "2 x 2 ft",
           "packQty": 1,
           "sku": "NB-22-B-P1",
-          "priceInr": 998,
-          "compareAtInr": 1250,
+          "priceInr": 972,
+          "compareAtInr": null,
           "packageCm": "63 × 63 × 2.5 cm",
           "weightKg": 2.58,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "NB-22-B-P1",
             "Green": "NB-22-G-P1",
@@ -2294,11 +2326,11 @@
           "sizeLabel": "1.5 x 3 ft",
           "packQty": 1,
           "sku": "NB-1.53-B-P1",
-          "priceInr": 1419,
-          "compareAtInr": 1775,
+          "priceInr": 1076,
+          "compareAtInr": null,
           "packageCm": "48 × 93 × 2.5 cm",
           "weightKg": 2.9,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "NB-1.53-B-P1",
             "Green": "NB-1.53-G-P1",
@@ -2309,11 +2341,11 @@
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "NB-23-B-P1",
-          "priceInr": 1950,
-          "compareAtInr": 2438,
+          "priceInr": 1351,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 3.87,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "NB-23-B-P1",
             "Green": "NB-23-G-P1",
@@ -2324,11 +2356,11 @@
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "NB-24-B-P1",
-          "priceInr": 2336,
-          "compareAtInr": 2920,
+          "priceInr": 1739,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 5.16,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "NB-24-B-P1",
             "Green": "NB-24-G-P1",
@@ -2339,11 +2371,11 @@
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "NB-34-B-P1",
-          "priceInr": 2950,
-          "compareAtInr": 3688,
+          "priceInr": 2454,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 7.74,
-          "coreType": "Softboard Pin-Up Cushion Core",
+          "coreType": "Softboard",
           "colourSkus": {
             "Blue": "NB-34-B-P1",
             "Green": "NB-34-G-P1",
@@ -2353,30 +2385,30 @@
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3241,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4006,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4781,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6371,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         }
       ],
       "colours": [
@@ -2520,6 +2552,10 @@
         {
           "label": "Ideal for",
           "value": "Home, Office, School, industrial use, Restaurants & Cafés"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "PLUSMARK Dual-Sided Whiteboard and Chalkboard is a compact and versatile writing board designed to provide two different writing surfaces in one convenient format. One side features a smooth whiteboard writing surface for whiteboard markers, while the opposite side provides a chalkboard surface for chalk writing and drawing. The whiteboard side is suitable for notes, reminders, study, teaching, planning, brainstorming and everyday writing. The chalkboard side is useful for chalk writing, drawing, kids' learning activities, classroom work and creative use. The board is supported by a premium anodized aluminum frame with dual-tone ABS corner components for a sturdy and finished appearance. The wall-mount design helps save valuable desk and floor space. Suitable for home study areas, kids' learning spaces, classrooms, tuition centres, offices, activity areas and everyday planning.",
@@ -2527,7 +2563,7 @@
       "frameGroupKey": "double-sided-board",
       "frameSeries": "eco-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1u0EE0iG6UIC_h2wB2IDaDzzX5W_pql1L.webp",
         "/images/plusmark/media/drive/1sG_40sSeX57sdcI4GoUax7KJH5SqeNvk.webp",
@@ -2544,119 +2580,119 @@
           "sizeLabel": "1 x 1 ft",
           "packQty": 1,
           "sku": "BS-11-P1",
-          "priceInr": 575,
-          "compareAtInr": 764,
+          "priceInr": 413,
+          "compareAtInr": null,
           "packageCm": "32 × 32 × 2.5 cm",
           "weightKg": 1.1,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1 x 1.5 ft",
           "packQty": 1,
           "sku": "BS-11.5-P1",
-          "priceInr": 737,
-          "compareAtInr": 980,
+          "priceInr": 496,
+          "compareAtInr": null,
           "packageCm": "48 × 32 × 2.5 cm",
           "weightKg": 1.7,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1 x 2 ft",
           "packQty": 1,
           "sku": "BS-12-P1",
-          "priceInr": 949,
-          "compareAtInr": 1262,
+          "priceInr": 623,
+          "compareAtInr": null,
           "packageCm": "63 × 32 × 2.5 cm",
           "weightKg": 2.3,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1.5 x 2 ft",
           "packQty": 1,
           "sku": "BS-1.52-P1",
-          "priceInr": 1182,
-          "compareAtInr": 1572,
+          "priceInr": 767,
+          "compareAtInr": null,
           "packageCm": "48 × 63 × 2.5 cm",
           "weightKg": 2.46,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 2 ft",
           "packQty": 1,
           "sku": "BS-22-P1",
-          "priceInr": 1475,
-          "compareAtInr": 1962,
+          "priceInr": 991,
+          "compareAtInr": null,
           "packageCm": "63 × 63 × 2.5 cm",
           "weightKg": 3.28,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "1.5 x 3 ft",
           "packQty": 1,
           "sku": "BS-1.53-P1",
-          "priceInr": 1592,
-          "compareAtInr": 2117,
+          "priceInr": 1097,
+          "compareAtInr": null,
           "packageCm": "48 × 93 × 2.5 cm",
           "weightKg": 3.568,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "BS-23-P1",
-          "priceInr": 2141,
-          "compareAtInr": 2848,
+          "priceInr": 1382,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 4.92,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "BS-24-P1",
-          "priceInr": 2596,
-          "compareAtInr": 3452,
+          "priceInr": 1778,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 6.56,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "BS-34-P1",
-          "priceInr": 3545,
-          "compareAtInr": 4714,
+          "priceInr": 2513,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 9.84,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3869,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 3599,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4902,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6530,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Particle Board"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -2801,6 +2837,10 @@
         {
           "label": "Durability",
           "value": "Good for light use and budget-friendly applications"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Eco Regular White Board uses cost-effective, regular materials. A lightweight frame with standard plastic corners makes it easy to handle and install, and the High Gloss Melamine Writing Surface suits basic writing needs. Good for light use and budget-friendly applications.",
@@ -2808,7 +2848,7 @@
       "frameGroupKey": "white-board--non-magnetic",
       "frameSeries": "eco-regular",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "eco regular",
         "whiteboard",
@@ -2845,7 +2885,72 @@
       ],
       "seoTitle": "Eco Regular White Board (1 x 1 ft to 8 x 4 ft) | Plusmark",
       "seoDescription": "Buy Eco Regular White Board direct from Plusmark in 1 x 1 ft to 8 x 4 ft. Built with High gloss melamine writing surface and Eco Regular Lightweight Anodized Al",
-      "aPlusMedia": []
+      "aPlusMedia": [],
+      "variantData": [
+        {
+          "sizeLabel": "1 x 1 ft",
+          "packQty": 1,
+          "priceInr": 389,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 2 ft",
+          "packQty": 1,
+          "priceInr": 930,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 3 ft",
+          "packQty": 1,
+          "priceInr": 1296,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 4 ft",
+          "packQty": 1,
+          "priceInr": 1670,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2367,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3134,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3880,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4636,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6186,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "eco-regular-chalk-board",
@@ -2901,6 +3006,10 @@
         {
           "label": "Durability",
           "value": "Suitable for light and economical use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Eco Regular Chalk Board uses cost-effective, regular materials with a lightweight frame and standard plastic corners. The Chalk Grade HPL Sheet is non-reflective and glare-free, with clear visibility from all angles. Suitable for light and economical use.",
@@ -2908,7 +3017,7 @@
       "frameGroupKey": "chalk-board--non-magnetic",
       "frameSeries": "eco-regular",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "eco regular",
         "chalkboard",
@@ -2945,7 +3054,72 @@
       ],
       "seoTitle": "Eco Regular Chalk Board (1 x 1 ft to 8 x 4 ft) | Plusmark",
       "seoDescription": "Buy Eco Regular Chalk Board direct from Plusmark in 1 x 1 ft to 8 x 4 ft. Built with Glare-Free Matte Green Chalk Surface and Eco Regular Lightweight Anodized A",
-      "aPlusMedia": []
+      "aPlusMedia": [],
+      "variantData": [
+        {
+          "sizeLabel": "1 x 1 ft",
+          "packQty": 1,
+          "priceInr": 392,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 2 ft",
+          "packQty": 1,
+          "priceInr": 937,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 3 ft",
+          "packQty": 1,
+          "priceInr": 1306,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 4 ft",
+          "packQty": 1,
+          "priceInr": 1683,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2384,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3252,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3908,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4672,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6233,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "eco-regular-magnetic-board",
@@ -3005,6 +3179,10 @@
         {
           "label": "Build",
           "value": "Economical option designed for light usage"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Eco Regular Magnetic Board accepts magnets and supports basic magnetic accessories. Its resin coated writing surface comes in white and green variants, set in a lightweight aluminium frame with standard plastic corners. A functional writing surface for basic requirements — an economical option designed for light usage.",
@@ -3012,7 +3190,7 @@
       "frameGroupKey": "white-board--magnetic",
       "frameSeries": "eco-regular",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "eco regular",
         "whiteboard",
@@ -3058,7 +3236,72 @@
       ],
       "seoTitle": "Eco Regular Magnetic Board (1 x 1 ft to 8 x 4 ft) | Plusmark",
       "seoDescription": "Buy Eco Regular Magnetic Board direct from Plusmark in 1 x 1 ft to 8 x 4 ft. Built with High gloss melamine writing surface and Eco Regular Lightweight Anodized",
-      "aPlusMedia": []
+      "aPlusMedia": [],
+      "variantData": [
+        {
+          "sizeLabel": "1 x 1 ft",
+          "packQty": 1,
+          "priceInr": 450,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 2 ft",
+          "packQty": 1,
+          "priceInr": 1166,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 3 ft",
+          "packQty": 1,
+          "priceInr": 1651,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2143,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3074,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4079,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 5057,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6051,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 8071,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "eco-regular-magnetic-chalk-board",
@@ -3110,6 +3353,10 @@
         {
           "label": "Design",
           "value": "Lightweight aluminium frame with standard plastic corners"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Eco Regular Magnetic Chalk Board accepts magnets and supports basic magnetic accessories. Its resin coated green chalk writing surface comes in a lightweight aluminium frame with standard plastic corners — an economical option designed for light and budget-friendly institutional use.",
@@ -3117,7 +3364,7 @@
       "frameGroupKey": "chalk-board--magnetic",
       "frameSeries": "eco-regular",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "eco regular",
         "chalkboard",
@@ -3163,7 +3410,72 @@
       ],
       "seoTitle": "Eco Regular Magnetic Chalk Board (1 x 1 ft to 8 x 4 ft) | Plusmark",
       "seoDescription": "Buy Eco Regular Magnetic Chalk Board direct from Plusmark in 1 x 1 ft to 8 x 4 ft. Built with Magnetic Glare-Free Green Chalk Surface and Eco Regular Lightweigh",
-      "aPlusMedia": []
+      "aPlusMedia": [],
+      "variantData": [
+        {
+          "sizeLabel": "1 x 1 ft",
+          "packQty": 1,
+          "priceInr": 450,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 2 ft",
+          "packQty": 1,
+          "priceInr": 1166,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 3 ft",
+          "packQty": 1,
+          "priceInr": 1651,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "2 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2143,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3074,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4079,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 5057,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6051,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 8071,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "eco-regular-notice-board",
@@ -3209,12 +3521,12 @@
           "value": "Super Fine Velvet Cloth for basic pin-up needs"
         },
         {
-          "label": "Core",
-          "value": "Soft core for light pin usage"
-        },
-        {
           "label": "Durability",
           "value": "Suitable for light and occasional use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Eco Regular Notice Board uses economical materials with standard plastic corners. Super Fine Velvet Cloth covers basic pin-up needs, over a soft core for light pin usage. Suitable for light and occasional use.",
@@ -3222,7 +3534,7 @@
       "frameGroupKey": "notice-board--pin-up",
       "frameSeries": "eco-regular",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "eco regular",
         "notice board",
@@ -3267,7 +3579,71 @@
       ],
       "seoTitle": "Eco Regular Notice Board (1 x 1 ft to 8 x 4 ft) | Plusmark",
       "seoDescription": "Buy Eco Regular Notice Board direct from Plusmark in 1 x 1 ft to 8 x 4 ft. Built with Softboard Pin-Up Surface with Velvet Cloth and Eco Regular Lightweight Ano",
-      "aPlusMedia": []
+      "aPlusMedia": [],
+      "variantData": [
+        {
+          "sizeLabel": "1 x 1 ft",
+          "packQty": 1,
+          "priceInr": null,
+          "compareAtInr": null
+        },
+        {
+          "sizeLabel": "2 x 2 ft",
+          "packQty": 1,
+          "priceInr": 927,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "2 x 3 ft",
+          "packQty": 1,
+          "priceInr": 1292,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "2 x 4 ft",
+          "packQty": 1,
+          "priceInr": 1664,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2360,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3115,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3863,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4619,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6162,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        }
+      ]
     },
     {
       "slug": "deluxe-standard-white-board",
@@ -3319,6 +3695,10 @@
         {
           "label": "Durability",
           "value": "Dependable for regular use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Deluxe Standard White Board is made from regular quality materials, with Electroplated Chrome Corners for a clean and professional look. Its High Gloss Melamine Writing Surface is smooth and easy to clean, and the board is dependable for regular use.",
@@ -3326,7 +3706,7 @@
       "frameGroupKey": "white-board--non-magnetic",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "whiteboard",
@@ -3354,7 +3734,44 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe Standard White Board (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe Standard White Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with High gloss melamine writing surface and Deluxe Standard Anodized Alumin"
+      "seoDescription": "Buy Deluxe Standard White Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with High gloss melamine writing surface and Deluxe Standard Anodized Alumin",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2426,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3194,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3928,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4681,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6221,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "deluxe-standard-chalk-board",
@@ -3406,6 +3823,10 @@
         {
           "label": "Durability",
           "value": "Durable and dependable for everyday use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Deluxe Standard Chalk Board uses regular quality materials with balanced performance and Electroplated Chrome Corners for a clean finish. The Chalk Grade HPL Sheet is non-reflective and glare-free, with clear visibility from all angles. Durable and dependable for everyday use.",
@@ -3413,7 +3834,7 @@
       "frameGroupKey": "chalk-board--non-magnetic",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "chalkboard",
@@ -3441,7 +3862,44 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe Standard Chalk Board (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe Standard Chalk Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Glare-Free Matte Green Chalk Surface and Deluxe Standard Anodized Alumi"
+      "seoDescription": "Buy Deluxe Standard Chalk Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Glare-Free Matte Green Chalk Surface and Deluxe Standard Anodized Alumi",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2443,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3233,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3959,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4716,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6268,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "deluxe-standard-magnetic-board",
@@ -3497,6 +3955,10 @@
         {
           "label": "Build",
           "value": "Balanced construction for regular use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Deluxe Standard Magnetic Board accepts magnets and has a resin coated writing surface available in white and green options, suitable for standard magnetic accessories. An aluminium frame with Electroplated Chrome Corners and balanced construction make it suitable for daily classroom or office writing.",
@@ -3504,7 +3966,7 @@
       "frameGroupKey": "white-board--magnetic",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "whiteboard",
@@ -3541,7 +4003,44 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe Standard Magnetic Board (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe Standard Magnetic Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with High gloss melamine writing surface and Deluxe Standard Anodized Alu"
+      "seoDescription": "Buy Deluxe Standard Magnetic Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with High gloss melamine writing surface and Deluxe Standard Anodized Alu",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3204,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4233,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 5225,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6237,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 8295,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "deluxe-standard-magnetic-chalk-board",
@@ -3589,6 +4088,10 @@
         {
           "label": "Design",
           "value": "Aluminium frame with Electroplated Chrome Corners"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Deluxe Standard Magnetic Chalk Board accepts magnets and has a resin coated green chalk writing surface suitable for standard magnetic accessories. An aluminium frame with Electroplated Chrome Corners and balanced construction make it dependable for daily school and coaching use.",
@@ -3596,7 +4099,7 @@
       "frameGroupKey": "chalk-board--magnetic",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "chalkboard",
@@ -3633,7 +4136,44 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe Standard Magnetic Chalk Board (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe Standard Magnetic Chalk Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Magnetic Glare-Free Green Chalk Surface and Deluxe Standard An"
+      "seoDescription": "Buy Deluxe Standard Magnetic Chalk Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Magnetic Glare-Free Green Chalk Surface and Deluxe Standard An",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3204,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4233,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 5225,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6237,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 8295,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "deluxe-standard-ceramic-board",
@@ -3693,6 +4233,10 @@
         {
           "label": "Design",
           "value": "Aluminium frame with Electroplated Chrome Corners"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Deluxe Standard Ceramic Board has a ceramic steel / porcelain enamel steel surface, available in White Board (marker writing) and Chalk Board (chalk writing) options, designed for very long product life under regular institutional use. The hard, non-porous surface is suitable for continuous writing and is easy to clean and maintain. Aluminium frame with Electroplated Chrome Corners.",
@@ -3700,7 +4244,7 @@
       "frameGroupKey": "white-board--ceramic",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "whiteboard",
@@ -3736,7 +4280,44 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe Standard Ceramic Board (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe Standard Ceramic Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with High gloss melamine writing surface and Deluxe Standard Anodized Alum"
+      "seoDescription": "Buy Deluxe Standard Ceramic Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with High gloss melamine writing surface and Deluxe Standard Anodized Alum",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4967,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6584,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 8166,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 9762,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 12997,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "deluxe-standard-ceramic-chalk-board",
@@ -3766,7 +4347,7 @@
       "boardType": "ceramic",
       "surfaceKind": "chalk",
       "enquiryOnly": false,
-      "needsData": true,
+      "needsData": false,
       "customisation": null,
       "specs": [
         {
@@ -3784,14 +4365,18 @@
         {
           "label": "Design",
           "value": "Aluminium frame with Electroplated Chrome Corners"
+        },
+        {
+          "label": "Inside material",
+          "value": "Particle Board"
         }
       ],
       "sourceDescription": "The Deluxe Standard Ceramic Chalk Board combines a porcelain enamel / ceramic steel green chalk surface that accepts magnets with an aluminium frame and Electroplated Chrome Corners. Ideal for colleges and institutions requiring long surface life with standard framing.",
-      "published": false,
+      "published": true,
       "frameGroupKey": "chalk-board--ceramic",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "chalkboard",
@@ -3830,7 +4415,44 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe Standard Ceramic Chalk Board (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe Standard Ceramic Chalk Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with P3 Vitreous Enamel Green Ceramic Steel and Deluxe Standard Anod"
+      "seoDescription": "Buy Deluxe Standard Ceramic Chalk Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with P3 Vitreous Enamel Green Ceramic Steel and Deluxe Standard Anod",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4967,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6584,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 8166,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 9762,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 12997,
+          "compareAtInr": null,
+          "coreType": "Particle Board"
+        }
+      ]
     },
     {
       "slug": "deluxe-standard-notice-board",
@@ -3872,12 +4494,12 @@
           "value": "Super Fine Velvet Cloth for everyday pin usage"
         },
         {
-          "label": "Core",
-          "value": "Soft core suitable for normal pin use"
-        },
-        {
           "label": "Durability",
           "value": "Reliable for daily use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Deluxe Standard Notice Board is made from standard quality materials with Electroplated Chrome Corners. Its Super Fine Velvet Cloth surface is made for everyday pin usage over a soft core suitable for normal pin use. Reliable for daily use.",
@@ -3885,7 +4507,7 @@
       "frameGroupKey": "notice-board--pin-up",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "notice board",
@@ -3921,7 +4543,44 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe Standard Notice Board (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe Standard Notice Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Softboard Pin-Up Surface with Velvet Cloth and Deluxe Standard Anodize"
+      "seoDescription": "Buy Deluxe Standard Notice Board direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Softboard Pin-Up Surface with Velvet Cloth and Deluxe Standard Anodize",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2490,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 3269,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4031,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4805,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": 6386,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        }
+      ]
     },
     {
       "slug": "deluxe-45mm-adc-notice-board-double-door",
@@ -3967,6 +4626,10 @@
         {
           "label": "Locking",
           "value": "Secure double-door system suitable for controlled notice display"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Deluxe 45 mm Acrylic Door Cover (ADC) Notice Board (Double Door) is a notice board with a double-door acrylic cover. Deluxe 45 mm Triple Aluminium Framing adds strength and a premium appearance, while the transparent acrylic door cover protects notices from dust and handling. A secure double-door system is suitable for controlled notice display.",
@@ -3974,7 +4637,7 @@
       "frameGroupKey": "adc-notice-board--double-door",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "lockable notice board",
@@ -4008,7 +4671,43 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe 45 mm ADC Notice Board (Double Door) (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe 45 mm ADC Notice Board (Double Door) direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Softboard Pin-Up Cloth inside Lockable Acrylic Door and"
+      "seoDescription": "Buy Deluxe 45 mm ADC Notice Board (Double Door) direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Softboard Pin-Up Cloth inside Lockable Acrylic Door and",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 5723,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 7552,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 9499,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 11328,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": null,
+          "compareAtInr": null
+        }
+      ]
     },
     {
       "slug": "eco-adc-notice-board-single-door",
@@ -4066,6 +4765,10 @@
         {
           "label": "Finish",
           "value": "Clean and simple finish suitable for regular indoor applications"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Eco Acrylic Door Cover (ADC) Notice Board (Single Door) is a notice board with a single-door acrylic cover and lightweight aluminium framing for economical and practical use. A transparent acrylic door cover protects notices from dust and handling, with a single-door locking system, smooth door operation and a clean, simple finish for regular indoor applications.",
@@ -4073,7 +4776,7 @@
       "frameGroupKey": "adc-notice-board--single-door",
       "frameSeries": "eco-regular",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "eco regular",
         "lockable notice board",
@@ -4115,7 +4818,69 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Eco ADC Notice Board (Single Door) (1 x 1 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Eco ADC Notice Board (Single Door) direct from Plusmark in 1 x 1 ft to 8 x 4 ft. Built with Softboard Pin-Up Cloth inside Lockable Acrylic Door and Eco Regu"
+      "seoDescription": "Buy Eco ADC Notice Board (Single Door) direct from Plusmark in 1 x 1 ft to 8 x 4 ft. Built with Softboard Pin-Up Cloth inside Lockable Acrylic Door and Eco Regu",
+      "variantData": [
+        {
+          "sizeLabel": "1 x 1 ft",
+          "packQty": 1,
+          "priceInr": null,
+          "compareAtInr": null
+        },
+        {
+          "sizeLabel": "2 x 2 ft",
+          "packQty": 1,
+          "priceInr": null,
+          "compareAtInr": null
+        },
+        {
+          "sizeLabel": "2 x 3 ft",
+          "packQty": 1,
+          "priceInr": 2183,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "2 x 4 ft",
+          "packQty": 1,
+          "priceInr": 2891,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 4307,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 5664,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 7139,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 8496,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": null,
+          "compareAtInr": null
+        }
+      ]
     },
     {
       "slug": "laminate-mdf-base-clipboard",
@@ -5347,6 +6112,10 @@
         {
           "label": "Finish",
           "value": "Neat and professional finish suitable for regular indoor use"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "sourceDescription": "The Deluxe 45 mm Acrylic Door Cover (ADC) Notice Board (Single Door) is a notice board with a single-door acrylic cover. Deluxe 45 mm triple aluminium framing provides strength, stability and long-term durability. The transparent acrylic door cover protects displayed notices from dust, moisture and handling, with a secure single-door locking system, smooth door operation and clear visibility of notices.",
@@ -5354,7 +6123,7 @@
       "frameGroupKey": "adc-notice-board--single-door",
       "frameSeries": "deluxe-standard",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "tags": [
         "deluxe standard",
         "lockable notice board",
@@ -5388,7 +6157,43 @@
         "gst invoice hsn 96100000"
       ],
       "seoTitle": "Deluxe 45 mm ADC Notice Board (Single Door) (3 x 4 ft to 8 x 4 ft) | Plusmark",
-      "seoDescription": "Buy Deluxe 45 mm ADC Notice Board (Single Door) direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Softboard Pin-Up Cloth inside Lockable Acrylic Door and"
+      "seoDescription": "Buy Deluxe 45 mm ADC Notice Board (Single Door) direct from Plusmark in 3 x 4 ft to 8 x 4 ft. Built with Softboard Pin-Up Cloth inside Lockable Acrylic Door and",
+      "variantData": [
+        {
+          "sizeLabel": "3 x 4 ft",
+          "packQty": 1,
+          "priceInr": 5723,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "4 x 4 ft",
+          "packQty": 1,
+          "priceInr": 7552,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "5 x 4 ft",
+          "packQty": 1,
+          "priceInr": 9499,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "6 x 4 ft",
+          "packQty": 1,
+          "priceInr": 11328,
+          "compareAtInr": null,
+          "coreType": "Softboard"
+        },
+        {
+          "sizeLabel": "8 x 4 ft",
+          "packQty": 1,
+          "priceInr": null,
+          "compareAtInr": null
+        }
+      ]
     },
     {
       "slug": "four-leg-stand",
@@ -6946,10 +7751,6 @@
       "sourceDescription": "Plusmark Eco Premium Magnetic White Board pairs a smooth magnetic dry-erase steel surface with a silver anodized aluminium frame and dual-tone ABS corners. Supports magnets, magnetic dusters and dry-erase markers across 9 sizes from 1 × 1 ft to 3 × 4 ft and larger institutional builds.",
       "specs": [
         {
-          "label": "Core",
-          "value": "750-Density Engineered Wood / Softboard Core (No honeycomb core)"
-        },
-        {
           "label": "Backing",
           "value": "Protective rear sheet with rust-resistant finish"
         },
@@ -6960,12 +7761,16 @@
         {
           "label": "Warranty",
           "value": "1-year manufacturer warranty against manufacturing defects"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "frameGroupKey": "white-board--magnetic",
       "frameSeries": "eco-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/13xee2vVhVIuDYb5Klt6kzn0A1OVERfln.webp",
         "/images/plusmark/media/drive/1z2dTxBd3JeFLh1qG-UxZShprRT93jZUi.webp",
@@ -6982,119 +7787,119 @@
           "sizeLabel": "1 x 1 ft",
           "packQty": 1,
           "sku": "MAG-WB-11-P1",
-          "priceInr": 650,
-          "compareAtInr": 865,
+          "priceInr": 465,
+          "compareAtInr": null,
           "packageCm": "32 × 32 × 2.5 cm",
           "weightKg": 1.2,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "1 x 1.5 ft",
           "packQty": 1,
           "sku": "MAG-WB-11.5-P1",
-          "priceInr": 826,
-          "compareAtInr": 1098,
+          "priceInr": 573,
+          "compareAtInr": null,
           "packageCm": "48 × 32 × 2.5 cm",
           "weightKg": 1.18,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "1 x 2 ft",
           "packQty": 1,
           "sku": "MAG-WB-12-P1",
-          "priceInr": 1165,
-          "compareAtInr": 1549,
+          "priceInr": 689,
+          "compareAtInr": null,
           "packageCm": "63 × 32 × 2.5 cm",
           "weightKg": 2.422,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "1.5 x 2 ft",
           "packQty": 1,
           "sku": "MAG-WB-1.52-P1",
-          "priceInr": 1638,
-          "compareAtInr": 2180,
+          "priceInr": 924,
+          "compareAtInr": null,
           "packageCm": "48 × 63 × 2.5 cm",
           "weightKg": 3.273,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 2 ft",
           "packQty": 1,
           "sku": "MAG-WB-22-P1",
-          "priceInr": 2065,
-          "compareAtInr": 2745,
+          "priceInr": 1201,
+          "compareAtInr": null,
           "packageCm": "63 × 63 × 2.5 cm",
           "weightKg": 4.844,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "1.5 x 3 ft",
           "packQty": 1,
           "sku": "MAG-WB-1.53-P1",
-          "priceInr": 2336,
-          "compareAtInr": 3100,
+          "priceInr": 1337,
+          "compareAtInr": null,
           "packageCm": "48 × 93 × 2.5 cm",
           "weightKg": 5.447,
-          "coreType": "High-Density Particle Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MAG-WB-23-P1",
-          "priceInr": 2832,
-          "compareAtInr": 3766,
+          "priceInr": 1696,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 5.37,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MAG-WB-24-P1",
-          "priceInr": 3392,
-          "compareAtInr": 4510,
+          "priceInr": 2197,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 7.16,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MAG-WB-34-P1",
-          "priceInr": 4602,
-          "compareAtInr": 6120,
+          "priceInr": 3141,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 10.74,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4154,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 5151,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6157,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 8203,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",
@@ -7208,10 +8013,6 @@
       "sourceDescription": "Plusmark Eco Premium Magnetic Chalk Board combines a low-glare magnetic green chalkboard writing face with an anodized aluminium frame and ABS dual-tone corners. Ideal for classrooms, coaching centres, studios and home learning with magnet compatibility.",
       "specs": [
         {
-          "label": "Core",
-          "value": "750-Density Engineered Wood / Softboard Core (No honeycomb core)"
-        },
-        {
           "label": "Visibility",
           "value": "Low-glare matte surface clear from all classroom angles"
         },
@@ -7222,12 +8023,16 @@
         {
           "label": "Warranty",
           "value": "1-year manufacturer warranty against manufacturing defects"
+        },
+        {
+          "label": "Inside material",
+          "value": "Softboard"
         }
       ],
       "frameGroupKey": "chalk-board--magnetic",
       "frameSeries": "eco-premium",
       "hsnCode": "96100000",
-      "gstRatePercent": 12,
+      "gstRatePercent": 18,
       "aPlusMedia": [
         "/images/plusmark/media/drive/1JS9roNlxP_0CV4-J0unpFXKBtldATiP5.webp",
         "/images/plusmark/media/drive/1Vyu-VvrpbP2Rs53_2nE5konVyhH7GSr5.webp",
@@ -7244,119 +8049,118 @@
           "sizeLabel": "1 x 1 ft",
           "packQty": 1,
           "sku": "MAG-CB-11-P1",
-          "priceInr": 650,
-          "compareAtInr": 865,
+          "priceInr": 465,
+          "compareAtInr": null,
           "packageCm": "32 × 32 × 2.5 cm",
           "weightKg": 1.2,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "1 x 1.5 ft",
           "packQty": 1,
           "sku": "MAG-CB-11.5-P1",
-          "priceInr": 826,
-          "compareAtInr": 1098,
+          "priceInr": 573,
+          "compareAtInr": null,
           "packageCm": "48 × 32 × 2.5 cm",
           "weightKg": 1.18,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "1 x 2 ft",
           "packQty": 1,
           "sku": "MAG-CB-12-P1",
-          "priceInr": 1165,
-          "compareAtInr": 1549,
+          "priceInr": 689,
+          "compareAtInr": null,
           "packageCm": "63 × 32 × 2.5 cm",
           "weightKg": 2.422,
-          "coreType": "750-Density Engineered Wood Base"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "1.5 x 2 ft",
           "packQty": 1,
           "sku": "MAG-CB-1.52-P1",
-          "priceInr": 1638,
-          "compareAtInr": 2180,
+          "priceInr": 924,
+          "compareAtInr": null,
           "packageCm": "48 × 63 × 2.5 cm",
           "weightKg": 3.273,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 2 ft",
           "packQty": 1,
           "sku": "MAG-CB-22-P1",
-          "priceInr": 2065,
-          "compareAtInr": 2745,
+          "priceInr": 1201,
+          "compareAtInr": null,
           "packageCm": "63 × 63 × 2.5 cm",
           "weightKg": 4.844,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "1.5 x 3 ft",
           "packQty": 1,
           "sku": "MAG-CB-1.53-P1",
-          "priceInr": 2336,
-          "compareAtInr": 3100,
+          "priceInr": 1337,
+          "compareAtInr": null,
           "packageCm": "48 × 93 × 2.5 cm",
           "weightKg": 5.447,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 3 ft",
           "packQty": 1,
           "sku": "MAG-CB-23-P1",
-          "priceInr": 2832,
-          "compareAtInr": 3766,
+          "priceInr": 1696,
+          "compareAtInr": null,
           "packageCm": "63 × 93 × 2.5 cm",
           "weightKg": 5.37,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "2 x 4 ft",
           "packQty": 1,
           "sku": "MAG-CB-24-P1",
-          "priceInr": 3392,
-          "compareAtInr": 4510,
+          "priceInr": 2197,
+          "compareAtInr": null,
           "packageCm": "63 × 124 × 2.5 cm",
           "weightKg": 7.16,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "3 x 4 ft",
           "packQty": 1,
           "sku": "MAG-CB-34-P1",
-          "priceInr": 4602,
-          "compareAtInr": 6120,
+          "priceInr": 3141,
+          "compareAtInr": null,
           "packageCm": "94 × 125 × 2.5 cm",
           "weightKg": 10.74,
-          "coreType": "Low-Warp Softboard Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 4154,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 5151,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "6 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
+          "priceInr": 6157,
           "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "coreType": "Softboard"
         },
         {
           "sizeLabel": "8 x 4 ft",
           "packQty": 1,
-          "priceInr": null,
-          "compareAtInr": null,
-          "coreType": "Particle Wood / Honeycomb Institutional Core"
+          "priceInr": 8203,
+          "compareAtInr": null
         }
       ],
       "warranty": "1-year manufacturer warranty against manufacturing defects.",

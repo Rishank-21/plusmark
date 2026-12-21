@@ -51,7 +51,10 @@ function buildSpecs(product: Product, selectedVariant?: Variant | null): DetailS
   if (selectedVariant) {
     const dim = formatDimension(selectedVariant.size.widthCm, selectedVariant.size.heightCm);
     pushUnique("Selected size", dim ? `${variantLabel(selectedVariant)} (${dim})` : variantLabel(selectedVariant));
-    pushUnique("Core construction", selectedVariant.coreType);
+    const core = selectedVariant.coreType?.trim();
+    if (core && !rows.some((r) => r.term.toLowerCase() === "inside material" && r.detail.toLowerCase() === core.toLowerCase())) {
+      pushUnique("Inside material", core);
+    }
     pushUnique("Package dimensions", selectedVariant.packageCm);
     if (selectedVariant.weightKg) {
       pushUnique("Shipping weight", `${selectedVariant.weightKg} kg`);

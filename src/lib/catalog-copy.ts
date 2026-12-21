@@ -165,12 +165,12 @@ export const CATALOG_COPY: Record<string, CatalogCopy> = {
   "eco-premium-magnetic-board": {
     about: [
       "The Eco Premium Magnetic White Board combines a resin-coated magnetic steel writing face with a ribbed anodized aluminium frame and ABS dual-tone corners.",
-      "Built for dry-erase marker writing alongside magnetic charts, notes and dusters, with a rigid 750-density engineered wood or softboard core across compact and institutional sizes."
+      "Built for dry-erase marker writing alongside magnetic charts, notes and dusters, with a softboard core across compact and institutional sizes."
     ],
     built: [
       "Surface — Magnetic Steel Dry-Erase Writing Face for markers and magnets",
       "Frame — Ribbed silver anodized aluminium frame with ABS dual-tone safety corners",
-      "Core — 750-Density Engineered Wood / Softboard core (no honeycomb core)",
+      "Inside material — Softboard",
       "Mounting — Supports horizontal and vertical wall installation",
       "Warranty — 1-year manufacturer warranty against manufacturing defects"
     ],
@@ -185,7 +185,7 @@ export const CATALOG_COPY: Record<string, CatalogCopy> = {
     built: [
       "Surface — Glare-Free Magnetic Chalkboard Surface for chalk and magnets",
       "Frame — Ribbed silver anodized aluminium frame with ABS dual-tone safety corners",
-      "Core — 750-Density Engineered Wood / Softboard core (no honeycomb core)",
+      "Inside material — Softboard",
       "Mounting — Supports horizontal and vertical wall installation",
       "Warranty — 1-year manufacturer warranty against manufacturing defects"
     ],
