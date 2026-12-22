@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CreditCard, Download, FileText, RefreshCw, RotateCcw, ShoppingBag, XCircle } from "lucide-react";
+import { CreditCard, Download, FileText, RefreshCw, RotateCcw, ShieldCheck, ShoppingBag, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/Field";
-import { ConfirmDialog, Modal } from "@/components/ui/Modal";
+import { Modal } from "@/components/ui/Modal";
 import { orderInvoiceHref } from "@/lib/order-links";
 import { fetchLiveCatalogBrowser } from "@/lib/backend/browser-catalog";
 import { formatInr } from "@/lib/format";
@@ -104,6 +104,7 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
   const session = useSession();
   const toast = useToast();
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const cancelSlipRef = useRef<HTMLDivElement>(null);
   const [returnOpen, setReturnOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -182,22 +183,27 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
         })
       : null;
 
-  const confirmCancelBody = (() => {
-    const isTransit = order.status === "dispatched" || Boolean(order.shipment?.awb);
-    const base = isTransit
-      ? "Because this order is already packed / with the courier, cancelling sends an immediate RTO (Return to Origin) signal to the courier."
-      : storedOnServer
-        ? "The order will be cancelled, reserved stock will be released, and these items will be moved back to your cart."
-        : "This order will be cancelled on this device and its items will be moved back to your cart.";
-    if (!prepaidQuote) return base;
-    const payoutNote = cancelPolicy.autoRefundOnCancel
-      ? "will be refunded automatically via Razorpay (5–7 working days to bank)."
-      : "will be refunded after quick review (5–7 working days to bank).";
-    if (prepaidQuote.chargeApplied) {
-      return `${formatInr(prepaidQuote.deductionInr)} (${prepaidQuote.chargeName}) applies and ${formatInr(prepaidQuote.refundInr)} ${payoutNote} ${base}`;
-    }
-    return `Full amount (${formatInr(prepaidQuote.paidAmountInr)}) ${payoutNote} ${base}`;
-  })();
+  const isTransitCancel = order.status === "dispatched" || Boolean(order.shipment?.awb);
+  const cancelEffectNote = isTransitCancel
+    ? "Because this order is already packed / with the courier, cancelling sends an immediate RTO (Return to Origin) signal to the courier."
+    : storedOnServer
+      ? "The order will be cancelled, reserved stock will be released, and these items will be moved back to your cart."
+      : "This order will be cancelled on this device and its items will be moved back to your cart.";
+  const refundPayoutNote = cancelPolicy.autoRefundOnCancel
+    ? "Refunded automatically via Razorpay (5–7 working days to bank)."
+    : "Refunded after quick review (5–7 working days to bank).";
+
+  const toggleCancelSlip = () => {
+    setConfirmCancel((open) => {
+      const next = !open;
+      if (next) {
+        window.requestAnimationFrame(() => {
+          cancelSlipRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      }
+      return next;
+    });
+  };
 
   const pay = async () => {
     setBusy("pay");
@@ -284,90 +290,180 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <OrderBillButton order={order} />
-      {canPay && (
-        <Button size="sm" className="h-10 rounded-full px-4" loading={busy === "pay"} disabled={busy !== null} onClick={() => void pay()}>
-          <CreditCard className="size-4" aria-hidden />
-          {order.paymentStatus === "failed" ? "Retry payment" : "Pay now"}
-        </Button>
-      )}
-      {canCheckStatus && (
-        <Button variant="secondary" size="sm" className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair" loading={busy === "status"} disabled={busy !== null} onClick={() => void checkStatus()}>
-          <RefreshCw className="size-4" aria-hidden />
-          Check payment status
-        </Button>
-      )}
-      {canCancel && (
-        <Button variant="secondary" size="sm" className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair" disabled={busy !== null} onClick={() => setConfirmCancel(true)}>
-          <XCircle className="size-4" aria-hidden />
-          Cancel order
-        </Button>
-      )}
-      {isCancellableStatus && !cancelWindow.allowed && (
-        <span className="inline-flex items-center gap-1.5 text-caption text-muted">
-          {cancelWindow.reason === "disabled"
-            ? "Online cancellation closed."
-            : "Order is already packed / on the way."}{" "}
-          <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
-            Contact support
-          </Link>
-        </span>
-      )}
-      {order.status === "delivered" && !canReturn && returnCheck && (
-        <span className="inline-flex items-center gap-1.5 text-caption text-muted">
-          {returnCheck.windowDays > 0
-            ? `${returnCheck.windowDays}-day return window closed.`
-            : "Online returns are currently closed."}{" "}
-          <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
-            Contact support
-          </Link>
-        </span>
-      )}
-      {order.status === "cancelled" && !order.shipment?.awb && order.lines.length > 0 && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair"
-          disabled={busy !== null}
-          onClick={restoreToCart}
-        >
-          <ShoppingBag className="size-4" aria-hidden />
-          Move items to cart
-        </Button>
-      )}
-      {canReturn && (
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex w-full flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <OrderBillButton order={order} />
+        {canPay && (
+          <Button size="sm" className="h-10 rounded-full px-4" loading={busy === "pay"} disabled={busy !== null} onClick={() => void pay()}>
+            <CreditCard className="size-4" aria-hidden />
+            {order.paymentStatus === "failed" ? "Retry payment" : "Pay now"}
+          </Button>
+        )}
+        {canCheckStatus && (
+          <Button variant="secondary" size="sm" className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair" loading={busy === "status"} disabled={busy !== null} onClick={() => void checkStatus()}>
+            <RefreshCw className="size-4" aria-hidden />
+            Check payment status
+          </Button>
+        )}
+        {canCancel && (
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-expanded={confirmCancel}
+            className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair"
+            disabled={busy !== null}
+            onClick={toggleCancelSlip}
+          >
+            <XCircle className="size-4" aria-hidden />
+            {confirmCancel ? "Hide cancel bill" : "Cancel order"}
+          </Button>
+        )}
+        {isCancellableStatus && !cancelWindow.allowed && (
+          <span className="inline-flex items-center gap-1.5 text-caption text-muted">
+            {cancelWindow.reason === "disabled"
+              ? "Online cancellation closed."
+              : "Order is already packed / on the way."}{" "}
+            <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
+              Contact support
+            </Link>
+          </span>
+        )}
+        {order.status === "delivered" && !canReturn && returnCheck && (
+          <span className="inline-flex items-center gap-1.5 text-caption text-muted">
+            {returnCheck.windowDays > 0
+              ? `${returnCheck.windowDays}-day return window closed.`
+              : "Online returns are currently closed."}{" "}
+            <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
+              Contact support
+            </Link>
+          </span>
+        )}
+        {order.status === "cancelled" && !order.shipment?.awb && order.lines.length > 0 && (
           <Button
             variant="secondary"
             size="sm"
             className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair"
             disabled={busy !== null}
-            onClick={() => {
-              setReasonError(null);
-              setReturnOpen(true);
-            }}
+            onClick={restoreToCart}
           >
-            <RotateCcw className="size-4" aria-hidden />
-            Request a return
+            <ShoppingBag className="size-4" aria-hidden />
+            Move items to cart
           </Button>
-          {returnCheck?.remainingDays !== null && returnCheck?.remainingDays !== undefined && (
-            <span className="text-[0.6875rem] font-medium text-muted">
-              {returnCheck.remainingDays}d left to return
-            </span>
-          )}
+        )}
+        {canReturn && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair"
+              disabled={busy !== null}
+              onClick={() => {
+                setReasonError(null);
+                setReturnOpen(true);
+              }}
+            >
+              <RotateCcw className="size-4" aria-hidden />
+              Request a return
+            </Button>
+            {returnCheck?.remainingDays !== null && returnCheck?.remainingDays !== undefined && (
+              <span className="text-[0.6875rem] font-medium text-muted">
+                {returnCheck.remainingDays}d left to return
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {canCancel && confirmCancel && (
+        <div
+          ref={cancelSlipRef}
+          role="region"
+          aria-label={`Cancel ${order.reference} bill summary`}
+          className="pm-paper-slip w-full max-w-md rounded-2xl border border-dashed border-[var(--pm-paper-border)] p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-muted">
+                Cancellation bill
+              </p>
+              <h3 className="mt-0.5 font-display text-h4 font-bold text-ink">
+                Cancel {order.reference}
+              </h3>
+            </div>
+            {prepaidQuote && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[0.6875rem] font-semibold text-ink">
+                <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
+                {cancelPolicy.autoRefundOnCancel ? "Auto via Razorpay" : "Manual refund"}
+              </span>
+            )}
+          </div>
+
+          <dl className="mt-4 flex flex-col gap-2 border-t border-dashed border-[var(--pm-paper-border)] pt-3 text-body-sm">
+            {prepaidQuote ? (
+              <>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted">Amount paid</dt>
+                  <dd className="tabular font-medium text-ink">{formatInr(prepaidQuote.paidAmountInr)}</dd>
+                </div>
+
+                {prepaidQuote.chargeApplied ? (
+                  prepaidQuote.matchedCharges.map((rule) => (
+                    <div key={rule.id} className="flex items-baseline justify-between gap-4">
+                      <dt className="text-muted">{rule.label}</dt>
+                      <dd className="tabular font-medium text-danger">− {formatInr(rule.amountInr)}</dd>
+                    </div>
+                  ))
+                ) : (
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-muted">Cancellation charge</dt>
+                    <dd className="tabular font-medium text-ink">₹0.00</dd>
+                  </div>
+                )}
+
+                <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-dashed border-[var(--pm-paper-border)] pt-2.5">
+                  <dt className="font-bold text-ink">Net refund</dt>
+                  <dd className="tabular font-display text-price font-bold text-ink">
+                    {formatInr(prepaidQuote.refundInr)}
+                  </dd>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted">Amount to refund</dt>
+                <dd className="tabular font-medium text-ink">₹0.00 (no payment captured)</dd>
+              </div>
+            )}
+          </dl>
+
+          <p className="mt-3 text-caption leading-relaxed text-muted">
+            {prepaidQuote ? `${refundPayoutNote} ` : ""}
+            {cancelEffectNote}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-dashed border-[var(--pm-paper-border)] pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-10 rounded-full !border-0 !bg-surface px-4 text-ink hover:!bg-subtle"
+              disabled={busy === "cancel"}
+              onClick={() => setConfirmCancel(false)}
+            >
+              Keep order
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              loading={busy === "cancel"}
+              disabled={busy !== null}
+              onClick={() => void cancel()}
+              className="h-10 rounded-full !border-0 !bg-danger px-4 font-semibold !text-white hover:opacity-90"
+            >
+              Confirm cancel
+            </Button>
+          </div>
         </div>
       )}
-
-      <ConfirmDialog
-        open={confirmCancel}
-        onClose={() => setConfirmCancel(false)}
-        onConfirm={() => void cancel()}
-        title={`Cancel ${order.reference}?`}
-        body={confirmCancelBody}
-        confirmLabel="Cancel order"
-        destructive
-      />
 
       <Modal
         open={returnOpen}
