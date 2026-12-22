@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { AdminTeamSection } from "@/components/admin/AdminTeamSection";
 import { FulfilmentAutomationFields } from "@/components/admin/FulfilmentAutomationFields";
@@ -11,12 +12,13 @@ import { db, revalidateStorefront, rpc, when, type Json } from "@/lib/backend/ad
 import { classNames } from "@/lib/format";
 import { LOGISTICS_SETTINGS_KEY, normalizeLogisticsSettings, type LogisticsSettings } from "@/lib/logistics/types";
 import {
+  CANCELLATION_STAGE_OPTIONS,
   PREPAID_CANCEL_POLICY_KEY,
   STOREFRONT_CHECKOUT_GST_KEY,
   computePrepaidCancellationQuote,
-  formatWindowDuration,
   normalizeCheckoutGstConfig,
   normalizePrepaidCancellationPolicy,
+  type CancellationChargeStage,
   type PrepaidCancellationPolicy
 } from "@/lib/storefront-flags";
 import { useToast } from "@/state/toast";
@@ -26,27 +28,6 @@ const RETURN_WINDOW_DAY_PRESETS: [string, number][] = [
   ["7 days", 7],
   ["14 days", 14],
   ["30 days", 30]
-];
-
-const ORDER_CANCEL_WINDOW_PRESETS: [string, number][] = [
-  ["No limit (until packed)", 0],
-  ["15 mins", 15],
-  ["30 mins", 30],
-  ["1 hour", 60],
-  ["2 hours", 120],
-  ["6 hours", 360],
-  ["12 hours", 720],
-  ["24 hours", 1440],
-  ["48 hours", 2880]
-];
-
-const WINDOW_PRESETS: [string, number][] = [
-  ["No free window", 0],
-  ["30 mins", 30],
-  ["1 hour", 60],
-  ["2 hours", 120],
-  ["6 hours", 360],
-  ["24 hours", 1440]
 ];
 
 type SettingsTab = "general" | "cancel" | "fulfilment" | "shipping" | "team";
@@ -101,19 +82,14 @@ export default function AdminSettingsPage() {
   const [s, setS] = useState<Json | null>(null);
   const [allowCustomerGstin, setAllowCustomerGstin] = useState(true);
   const [cancelPolicy, setCancelPolicy] = useState<PrepaidCancellationPolicy>(() => normalizePrepaidCancellationPolicy(null));
-  const [customFreeWindow, setCustomFreeWindow] = useState(false);
   const [logisticsSettings, setLogisticsSettings] = useState<LogisticsSettings>(() => normalizeLogisticsSettings(null));
   const [zone, setZone] = useState({ state: "", fee_inr: "", eta_min_days: "", eta_max_days: "" });
 
   useEffect(() => {
     if (q.data) {
-      const p = q.data.cancelPolicy;
       setS(q.data.s);
       setAllowCustomerGstin(q.data.gstConfig.allowCustomerGstin);
-      setCancelPolicy(p);
-      setCustomFreeWindow(
-        p.customerCancelEnabled && p.cancelWindowMinutes > 0 && p.freeWindowMinutes !== p.cancelWindowMinutes
-      );
+      setCancelPolicy(q.data.cancelPolicy);
       setLogisticsSettings(q.data.logisticsSettings);
     }
   }, [q.data]);
@@ -127,12 +103,25 @@ export default function AdminSettingsPage() {
   if (!q.data || !s) return <Loading what="Loading settings" />;
   const n = (v: unknown) => (v === "" || v === null || v === undefined ? null : Number(v));
 
-  const applyCancelWindowMinutes = (mins: number) => {
-    const cleanMins = Math.max(0, Math.round(mins) || 0);
+  const addCancelCharge = () => {
+    const id = `chg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     setCancelPolicy((cur) => ({
       ...cur,
-      cancelWindowMinutes: cleanMins,
-      freeWindowMinutes: cleanMins > 0 && !customFreeWindow ? cleanMins : cur.freeWindowMinutes
+      charges: [...cur.charges, { id, label: "", amountInr: 0, stage: "all", enabled: true }]
+    }));
+  };
+
+  const updateCancelCharge = (id: string, patch: Partial<PrepaidCancellationPolicy["charges"][number]>) => {
+    setCancelPolicy((cur) => ({
+      ...cur,
+      charges: cur.charges.map((c) => (c.id === id ? { ...c, ...patch } : c))
+    }));
+  };
+
+  const removeCancelCharge = (id: string) => {
+    setCancelPolicy((cur) => ({
+      ...cur,
+      charges: cur.charges.filter((c) => c.id !== id)
     }));
   };
 
@@ -250,193 +239,131 @@ export default function AdminSettingsPage() {
       )}
 
       {tab === "cancel" && (
-        <Section title="Customer cancellation window & prepaid fee policy">
+        <Section title="Cancellation, Charges & Auto-Refund">
           <form
             className="flex flex-col gap-5"
             onSubmit={(e) => {
               e.preventDefault();
-              void act("Cancellation policy saved", saveStoreAndPolicies);
+              void act("Cancellation & refund rules saved", saveStoreAndPolicies);
             }}
           >
-            <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="grid gap-3 rounded-2xl bg-subtle/40 p-4 sm:grid-cols-3 sm:p-5">
+              <div className="flex flex-col gap-2 rounded-xl bg-surface p-3.5 ring-1 ring-line/60">
+                <Check
+                  label="Auto-refund via Razorpay on cancel"
+                  checked={cancelPolicy.autoRefundOnCancel}
+                  onChange={(v) => setCancelPolicy((cur) => ({ ...cur, autoRefundOnCancel: v }))}
+                />
+                <p className="text-caption text-muted">
+                  {cancelPolicy.autoRefundOnCancel
+                    ? "ON — Refunds trigger automatically through Razorpay when a paid order is cancelled."
+                    : "OFF (Manual) — Refund stays in pending queue until Admin clicks Process Refund."}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-xl bg-surface p-3.5 ring-1 ring-line/60">
                 <Check
                   label="Allow customers to cancel orders online"
                   checked={cancelPolicy.customerCancelEnabled}
-                  onChange={(v) =>
-                    setCancelPolicy((cur) => ({
-                      ...cur,
-                      customerCancelEnabled: v,
-                      freeWindowMinutes:
-                        v && cur.cancelWindowMinutes > 0 && !customFreeWindow ? cur.cancelWindowMinutes : cur.freeWindowMinutes
-                    }))
-                  }
+                  onChange={(v) => setCancelPolicy((cur) => ({ ...cur, customerCancelEnabled: v }))}
                 />
-                <span className="rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink ring-1 ring-line/80">
-                  {!cancelPolicy.customerCancelEnabled
-                    ? "Self-cancel off"
-                    : cancelPolicy.cancelWindowMinutes > 0
-                      ? `Within ${formatWindowDuration(cancelPolicy.cancelWindowMinutes)}`
-                      : "Until packed"}
-                </span>
+                <p className="text-caption text-muted">
+                  {cancelPolicy.customerCancelEnabled
+                    ? "ON — Shoppers can cancel directly from their order page."
+                    : "OFF — Only Admin can cancel orders."}
+                </p>
               </div>
 
-              {cancelPolicy.customerCancelEnabled && (
-                <>
-                  <div className="max-w-sm">
-                    <Input
-                      label="Cancel time limit after order (minutes, 0 = until packed)"
-                      type="number"
-                      min="0"
-                      step="5"
-                      value={String(cancelPolicy.cancelWindowMinutes)}
-                      onChange={(e) => applyCancelWindowMinutes(Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {ORDER_CANCEL_WINDOW_PRESETS.map(([lbl, mins]) => (
-                      <button
-                        key={lbl}
-                        type="button"
-                        onClick={() => applyCancelWindowMinutes(mins)}
-                        className={
-                          cancelPolicy.cancelWindowMinutes === mins
-                            ? "rounded-full bg-ink px-3 py-1 text-caption font-medium text-surface"
-                            : "rounded-full bg-surface px-3 py-1 text-caption text-ink-soft ring-1 ring-line/80 hover:text-ink"
-                        }
-                      >
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {(() => {
-              const hasTopWindowLimit = cancelPolicy.customerCancelEnabled && cancelPolicy.cancelWindowMinutes > 0;
-              const showSeparateFreeWindow = !hasTopWindowLimit || customFreeWindow;
-
-              return (
-                <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Check
-                      label="Charge a fixed fee on prepaid orders cancelled after the free window"
-                      checked={cancelPolicy.enabled}
-                      onChange={(v) => setCancelPolicy((cur) => ({ ...cur, enabled: v }))}
-                    />
-                    <span className="rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink ring-1 ring-line/80">
-                      {cancelPolicy.enabled && cancelPolicy.chargeInr > 0
-                        ? `₹${cancelPolicy.chargeInr} fee after ${formatWindowDuration(cancelPolicy.freeWindowMinutes)}`
-                        : "Always 100% refund"}
-                    </span>
-                  </div>
-
-                  {cancelPolicy.enabled && (
-                    <>
-                      <div className={classNames("grid gap-3", showSeparateFreeWindow ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
-                        <Input
-                          label="Charge label (bill & email)"
-                          value={cancelPolicy.chargeName}
-                          onChange={(e) => setCancelPolicy((cur) => ({ ...cur, chargeName: e.target.value }))}
-                          placeholder="Cancellation & Handling Charge"
-                        />
-                        <Input
-                          label="Fee amount (₹)"
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={String(cancelPolicy.chargeInr)}
-                          onChange={(e) => setCancelPolicy((cur) => ({ ...cur, chargeInr: Math.max(0, Number(e.target.value) || 0) }))}
-                        />
-                        {showSeparateFreeWindow && (
-                          <Input
-                            label="Free refund window (minutes)"
-                            type="number"
-                            min="0"
-                            step="5"
-                            value={String(cancelPolicy.freeWindowMinutes)}
-                            onChange={(e) => setCancelPolicy((cur) => ({ ...cur, freeWindowMinutes: Math.max(0, Number(e.target.value) || 0) }))}
-                          />
-                        )}
-                      </div>
-
-                      {hasTopWindowLimit && (
-                        <Check
-                          label={
-                            customFreeWindow
-                              ? `Separate free-refund window active (uncheck to match ${formatWindowDuration(cancelPolicy.cancelWindowMinutes)} above)`
-                              : `Uses the same ${formatWindowDuration(cancelPolicy.cancelWindowMinutes)} window above as the free window — check only if you want a different fee-free window`
-                          }
-                          checked={customFreeWindow}
-                          onChange={(checked) => {
-                            setCustomFreeWindow(checked);
-                            if (!checked) {
-                              setCancelPolicy((cur) => ({ ...cur, freeWindowMinutes: cur.cancelWindowMinutes }));
-                            }
-                          }}
-                        />
-                      )}
-
-                      {showSeparateFreeWindow && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {WINDOW_PRESETS.map(([lbl, mins]) => (
-                            <button
-                              key={lbl}
-                              type="button"
-                              onClick={() => setCancelPolicy((cur) => ({ ...cur, freeWindowMinutes: mins }))}
-                              className={
-                                cancelPolicy.freeWindowMinutes === mins
-                                  ? "rounded-full bg-ink px-3 py-1 text-caption font-medium text-surface"
-                                  : "rounded-full bg-surface px-3 py-1 text-caption text-ink-soft ring-1 ring-line/80 hover:text-ink"
-                              }
-                            >
-                              {lbl}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              );
-            })()}
-
-            <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col gap-2 rounded-xl bg-surface p-3.5 ring-1 ring-line/60">
                 <Check
-                  label="Allow customers to cancel orders even after Packed / Dispatched (triggers RTO)"
+                  label="Allow cancel after Packed / Dispatched (RTO)"
                   checked={cancelPolicy.allowCancelAfterDispatch}
                   onChange={(v) => setCancelPolicy((cur) => ({ ...cur, allowCancelAfterDispatch: v }))}
                 />
-                <span className="rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink ring-1 ring-line/80">
-                  {cancelPolicy.allowCancelAfterDispatch ? "Post-dispatch cancel ON (RTO)" : "Blocked once packed"}
-                </span>
+                <p className="text-caption text-muted">
+                  {cancelPolicy.allowCancelAfterDispatch
+                    ? "ON — Cancelling on the way sends courier RTO signal."
+                    : "OFF — Blocked once order is packed or dispatched."}
+                </p>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Input
-                  label="Post-dispatch / RTO charge label"
-                  value={cancelPolicy.postDispatchChargeName}
-                  onChange={(e) => setCancelPolicy((cur) => ({ ...cur, postDispatchChargeName: e.target.value }))}
-                  placeholder="RTO & Dispatch Cancellation Charge"
-                />
-                <Input
-                  label="Cancellation charge after dispatch (₹)"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={String(cancelPolicy.postDispatchChargeInr)}
-                  onChange={(e) =>
-                    setCancelPolicy((cur) => ({ ...cur, postDispatchChargeInr: Math.max(0, Number(e.target.value) || 0) }))
-                  }
-                  hint="0 = falls back to prepaid cancellation fee above when enabled."
-                />
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-body-sm font-bold text-ink">Cancellation Charges (Admin-Decided)</h3>
+                  <p className="text-caption text-muted">
+                    Add 0, 1, or multiple charges. Matching charges are deducted automatically on cancel; no matching charge = 100% full refund.
+                  </p>
+                </div>
+                <Button type="button" size="sm" variant="secondary" className="rounded-full" onClick={addCancelCharge}>
+                  <Plus className="size-3.5" aria-hidden />
+                  Add charge
+                </Button>
               </div>
-              <Check
-                label="Apply free cancellation window even after dispatch (leave unchecked to always charge RTO fee after dispatch)"
-                checked={cancelPolicy.respectFreeWindowAfterDispatch}
-                onChange={(v) => setCancelPolicy((cur) => ({ ...cur, respectFreeWindowAfterDispatch: v }))}
-              />
+
+              {cancelPolicy.charges.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-line bg-surface px-4 py-5 text-center text-caption text-muted">
+                  No cancellation charges configured — every cancelled paid order receives a <strong>100% full refund</strong>.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {cancelPolicy.charges.map((rule) => (
+                    <div
+                      key={rule.id}
+                      className="grid items-end gap-2.5 rounded-xl bg-surface p-3 ring-1 ring-line/65 sm:grid-cols-[auto_minmax(0,1.4fr)_8.5rem_minmax(0,1.2fr)_auto]"
+                    >
+                      <div className="pb-2">
+                        <Check
+                          label=""
+                          checked={rule.enabled}
+                          onChange={(checked) => updateCancelCharge(rule.id, { enabled: checked })}
+                        />
+                      </div>
+                      <Input
+                        label="Charge label"
+                        value={rule.label}
+                        placeholder="e.g. Packing Charge / RTO Fee"
+                        onChange={(e) => updateCancelCharge(rule.id, { label: e.target.value })}
+                      />
+                      <Input
+                        label="Amount (₹)"
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={String(rule.amountInr)}
+                        onChange={(e) =>
+                          updateCancelCharge(rule.id, { amountInr: Math.max(0, Number(e.target.value) || 0) })
+                        }
+                      />
+                      <label className="flex min-w-0 flex-col gap-1">
+                        <span className="text-caption font-medium text-ink">Apply at stage</span>
+                        <select
+                          value={rule.stage}
+                          onChange={(e) =>
+                            updateCancelCharge(rule.id, { stage: e.target.value as CancellationChargeStage })
+                          }
+                          className="h-10 w-full rounded-xl border border-line-strong bg-surface px-3 text-body-sm text-ink focus:border-primary focus:outline-none"
+                        >
+                          {CANCELLATION_STAGE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${rule.label || "charge"}`}
+                        onClick={() => removeCancelCharge(rule.id)}
+                        className="mb-1 inline-flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-red-50 hover:text-red-700"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-3 rounded-2xl bg-subtle/40 p-4 sm:p-5">
@@ -477,64 +404,45 @@ export default function AdminSettingsPage() {
 
             {(() => {
               const samplePaid = 2000;
-              const nowMs = Date.now();
-              const insideQuote = computePrepaidCancellationQuote(cancelPolicy, {
-                placedAt: new Date(nowMs - 5 * 60_000).toISOString(),
-                paidAt: new Date(nowMs - 5 * 60_000).toISOString(),
-                nowMs,
-                paidAmountInr: samplePaid,
-                orderStatus: "ready_to_pack"
-              });
-              const lateMins = Math.max(15, cancelPolicy.freeWindowMinutes + 30);
-              const outsideQuote = computePrepaidCancellationQuote(cancelPolicy, {
-                placedAt: new Date(nowMs - lateMins * 60_000).toISOString(),
-                paidAt: new Date(nowMs - lateMins * 60_000).toISOString(),
-                nowMs,
-                paidAmountInr: samplePaid,
-                orderStatus: "ready_to_pack"
-              });
-              const postDispatchQuote = computePrepaidCancellationQuote(cancelPolicy, {
-                placedAt: new Date(nowMs - 5 * 60_000).toISOString(),
-                paidAt: new Date(nowMs - 5 * 60_000).toISOString(),
-                nowMs,
-                paidAmountInr: samplePaid,
-                orderStatus: "dispatched"
-              });
+              const stages: { key: CancellationChargeStage; label: string }[] = [
+                { key: "placed", label: "Placed" },
+                { key: "confirmed", label: "Confirmed" },
+                { key: "processing", label: "Packed / Processing" },
+                { key: "dispatched", label: "Dispatched (RTO)" }
+              ];
               return (
                 <div className="rounded-2xl bg-[var(--pm-paper-soft)]/70 p-4 text-caption ring-1 ring-line/65">
-                  <div className="font-semibold text-ink">Live Refund Rule Preview (on a ₹2,000 order)</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-ink">Live Refund Preview (₹2,000 paid order)</span>
+                    <span className="rounded-full bg-surface px-2.5 py-0.5 font-medium text-ink ring-1 ring-line/70">
+                      {cancelPolicy.autoRefundOnCancel ? "Auto-refund ON (Razorpay)" : "Manual refund review"}
+                    </span>
+                  </div>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="rounded-xl bg-surface p-3">
-                      <div className="font-medium text-ink">Pre-dispatch ({formatWindowDuration(cancelPolicy.freeWindowMinutes)})</div>
-                      <div className="mt-0.5 text-muted">
-                        Deducted ₹{insideQuote.deductionInr.toFixed(2)} → <strong className="text-ink">₹{insideQuote.refundInr.toFixed(2)}</strong> queued
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-surface p-3">
-                      <div className="font-medium text-ink">Pre-dispatch after window</div>
-                      <div className="mt-0.5 text-muted">
-                        Deducted ₹{outsideQuote.deductionInr.toFixed(2)} → <strong className="text-ink">₹{outsideQuote.refundInr.toFixed(2)}</strong> queued
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-surface p-3">
-                      <div className="font-medium text-ink">After dispatch (RTO)</div>
-                      <div className="mt-0.5 text-muted">
-                        Deducted ₹{postDispatchQuote.deductionInr.toFixed(2)} → <strong className="text-ink">₹{postDispatchQuote.refundInr.toFixed(2)}</strong> + RTO signal
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-surface p-3">
-                      <div className="font-medium text-ink">COD Cancel / Returns</div>
-                      <div className="mt-0.5 text-muted">
-                        COD cancel = <strong className="text-ink">₹0</strong>; Returns open <strong className="text-ink">{Number(s.return_window_days ?? 7)}d</strong> post-delivery
-                      </div>
-                    </div>
+                    {stages.map((st) => {
+                      const qte = computePrepaidCancellationQuote(cancelPolicy, {
+                        paidAmountInr: samplePaid,
+                        orderStatus: st.key
+                      });
+                      return (
+                        <div key={st.key} className="rounded-xl bg-surface p-3">
+                          <div className="font-medium text-ink">{st.label}</div>
+                          <div className="mt-0.5 text-muted">
+                            {qte.deductionInr > 0
+                              ? `− ₹${qte.deductionInr.toFixed(0)} (${qte.chargeName}) → `
+                              : "No charge → "}
+                            <strong className="text-ink">₹{qte.refundInr.toFixed(0)}</strong>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );
             })()}
 
             <div>
-              <Button type="submit" className="rounded-full px-6">Save cancel &amp; refund policy</Button>
+              <Button type="submit" className="rounded-full px-6">Save cancel &amp; refund rules</Button>
             </div>
           </form>
         </Section>

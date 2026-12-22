@@ -567,10 +567,7 @@ export default function AdminShippingPage() {
           ? "Auto-3PL (Immediate)"
           : "Auto-3PL (After Window)";
 
-  const cancelDelayMinutes =
-    settingsDraft.useCancelWindowForAutoDispatch && cancelPolicy
-      ? cancelPolicy.freeWindowMinutes
-      : settingsDraft.autoDispatchDelayMinutes;
+  const cancelDelayMinutes = settingsDraft.autoDispatchDelayMinutes;
 
   const defaultPartnerName =
     allProvidersList.find((p) => p.id === settingsDraft.defaultProvider)?.name || settingsDraft.defaultProvider;

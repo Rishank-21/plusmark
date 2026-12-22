@@ -15,7 +15,6 @@ import {
   computePrepaidCancellationQuote,
   computeReturnWindowStatus,
   evaluateCustomerCancelWindow,
-  formatWindowDuration,
   getLivePrepaidCancelPolicy,
   isPostDispatchCancelStatus
 } from "@/lib/storefront-flags";
@@ -191,16 +190,13 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
         ? "The order will be cancelled, reserved stock will be released, and these items will be moved back to your cart."
         : "This order will be cancelled on this device and its items will be moved back to your cart.";
     if (!prepaidQuote) return base;
+    const payoutNote = cancelPolicy.autoRefundOnCancel
+      ? "will be refunded automatically via Razorpay (5–7 working days to bank)."
+      : "will be refunded after quick review (5–7 working days to bank).";
     if (prepaidQuote.chargeApplied) {
-      if (isPostDispatch) {
-        return `Since this order is packed or dispatched, ${formatInr(prepaidQuote.deductionInr)} (${prepaidQuote.chargeName}) applies and est. ${formatInr(prepaidQuote.refundInr)} will be refunded after review. ${base}`;
-      }
-      return `The ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free cancellation window has passed. ${formatInr(prepaidQuote.deductionInr)} (${prepaidQuote.chargeName}) will be deducted, with est. ${formatInr(prepaidQuote.refundInr)} refunded after review. ${base}`;
+      return `${formatInr(prepaidQuote.deductionInr)} (${prepaidQuote.chargeName}) applies and ${formatInr(prepaidQuote.refundInr)} ${payoutNote} ${base}`;
     }
-    if (prepaidQuote.withinFreeWindow) {
-      return `Cancelled within our ${formatWindowDuration(cancelPolicy.freeWindowMinutes)} free cancellation window — eligible for a full refund (${formatInr(prepaidQuote.paidAmountInr)}). ${base}`;
-    }
-    return `Paid amount (${formatInr(prepaidQuote.paidAmountInr)}) is eligible for refund review. ${base}`;
+    return `Full amount (${formatInr(prepaidQuote.paidAmountInr)}) ${payoutNote} ${base}`;
   })();
 
   const pay = async () => {
@@ -303,25 +299,16 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
         </Button>
       )}
       {canCancel && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair" disabled={busy !== null} onClick={() => setConfirmCancel(true)}>
-            <XCircle className="size-4" aria-hidden />
-            Cancel order
-          </Button>
-          {cancelWindow.remainingMinutes !== null && (
-            <span className="text-[0.6875rem] font-medium text-muted">
-              {formatWindowDuration(cancelWindow.remainingMinutes)} left to cancel
-            </span>
-          )}
-        </div>
+        <Button variant="secondary" size="sm" className="h-10 rounded-full !border-0 !bg-subtle px-4 text-ink hover:!bg-hair" disabled={busy !== null} onClick={() => setConfirmCancel(true)}>
+          <XCircle className="size-4" aria-hidden />
+          Cancel order
+        </Button>
       )}
       {isCancellableStatus && !cancelWindow.allowed && (
         <span className="inline-flex items-center gap-1.5 text-caption text-muted">
           {cancelWindow.reason === "disabled"
             ? "Online cancellation closed."
-            : cancelWindow.reason === "dispatched"
-              ? "Order is already packed / on the way."
-              : `${formatWindowDuration(cancelWindow.windowMinutes)} cancellation window ended.`}{" "}
+            : "Order is already packed / on the way."}{" "}
           <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
             Contact support
           </Link>

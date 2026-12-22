@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Input, Pick } from "@/components/admin/kit";
-import { formatWindowDuration, normalizePrepaidCancellationPolicy, type PrepaidCancellationPolicy } from "@/lib/storefront-flags";
+import { normalizePrepaidCancellationPolicy, type PrepaidCancellationPolicy } from "@/lib/storefront-flags";
 import {
   AUTO_COURIER_RULE_OPTIONS,
   type AutoCourierRule,
@@ -162,11 +162,6 @@ export function FulfilmentAutomationFields({
   onCodChange?: (enabled: boolean) => void;
 }) {
   const pol = cancelPolicy ? normalizePrepaidCancellationPolicy(cancelPolicy) : null;
-  const linkedWindowMinutes = pol
-    ? pol.customerCancelEnabled
-      ? Math.max(pol.cancelWindowMinutes, pol.freeWindowMinutes)
-      : pol.freeWindowMinutes
-    : null;
 
   return (
     <div className="flex flex-col gap-4 rounded-2xl bg-subtle/40 p-4 sm:p-5">
@@ -179,9 +174,9 @@ export function FulfilmentAutomationFields({
             Notify you first when an order arrives, wait for customer cancellation if active, then book 3PL automatically (or handle manually).
           </p>
         </div>
-        {linkedWindowMinutes !== null && (
+        {pol && (
           <span className="rounded-full bg-surface px-3 py-1 text-caption font-medium text-ink ring-1 ring-line/80">
-            Cancel window: {linkedWindowMinutes > 0 ? formatWindowDuration(linkedWindowMinutes) : "Off / Manual"}
+            Refund mode: {pol.autoRefundOnCancel ? "Auto (Razorpay)" : "Manual review"}
           </span>
         )}
       </div>
@@ -246,11 +241,7 @@ export function FulfilmentAutomationFields({
             min={0}
             value={String(settings.autoDispatchDelayMinutes)}
             onChange={(e) => onChange({ autoDispatchDelayMinutes: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
-            hint={
-              settings.useCancelWindowForAutoDispatch && linkedWindowMinutes && linkedWindowMinutes > 0
-                ? `Synced to cancel window (${formatWindowDuration(linkedWindowMinutes)})`
-                : "Used only when 'Auto-Assign After Cancel Window' is selected."
-            }
+            hint="Used only when 'Auto-Assign After Cancel Window' is selected."
           />
         )}
 

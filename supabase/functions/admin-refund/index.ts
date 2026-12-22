@@ -19,6 +19,9 @@ Deno.serve(async (req) => {
     const { data: refund } = await db.from("refunds").select("*").eq("id", refund_id).maybeSingle();
     if (!refund) return json(req, { error: "not_found" }, 404);
     if (refund.status === "processed") return json(req, { ok: true, already: true });
+    if (refund.status === "processing") {
+      return json(req, { ok: false, error: "refund_in_progress", message: "An auto-refund is already processing this row." }, 409);
+    }
 
     let targetAmount = Number(refund.amount_inr);
     let targetReason = String(refund.reason ?? "Refund");

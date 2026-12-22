@@ -9,9 +9,9 @@ import { Modal } from "@/components/ui/Modal";
 import { callFunction, inr, rpc } from "@/lib/backend/admin";
 import { classNames } from "@/lib/format";
 import {
+  cancellationStageLabel,
   computePrepaidCancellationQuote,
   computeReturnWindowStatus,
-  formatWindowDuration,
   type PrepaidCancellationPolicy
 } from "@/lib/storefront-flags";
 import { useToast } from "@/state/toast";
@@ -104,53 +104,58 @@ export function RefundRulesInfoBox({
 
       <div className={classNames("mt-3 grid gap-2.5", compact ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4")}>
         <div className="rounded-xl bg-surface p-3">
+          <div className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">Refund Mode</div>
+          <div className="mt-1 text-body-sm font-semibold text-ink">
+            {cancelPolicy.autoRefundOnCancel ? "Auto-Refund (Razorpay)" : "Manual Review"}
+          </div>
+          <p className="mt-0.5 text-caption text-muted">
+            {cancelPolicy.autoRefundOnCancel
+              ? "Paid cancellations trigger Razorpay refund automatically."
+              : "Refund stays pending until Admin clicks Process Refund."}
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-surface p-3">
+          <div className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">Cancellation Charges</div>
+          <div className="mt-1 text-body-sm font-semibold text-ink">
+            {cancelPolicy.charges.filter((c) => c.enabled && c.amountInr > 0).length === 0
+              ? "None (100% Full Refund)"
+              : `${cancelPolicy.charges.filter((c) => c.enabled && c.amountInr > 0).length} active charge rule${cancelPolicy.charges.filter((c) => c.enabled && c.amountInr > 0).length === 1 ? "" : "s"}`}
+          </div>
+          <p className="mt-0.5 text-caption text-muted">
+            {cancelPolicy.charges.filter((c) => c.enabled && c.amountInr > 0).length === 0
+              ? "No deduction configured — full amount refunded."
+              : cancelPolicy.charges
+                  .filter((c) => c.enabled && c.amountInr > 0)
+                  .slice(0, 3)
+                  .map((c) => `${c.label}: ${inr(c.amountInr)} (${cancellationStageLabel(c.stage)})`)
+                  .join(" · ")}
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-surface p-3">
           <div className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">Customer Cancel &amp; RTO</div>
           <div className="mt-1 text-body-sm font-semibold text-ink">
             {!cancelPolicy.customerCancelEnabled
               ? "Disabled (Admin only)"
               : cancelPolicy.allowCancelAfterDispatch
-                ? "Allowed before & after dispatch (RTO)"
-                : cancelPolicy.cancelWindowMinutes > 0
-                  ? `Pre-dispatch within ${formatWindowDuration(cancelPolicy.cancelWindowMinutes)}`
-                  : "Until Packed"}
+                ? "Before & after dispatch (RTO)"
+                : "Until Packed"}
           </div>
           <p className="mt-0.5 text-caption text-muted">
             {cancelPolicy.allowCancelAfterDispatch
-              ? "Cancelling on the way sends courier RTO signal & charges post-dispatch fee."
+              ? "Cancelling on the way sends courier RTO signal."
               : "Locks automatically once packed or dispatched."}
           </p>
         </div>
 
-        <div className="rounded-xl bg-surface p-3">
-          <div className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">Cancellation Fee Policy</div>
-          <div className="mt-1 text-body-sm font-semibold text-ink">
-            {cancelPolicy.enabled && cancelPolicy.chargeInr > 0
-              ? `Pre: ${inr(cancelPolicy.chargeInr)} after ${formatWindowDuration(cancelPolicy.freeWindowMinutes)}`
-              : "Pre-dispatch: 100% Full"}
-            {cancelPolicy.postDispatchChargeInr > 0 ? ` · Post: ${inr(cancelPolicy.postDispatchChargeInr)}` : ""}
-          </div>
-          <p className="mt-0.5 text-caption text-muted">
-            {cancelPolicy.postDispatchChargeInr > 0
-              ? `${cancelPolicy.postDispatchChargeName} after dispatch (${cancelPolicy.respectFreeWindowAfterDispatch ? "free window applies" : "always charged"}).`
-              : cancelPolicy.enabled && cancelPolicy.chargeInr > 0
-                ? `${cancelPolicy.chargeName}; admin can adjust before payout.`
-                : "No cancellation fee charged."}
-          </p>
-        </div>
-
-        <div className="rounded-xl bg-surface p-3">
-          <div className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">Return Window</div>
-          <div className="mt-1 text-body-sm font-semibold text-ink">
-            {returnWindowDays > 0 ? `${returnWindowDays} days post-delivery` : "Returns disabled"}
-          </div>
-          <p className="mt-0.5 text-caption text-muted">Prorated by returned item quantity upon receipt &amp; restock.</p>
-        </div>
-
         {!compact && (
           <div className="rounded-xl bg-surface p-3">
-            <div className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">COD &amp; Payout Timing</div>
-            <div className="mt-1 text-body-sm font-semibold text-ink">5–7 Working Days</div>
-            <p className="mt-0.5 text-caption text-muted">COD cancel releases stock with ₹0 refund; paid refunds settle via Razorpay or UTR.</p>
+            <div className="text-[0.6875rem] font-medium uppercase tracking-[0.06em] text-muted">Return Window</div>
+            <div className="mt-1 text-body-sm font-semibold text-ink">
+              {returnWindowDays > 0 ? `${returnWindowDays} days post-delivery` : "Returns disabled"}
+            </div>
+            <p className="mt-0.5 text-caption text-muted">COD cancel = ₹0; refunds settle in 5–7 working days.</p>
           </div>
         )}
       </div>
@@ -191,12 +196,8 @@ export function RefundRulesInfoBox({
             ) : quote ? (
               <Pill tone={quote.chargeApplied ? "amber" : "green"}>
                 {quote.chargeApplied
-                  ? quote.isPostDispatch
-                    ? `Post-dispatch / RTO fee applies: ${inr(quote.deductionInr)}`
-                    : `Past free window (${formatWindowDuration(quote.elapsedMinutes)}) — Default fee ${inr(quote.deductionInr)}`
-                  : quote.withinFreeWindow
-                    ? `Inside free refund window (${formatWindowDuration(quote.freeWindowMinutes)}) — 100% refundable`
-                    : "100% refundable under current policy"}
+                  ? `Charges apply (${quote.chargeName}): −${inr(quote.deductionInr)}`
+                  : "No charges — 100% full refund"}
               </Pill>
             ) : null}
           </div>
@@ -367,11 +368,11 @@ export function AdminRefundDialog({
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-caption">
             <span className="text-muted">
-              Rules:{" "}
-              {cancelPolicy.enabled && cancelPolicy.chargeInr > 0
-                ? `${inr(cancelPolicy.chargeInr)} fee after ${formatWindowDuration(cancelPolicy.freeWindowMinutes)}`
+              Mode: {cancelPolicy.autoRefundOnCancel ? "Auto-Refund (Razorpay)" : "Manual Review"} ·{" "}
+              {cancelPolicy.charges.filter((c) => c.enabled && c.amountInr > 0).length > 0
+                ? `${cancelPolicy.charges.filter((c) => c.enabled && c.amountInr > 0).length} cancellation charge rule(s)`
                 : "100% full refund"}{" "}
-              · Returns open {returnWindowDays}d after delivery · 5–7 working days settlement.
+              · Returns open {returnWindowDays}d after delivery.
             </span>
             <Link
               href="/admin/settings?tab=cancel"
@@ -406,15 +407,9 @@ export function AdminRefundDialog({
             <div className="font-semibold text-ink">{inr(maxForDialog)}</div>
           </div>
           <div>
-            <div className="text-[0.6875rem] uppercase tracking-[0.06em] text-muted">Policy Window</div>
+            <div className="text-[0.6875rem] uppercase tracking-[0.06em] text-muted">Charge Rule</div>
             <div className="text-body-sm font-medium text-ink">
-              {quote.chargeApplied
-                ? quote.isPostDispatch
-                  ? "RTO / Dispatch fee"
-                  : "After free window"
-                : quote.withinFreeWindow
-                  ? "Inside free window (₹0 fee)"
-                  : "Full eligible"}
+              {quote.chargeApplied ? `${quote.chargeName} (−${inr(quote.deductionInr)})` : "No charge (100% refund)"}
             </div>
           </div>
         </div>
@@ -423,10 +418,8 @@ export function AdminRefundDialog({
           <Info className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden />
           <span>
             {quote.chargeApplied
-              ? `Configured ${quote.chargeName} is ${inr(quote.deductionInr)}${quote.isPostDispatch ? " (post-dispatch / RTO rate)" : ""}. Policy-suggested net refund: ${inr(quote.refundInr)}.`
-              : quote.withinFreeWindow
-                ? `Inside ${formatWindowDuration(quote.freeWindowMinutes)} free cancellation window — 100% full refund (${inr(quote.refundInr)}, ₹0 fee) applies.`
-                : "Current store policy grants 100% full refund with ₹0 cancellation fee."}
+              ? `Configured ${quote.chargeName} is ${inr(quote.deductionInr)}. Policy-suggested net refund: ${inr(quote.refundInr)}.`
+              : "Current store policy grants 100% full refund with ₹0 cancellation fee."}
           </span>
         </div>
 

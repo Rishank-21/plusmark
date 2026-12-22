@@ -27,7 +27,6 @@ import { callFunction, db, inr, openInvoiceAsAdmin, rpc, when, type Json } from 
 import {
   PREPAID_CANCEL_POLICY_KEY,
   computePrepaidCancellationQuote,
-  formatWindowDuration,
   normalizePrepaidCancellationPolicy
 } from "@/lib/storefront-flags";
 import { useToast } from "@/state/toast";
@@ -610,21 +609,15 @@ export default function AdminOrderPage() {
                           <p className="text-caption text-muted">
                             Paid {inr(o.total_inr)}
                             {Number(o.refunded_inr ?? 0) > 0 ? ` · Already refunded ${inr(o.refunded_inr)}` : ""}
-                            {" · "}Cancelled after {formatWindowDuration(policyQuote.elapsedMinutes)}
-                            {cancelPolicy.freeWindowMinutes > 0
-                              ? ` (free window: ${formatWindowDuration(cancelPolicy.freeWindowMinutes)})`
-                              : ""}
+                            {" · Mode: "}
+                            {cancelPolicy.autoRefundOnCancel ? "Auto-refund (Razorpay)" : "Manual review"}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Pill tone={policyQuote.chargeApplied ? "warn" : "ok"}>
                             {policyQuote.chargeApplied
-                              ? policyQuote.isPostDispatch
-                                ? "Post-dispatch / RTO fee applies"
-                                : "After free window"
-                              : policyQuote.withinFreeWindow
-                                ? "Inside free window (100% Full Refund)"
-                                : "Full refund eligible"}
+                              ? `Charges: ${policyQuote.chargeName} (−${inr(policyQuote.deductionInr)})`
+                              : "No charge — 100% Full Refund"}
                           </Pill>
                           {(policyQuote.chargeApplied || parsedDeduction > 0) && (
                             <Button
@@ -773,7 +766,10 @@ export default function AdminOrderPage() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 text-caption">
                   <span className="text-muted">
-                    Default policy: {cancelPolicy.enabled && cancelPolicy.chargeInr > 0 ? `${inr(cancelPolicy.chargeInr)} fee after ${formatWindowDuration(cancelPolicy.freeWindowMinutes)}` : "100% full refund"}.
+                    Mode: {cancelPolicy.autoRefundOnCancel ? "Auto-refund ON (Razorpay)" : "Manual review"} ·{" "}
+                    {cancelPolicy.charges.filter((c) => c.enabled && c.amountInr > 0).length > 0
+                      ? `${cancelPolicy.charges.filter((c) => c.enabled && c.amountInr > 0).length} admin charge rule(s)`
+                      : "100% full refund"}.
                   </span>
                   <Link href="/admin/settings?tab=cancel" className="font-medium text-ink underline underline-offset-4 hover:opacity-80">
                     Edit Refund &amp; Cancel Rules in Settings →
@@ -839,6 +835,9 @@ export default function AdminOrderPage() {
                           reason: note || "Admin cancelled order"
                         }).catch(() => null);
                       }
+                      if (status === "cancelled" && paid && cancelPolicy.autoRefundOnCancel) {
+                        await callFunction("auto-refund", { order_id: o.id }).catch(() => null);
+                      }
                       setStatus("");
                       setNote("");
                     }
@@ -853,10 +852,8 @@ export default function AdminOrderPage() {
                     {activeShipmentsList.length > 0 ? "Active shipment detected — courier RTO / Cancel API will be signalled automatically. " : ""}
                     {paid &&
                       (policyQuote.chargeApplied
-                        ? `${policyQuote.isPostDispatch ? "Post-dispatch / RTO fee" : "Late cancel fee"}: ${policyQuote.chargeName} (${inr(policyQuote.deductionInr)}) will be deducted (${inr(policyQuote.refundInr)} net refund).`
-                        : policyQuote.withinFreeWindow
-                          ? `Inside free refund window (${formatWindowDuration(policyQuote.freeWindowMinutes)}) — 100% full refund (${inr(refundable)}) will be queued.`
-                          : `100% full refund (${inr(refundable)}) will be queued.`)}
+                        ? `Charges: ${policyQuote.chargeName} (${inr(policyQuote.deductionInr)}) deducted (${inr(policyQuote.refundInr)} net refund).`
+                        : `100% full refund (${inr(refundable)})${cancelPolicy.autoRefundOnCancel ? " will trigger automatically via Razorpay." : " will be queued for manual review."}`)}
                   </p>
                 )}
                 <Button type="submit" disabled={busy || !status} className="rounded-full">Update</Button>

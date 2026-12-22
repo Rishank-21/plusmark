@@ -17,45 +17,47 @@ export interface StorefrontCheckoutGstConfig {
   allowCustomerGstin: boolean;
 }
 
-export interface PrepaidCancellationPolicy {
-  /** Whether shoppers can cancel orders online themselves before packing/dispatch. */
-  customerCancelEnabled: boolean;
-  /** Time limit in minutes after placing order during which customer can cancel (0 = no time limit until packed). */
-  cancelWindowMinutes: number;
-  /** Whether shoppers can also cancel orders after packing / dispatch (triggers RTO notice). */
-  allowCancelAfterDispatch: boolean;
-  /** When false, pre-dispatch prepaid cancellations always qualify for a full refund (₹0 charge). */
+export type CancellationChargeStage = "all" | "placed" | "confirmed" | "processing" | "dispatched";
+
+export const CANCELLATION_STAGE_OPTIONS: { value: CancellationChargeStage; label: string }[] = [
+  { value: "all", label: "Any stage (normal / all)" },
+  { value: "placed", label: "Order placed" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "processing", label: "Packed / Processing" },
+  { value: "dispatched", label: "Dispatched / On the way (RTO)" }
+];
+
+export interface CancellationChargeRule {
+  id: string;
+  label: string;
+  amountInr: number;
+  stage: CancellationChargeStage;
   enabled: boolean;
-  /** Admin-defined label printed on refund/cancellation notices (e.g. "Payment Gateway & Handling Charge"). */
-  chargeName: string;
-  /** Fixed INR charge deducted when cancelled after freeWindowMinutes (0 = full refund). */
-  chargeInr: number;
-  /** Time window in minutes from payment/order placement during which cancellation gets a 100% full refund. */
-  freeWindowMinutes: number;
-  /** Fixed INR charge deducted when cancelled after packed / dispatched (RTO). 0 falls back to chargeInr when enabled. */
-  postDispatchChargeInr: number;
-  /** Label shown on bills & emails when a post-dispatch / RTO fee applies. */
-  postDispatchChargeName: string;
-  /** When true, the freeWindowMinutes grace window still waives fees even after dispatch; when false, post-dispatch cancels incur the charge. */
-  respectFreeWindowAfterDispatch: boolean;
+}
+
+export interface PrepaidCancellationPolicy {
+  /** Whether shoppers can cancel orders online. */
+  customerCancelEnabled: boolean;
+  /** Whether shoppers can cancel orders even after packed / dispatched (triggers RTO notice). */
+  allowCancelAfterDispatch: boolean;
+  /** ON = auto-refund via Razorpay API when a paid order is cancelled; OFF = leave refund pending for manual admin action. */
+  autoRefundOnCancel: boolean;
+  /** Admin-decided cancellation charges (empty = 100% full refund). Multiple matching rules stack cleanly. */
+  charges: CancellationChargeRule[];
 }
 
 export interface CustomerCancelWindowCheck {
   allowed: boolean;
-  reason: "ok" | "disabled" | "expired" | "dispatched";
+  reason: "ok" | "disabled" | "dispatched";
   isPostDispatch: boolean;
-  windowMinutes: number;
-  remainingMinutes: number | null;
-  closesAtIso: string | null;
 }
 
 export interface PrepaidCancellationQuote {
-  withinFreeWindow: boolean;
   isPostDispatch: boolean;
-  elapsedMinutes: number;
-  freeWindowMinutes: number;
+  stage: CancellationChargeStage;
   chargeApplied: boolean;
   chargeName: string;
+  matchedCharges: CancellationChargeRule[];
   deductionInr: number;
   refundInr: number;
   paidAmountInr: number;
@@ -63,15 +65,9 @@ export interface PrepaidCancellationQuote {
 
 const DEFAULT_PREPAID_CANCEL_POLICY: PrepaidCancellationPolicy = {
   customerCancelEnabled: true,
-  cancelWindowMinutes: 0,
   allowCancelAfterDispatch: true,
-  enabled: false,
-  chargeName: "Cancellation & Handling Charge",
-  chargeInr: 0,
-  freeWindowMinutes: 60,
-  postDispatchChargeInr: 0,
-  postDispatchChargeName: "RTO & Dispatch Cancellation Charge",
-  respectFreeWindowAfterDispatch: false
+  autoRefundOnCancel: true,
+  charges: []
 };
 
 let liveReviewSettings: ProductReviewSettings = { hiddenSlugs: [] };
@@ -149,110 +145,86 @@ export function isPostDispatchCancelStatus(status?: string | null): boolean {
   return status === "packed" || status === "ready_to_dispatch" || status === "processing" || status === "dispatched";
 }
 
+export function canonicalCancelStage(status?: string | null): CancellationChargeStage {
+  if (status === "dispatched") return "dispatched";
+  if (status === "ready_to_pack" || status === "packed" || status === "ready_to_dispatch" || status === "processing") {
+    return "processing";
+  }
+  if (status === "confirmed") return "confirmed";
+  return "placed";
+}
+
+export function cancellationStageLabel(stage: CancellationChargeStage): string {
+  return CANCELLATION_STAGE_OPTIONS.find((opt) => opt.value === stage)?.label ?? "Any stage";
+}
+
+function normalizeChargeStage(raw: unknown): CancellationChargeStage {
+  const s = typeof raw === "string" ? raw.trim().toLowerCase() : "all";
+  if (s === "placed" || s === "confirmed" || s === "processing" || s === "dispatched") return s;
+  if (s === "packed" || s === "ready_to_pack" || s === "ready_to_dispatch") return "processing";
+  return "all";
+}
+
 export function normalizePrepaidCancellationPolicy(raw: unknown): PrepaidCancellationPolicy {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { ...DEFAULT_PREPAID_CANCEL_POLICY };
+    return { ...DEFAULT_PREPAID_CANCEL_POLICY, charges: [] };
   }
   const obj = raw as Record<string, unknown>;
   const customerCancelEnabled =
     typeof obj.customerCancelEnabled === "boolean" ? obj.customerCancelEnabled : true;
   const allowCancelAfterDispatch =
     typeof obj.allowCancelAfterDispatch === "boolean" ? obj.allowCancelAfterDispatch : true;
-  const rawCancelWin = Number(obj.cancelWindowMinutes ?? 0);
-  const cancelWindowMinutes =
-    Number.isFinite(rawCancelWin) && rawCancelWin >= 0 ? Math.min(43200, Math.round(rawCancelWin)) : 0;
-  const chargeName =
-    typeof obj.chargeName === "string" && obj.chargeName.trim()
-      ? obj.chargeName.trim().slice(0, 80)
-      : DEFAULT_PREPAID_CANCEL_POLICY.chargeName;
-  const rawCharge = Number(obj.chargeInr ?? 0);
-  const chargeInr = Number.isFinite(rawCharge) && rawCharge > 0 ? Math.round(rawCharge * 100) / 100 : 0;
-  const rawWin = Number(obj.freeWindowMinutes ?? DEFAULT_PREPAID_CANCEL_POLICY.freeWindowMinutes);
-  const freeWindowMinutes = Number.isFinite(rawWin) && rawWin >= 0 ? Math.min(43200, Math.round(rawWin)) : 60;
-  const rawPostCharge = Number(obj.postDispatchChargeInr ?? 0);
-  const postDispatchChargeInr =
-    Number.isFinite(rawPostCharge) && rawPostCharge > 0 ? Math.round(rawPostCharge * 100) / 100 : 0;
-  const postDispatchChargeName =
-    typeof obj.postDispatchChargeName === "string" && obj.postDispatchChargeName.trim()
-      ? obj.postDispatchChargeName.trim().slice(0, 80)
-      : DEFAULT_PREPAID_CANCEL_POLICY.postDispatchChargeName;
-  const respectFreeWindowAfterDispatch = Boolean(obj.respectFreeWindowAfterDispatch);
+  const autoRefundOnCancel =
+    typeof obj.autoRefundOnCancel === "boolean" ? obj.autoRefundOnCancel : true;
+
+  const rawCharges = Array.isArray(obj.charges) ? obj.charges : [];
+  const charges: CancellationChargeRule[] = [];
+  const seenIds = new Set<string>();
+  for (let i = 0; i < rawCharges.length; i += 1) {
+    const item = rawCharges[i];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const r = item as Record<string, unknown>;
+    const rawAmt = Number(r.amountInr ?? 0);
+    const amountInr = Number.isFinite(rawAmt) && rawAmt > 0 ? Math.round(rawAmt * 100) / 100 : 0;
+    const label =
+      typeof r.label === "string" && r.label.trim()
+        ? r.label.trim().slice(0, 80)
+        : "Cancellation Charge";
+    const baseId =
+      typeof r.id === "string" && r.id.trim()
+        ? r.id.trim().slice(0, 48)
+        : `chg-${i + 1}`;
+    const id = seenIds.has(baseId) ? `${baseId}-${i + 1}` : baseId;
+    seenIds.add(id);
+    charges.push({
+      id,
+      label,
+      amountInr,
+      stage: normalizeChargeStage(r.stage),
+      enabled: typeof r.enabled === "boolean" ? r.enabled : true
+    });
+  }
+
   return {
     customerCancelEnabled,
-    cancelWindowMinutes,
     allowCancelAfterDispatch,
-    enabled: Boolean(obj.enabled),
-    chargeName,
-    chargeInr,
-    freeWindowMinutes,
-    postDispatchChargeInr,
-    postDispatchChargeName,
-    respectFreeWindowAfterDispatch
+    autoRefundOnCancel,
+    charges
   };
 }
 
 export function evaluateCustomerCancelWindow(
   policy: PrepaidCancellationPolicy,
-  input: { placedAt: string; status?: string | null; nowMs?: number }
+  input: { placedAt?: string; status?: string | null; nowMs?: number }
 ): CustomerCancelWindowCheck {
   const isPostDispatch = isPostDispatchCancelStatus(input.status);
   if (!policy.customerCancelEnabled) {
-    return {
-      allowed: false,
-      reason: "disabled",
-      isPostDispatch,
-      windowMinutes: policy.cancelWindowMinutes,
-      remainingMinutes: 0,
-      closesAtIso: null
-    };
+    return { allowed: false, reason: "disabled", isPostDispatch };
   }
-  if (isPostDispatch) {
-    if (!policy.allowCancelAfterDispatch) {
-      return {
-        allowed: false,
-        reason: "dispatched",
-        isPostDispatch: true,
-        windowMinutes: policy.cancelWindowMinutes,
-        remainingMinutes: 0,
-        closesAtIso: null
-      };
-    }
-    return {
-      allowed: true,
-      reason: "ok",
-      isPostDispatch: true,
-      windowMinutes: policy.cancelWindowMinutes,
-      remainingMinutes: null,
-      closesAtIso: null
-    };
+  if (isPostDispatch && !policy.allowCancelAfterDispatch) {
+    return { allowed: false, reason: "dispatched", isPostDispatch: true };
   }
-  const win = policy.cancelWindowMinutes;
-  if (!win || win <= 0) {
-    return {
-      allowed: true,
-      reason: "ok",
-      isPostDispatch: false,
-      windowMinutes: 0,
-      remainingMinutes: null,
-      closesAtIso: null
-    };
-  }
-  const placedMs = Date.parse(input.placedAt);
-  const nowMs = input.nowMs ?? Date.now();
-  if (!Number.isFinite(placedMs)) {
-    return { allowed: true, reason: "ok", isPostDispatch: false, windowMinutes: win, remainingMinutes: null, closesAtIso: null };
-  }
-  const closesMs = placedMs + win * 60_000;
-  const remainingMinutes = Math.max(0, Math.ceil((closesMs - nowMs) / 60_000));
-  const allowed = nowMs <= closesMs;
-  return {
-    allowed,
-    reason: allowed ? "ok" : "expired",
-    isPostDispatch: false,
-    windowMinutes: win,
-    remainingMinutes,
-    closesAtIso: new Date(closesMs).toISOString()
-  };
+  return { allowed: true, reason: "ok", isPostDispatch };
 }
 
 export function formatWindowDuration(minutes: number): string {
@@ -279,12 +251,7 @@ export function computeReturnWindowStatus(
 ): ReturnWindowCheck {
   const windowDays = Math.max(0, Math.round(Number(returnWindowDays) || 0));
   if (windowDays <= 0 || !deliveredAt) {
-    return {
-      eligible: false,
-      windowDays,
-      closesAtIso: null,
-      remainingDays: null
-    };
+    return { eligible: false, windowDays, closesAtIso: null, remainingDays: null };
   }
   const deliveredMs = Date.parse(deliveredAt);
   if (!Number.isFinite(deliveredMs)) {
@@ -304,7 +271,7 @@ export function computePrepaidCancellationQuote(
   policy: PrepaidCancellationPolicy,
   input: {
     paidAt?: string | null;
-    placedAt: string;
+    placedAt?: string;
     cancelledAt?: string | null;
     nowMs?: number;
     paidAmountInr: number;
@@ -312,43 +279,29 @@ export function computePrepaidCancellationQuote(
   }
 ): PrepaidCancellationQuote {
   const paidAmountInr = Math.max(0, Math.round((Number(input.paidAmountInr) || 0) * 100) / 100);
-  const anchorMs = Date.parse(input.paidAt || input.placedAt);
-  const endMs = input.cancelledAt ? Date.parse(input.cancelledAt) : (input.nowMs ?? Date.now());
-  const rawElapsedMinutes =
-    Number.isFinite(anchorMs) && Number.isFinite(endMs) ? Math.max(0, (endMs - anchorMs) / 60000) : 0;
-  const elapsedMinutes = Math.round(rawElapsedMinutes);
+  const stage = canonicalCancelStage(input.orderStatus);
   const isPostDispatch = isPostDispatchCancelStatus(input.orderStatus);
-  // Compare exact floating minutes against freeWindowMinutes so JS and SQL boundary math stay aligned.
-  const withinFreeWindow = policy.freeWindowMinutes > 0 && rawElapsedMinutes <= policy.freeWindowMinutes;
 
-  let rawFee = 0;
-  let chargeName = policy.chargeName || DEFAULT_PREPAID_CANCEL_POLICY.chargeName;
-
-  if (isPostDispatch) {
-    const hasDedicatedPostFee = policy.postDispatchChargeInr > 0;
-    const effectivePostFee = hasDedicatedPostFee
-      ? policy.postDispatchChargeInr
-      : (policy.enabled && policy.chargeInr > 0 ? policy.chargeInr : 0);
-    chargeName = hasDedicatedPostFee
-      ? policy.postDispatchChargeName || DEFAULT_PREPAID_CANCEL_POLICY.postDispatchChargeName
-      : chargeName;
-    if (effectivePostFee > 0 && (!policy.respectFreeWindowAfterDispatch || !withinFreeWindow)) {
-      rawFee = effectivePostFee;
-    }
-  } else {
-    const policyActive = policy.enabled && policy.chargeInr > 0;
-    rawFee = policyActive && !withinFreeWindow ? policy.chargeInr : 0;
-  }
+  const matchedCharges = (policy.charges ?? []).filter(
+    (rule) =>
+      rule.enabled &&
+      rule.amountInr > 0 &&
+      (rule.stage === "all" || rule.stage === stage || rule.stage === input.orderStatus)
+  );
+  const rawFee = matchedCharges.reduce((sum, rule) => sum + rule.amountInr, 0);
+  const chargeName =
+    matchedCharges.length > 0
+      ? matchedCharges.map((r) => r.label).join(" + ").slice(0, 180)
+      : "Cancellation Charge";
 
   const deductionInr = Math.min(paidAmountInr, Math.max(0, Math.round(rawFee * 100) / 100));
   const refundInr = Math.max(0, Math.round((paidAmountInr - deductionInr) * 100) / 100);
   return {
-    withinFreeWindow,
     isPostDispatch,
-    elapsedMinutes,
-    freeWindowMinutes: policy.freeWindowMinutes,
+    stage,
     chargeApplied: deductionInr > 0,
     chargeName,
+    matchedCharges,
     deductionInr,
     refundInr,
     paidAmountInr

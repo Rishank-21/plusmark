@@ -689,6 +689,14 @@ export async function cancelOwnOrder(orderId: string): Promise<Order> {
     }).catch(() => null);
   }
 
+  // If Admin enabled auto-refund on cancel and a pending refund exists, hit Razorpay automatically
+  if (result.refund_id && result.auto_refund_on_cancel !== false) {
+    await callBackendFunction<Row>("auto-refund", {
+      order_id: orderId,
+      guest_token: token
+    }).catch(() => null);
+  }
+
   const saved = await findOrderById(orderId);
   if (!saved) throw new AccountError("The cancellation was saved but could not be read back.");
   return saved;
