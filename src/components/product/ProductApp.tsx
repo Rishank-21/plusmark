@@ -39,6 +39,7 @@ import { productColours, swatchHexForColour } from "@/lib/product-colours";
 import { productPath, type ProductExploreLink } from "@/lib/product-urls";
 import { isCloudinaryPublicId, videoPoster, videoUrl } from "@/lib/media";
 import { trackStoreEvent } from "@/lib/analytics";
+import { setBuyNowItem } from "@/lib/buy-now";
 import { buildProductDetailContent } from "@/lib/product-details";
 import { isProductReviewsVisible } from "@/lib/storefront-flags";
 import { readJson, writeJson } from "@/lib/storage";
@@ -382,13 +383,18 @@ export function ProductApp({
       requestSize();
       return;
     }
+    if (then === "checkout") {
+      const buyNow = setBuyNowItem({ productId: product.slug, variantId: variant.id, colour, quantity });
+      if (!buyNow.ok) {
+        toast.push(buyNow.message, "error");
+        return;
+      }
+      router.push("/checkout?mode=buy-now");
+      return;
+    }
     const result = cart.add({ productId: product.slug, variantId: variant.id, colour, quantity });
     if (!result.ok) {
       toast.push(result.message, "error");
-      return;
-    }
-    if (then === "checkout") {
-      router.push("/checkout");
       return;
     }
     toast.push(result.message, "success");

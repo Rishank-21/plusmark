@@ -2,23 +2,27 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ChevronDown, Info, Plus, ShieldAlert, TriangleAlert, X } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, Info, Plus, ShieldAlert, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { OrderSummary } from "@/components/checkout/OrderSummary";
 import { CaptchaField } from "@/components/account/CaptchaField";
 import { PaymentStep, resolveCheckoutPaymentChoice, type PaymentChoice } from "@/components/checkout/PaymentStep";
 import { allLinesPriced, checkCoupon, clearDraft, localId, nextOrderReference, readDraft, writeDraft, type CheckoutDraft } from "@/components/checkout/cart-support";
 import { useLiveCoupons } from "@/components/checkout/coupon-store";
-import { useLiveShipping } from "@/components/checkout/shipping-store";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { CheckboxField, PhoneField, TextField } from "@/components/ui/Field";
+import { ProductImage } from "@/components/ui/ProductImage";
 import { EmptyState, Notice, Skeleton } from "@/components/ui/States";
 import { Breadcrumbs } from "@/components/ui/Nav";
+import { useCatalogRevision } from "@/lib/backend/use-catalog-revision";
+import { clearBuyNowItem, readBuyNowItem, resolveBuyNowView } from "@/lib/buy-now";
+import { resolveProductGallery } from "@/lib/catalog";
 import { DEMO_PRICING_LABEL, PRICES_ARE_LIVE, PRICES_INCLUDE_GST } from "@/lib/config";
 import { formatInr, variantLabel } from "@/lib/format";
 import { orderDetailHref } from "@/lib/order-links";
-import { computeTotals, gstBreakdownByRate, SHIPPING_METHODS } from "@/lib/pricing";
+import { productPath } from "@/lib/product-urls";
+import { computeTotals, gstBreakdownByRate } from "@/lib/pricing";
 import { formatPincodeHint, lookupPincode, type PincodePlace } from "@/lib/pincode";
 import { validateEmail, validateName, validatePhone, validatePincode } from "@/lib/validation";
 import { startRazorpayCheckout } from "@/lib/payments/razorpay-checkout";
@@ -33,7 +37,7 @@ import { requireSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useCart } from "@/state/cart";
 import { useSession } from "@/state/session";
 import { useToast } from "@/state/toast";
-import type { AddressBookEntry, Coupon, Order, ShippingMethod } from "@/types";
+import type { AddressBookEntry, CartLine, Coupon, Order, ShippingMethod } from "@/types";
 
 interface CheckoutFields {
   fullName: string;
@@ -99,6 +103,40 @@ export function CheckoutFlow() {
   const session = useSession();
   const toast = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isBuyNow = searchParams.get("mode") === "buy-now";
+  const catalogRevision = useCatalogRevision();
+
+  const [buyNowLine, setBuyNowLine] = useState<CartLine | null>(null);
+  const [buyNowHydrated, setBuyNowHydrated] = useState(false);
+  const [buyNowCoupon, setBuyNowCoupon] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isBuyNow) {
+      setBuyNowLine(null);
+      setBuyNowCoupon(null);
+      setBuyNowHydrated(true);
+      return;
+    }
+    setBuyNowLine(readBuyNowItem());
+    setBuyNowHydrated(true);
+  }, [isBuyNow]);
+
+  const buyNowView = useMemo(
+    () => (isBuyNow ? resolveBuyNowView(buyNowLine) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isBuyNow, buyNowLine, catalogRevision]
+  );
+  const checkoutViews = useMemo(
+    () => (isBuyNow ? (buyNowView ? [buyNowView] : []) : cart.views),
+    [isBuyNow, buyNowView, cart.views]
+  );
+  const checkoutCount = useMemo(
+    () => checkoutViews.reduce((sum, line) => sum + line.quantity, 0),
+    [checkoutViews]
+  );
+  const checkoutCoupon = isBuyNow ? buyNowCoupon : cart.couponCode;
+  const checkoutReady = isBuyNow ? buyNowHydrated && cart.hydrated : cart.hydrated;
 
   const [fields, setFields] = useState<CheckoutFields>(EMPTY_FIELDS);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -124,13 +162,12 @@ export function CheckoutFlow() {
   const checkoutTrackedRef = useRef(false);
 
   useEffect(() => {
-    if (checkoutTrackedRef.current || !cart.hydrated || cart.lines.length === 0) return;
+    if (checkoutTrackedRef.current || !checkoutReady || checkoutViews.length === 0) return;
     checkoutTrackedRef.current = true;
-    trackStoreEvent({ eventType: "begin_checkout", path: "/checkout", quantity: cart.count });
-  }, [cart.hydrated, cart.lines.length, cart.count]);
+    trackStoreEvent({ eventType: "begin_checkout", path: isBuyNow ? "/checkout?mode=buy-now" : "/checkout", quantity: checkoutCount });
+  }, [checkoutReady, checkoutViews.length, checkoutCount, isBuyNow]);
 
   const couponFeed = useLiveCoupons();
-  const shippingFeed = useLiveShipping();
   const online = {
     enabled: isSupabaseConfigured,
     reason: "Online payment is not available on this deployment. Cash on delivery is still available."
@@ -142,11 +179,6 @@ export function CheckoutFlow() {
     const list = session.account?.addresses ?? [];
     return list.find((entry) => entry.isDefaultShipping) ?? list[0] ?? null;
   }, [session.account]);
-
-  const dispatchOptions = useMemo<ShippingMethod[]>(
-    () => (shippingFeed.state === "ready" ? shippingFeed.methods : SHIPPING_METHODS).filter((method) => method.available),
-    [shippingFeed.state, shippingFeed.methods]
-  );
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -229,7 +261,7 @@ export function CheckoutFlow() {
   }, [fields]);
 
   useEffect(() => {
-    if (!cart.hydrated) return;
+    if (isBuyNow || !cart.hydrated) return;
     if (cart.lines.length === 0) {
       setRecovery(readDraft());
       return;
@@ -241,7 +273,7 @@ export function CheckoutFlow() {
       contact: { email: "", fullName: "", phone: "" },
       shippingMethodId: cart.shippingMethod.id
     });
-  }, [cart.hydrated, cart.lines, cart.shippingMethod.id]);
+  }, [isBuyNow, cart.hydrated, cart.lines, cart.shippingMethod.id]);
 
   useEffect(() => {
     if (!placedReference) return;
@@ -283,23 +315,23 @@ export function CheckoutFlow() {
   }, [fields.pincode, useSaved]);
 
   const coupon = useMemo(() => {
-    if (!cart.couponCode) return null;
-    const check = checkCoupon(cart.couponCode);
+    if (!checkoutCoupon) return null;
+    const check = checkCoupon(checkoutCoupon);
     return check.kind === "valid" ? check.coupon : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart.couponCode, couponFeed.coupons]);
+  }, [checkoutCoupon, couponFeed.coupons]);
 
   const estimate = useMemo(
-    () => computeTotals({ lines: cart.views, coupon, shippingMethod: cart.shippingMethod }),
-    [cart.views, coupon, cart.shippingMethod]
+    () => computeTotals({ lines: checkoutViews, coupon, shippingMethod: cart.shippingMethod }),
+    [checkoutViews, coupon, cart.shippingMethod]
   );
 
-  // The server prices the cart for the delivery state and payment method; the estimate is the fallback.
+  // The server prices the checkout lines for the delivery state and payment method; the estimate is the fallback.
   const deliveryState = (useSaved ? savedAddress?.state : fields.state)?.trim() || null;
   const quoteEmail = (signedIn ? accountEmail : fields.email).trim().toLowerCase() || null;
   const { quote } = useServerQuote({
-    views: cart.views,
-    couponCode: cart.couponCode,
+    views: checkoutViews,
+    couponCode: checkoutCoupon,
     state: deliveryState,
     email: quoteEmail,
     paymentMethod: payment === "razorpay" ? "razorpay" : "cod"
@@ -307,8 +339,8 @@ export function CheckoutFlow() {
   const totals = quote?.totals ?? estimate;
 
   const estimateRows = useMemo(
-    () => gstBreakdownByRate({ lines: cart.views, discountInr: totals.discountInr }),
-    [cart.views, totals.discountInr]
+    () => gstBreakdownByRate({ lines: checkoutViews, discountInr: totals.discountInr }),
+    [checkoutViews, totals.discountInr]
   );
   const gstRows = quote?.gstRows ?? estimateRows;
   const summaryShipping: ShippingMethod = quote
@@ -322,7 +354,7 @@ export function CheckoutFlow() {
     ? ({ code: quote.coupon.code, description: "" } as unknown as Coupon)
     : coupon;
 
-  const priced = allLinesPriced(cart.views);
+  const priced = allLinesPriced(checkoutViews);
 
   const onlineBlockedReason = !online.enabled
     ? online.reason
@@ -490,7 +522,7 @@ export function CheckoutFlow() {
         status: payment === "razorpay" ? "payment_pending" : "confirmed",
         paymentStatus: payment === "razorpay" ? "pending" : "unpaid",
         paymentMethod: payment === "razorpay" ? "razorpay" : "cod_placeholder",
-        lines: cart.views.flatMap((line) => {
+        lines: checkoutViews.flatMap((line) => {
           if (!line.variant || line.variant.priceInr === null || line.lineTotalInr === null) return [];
           return [
             {
@@ -511,7 +543,7 @@ export function CheckoutFlow() {
         shippingAddress: shipAddress,
         billingAddress: billAddress,
         shipment: null,
-        couponCode: cart.couponCode,
+        couponCode: checkoutCoupon,
         shippingMethodId: cart.shippingMethod.id,
         isDemo: !isSupabaseConfigured
       };
@@ -539,9 +571,14 @@ export function CheckoutFlow() {
         });
       }
 
-      clearDraft();
       clearFieldsDraft();
-      cart.clear();
+      if (isBuyNow) {
+        clearBuyNowItem();
+        setBuyNowCoupon(null);
+      } else {
+        clearDraft();
+        cart.clear();
+      }
       cart.rememberPlacedOrder(placed.id);
 
       if (payment === "razorpay") {
@@ -593,13 +630,35 @@ export function CheckoutFlow() {
     }
   };
 
-  if (!cart.hydrated) return <CheckoutSkeleton />;
+  if (!checkoutReady) return <CheckoutSkeleton />;
 
   if (placedReference) return <PlacedPanel reference={placedReference} signedIn={signedIn} email={fields.email.trim().toLowerCase()} />;
 
   if (openingPayment) return <OpeningPaymentPanel order={openingPayment} />;
 
-  if (cart.views.length === 0) {
+  if (checkoutViews.length === 0) {
+    if (isBuyNow) {
+      return (
+        <div className="pm-shell py-2xl lg:py-3xl">
+          <Breadcrumbs trail={[{ label: "Home", href: "/" }, { label: "Checkout" }]} />
+          <h1 className="mt-md font-display text-h1 font-extrabold text-ink">Buy Now checkout</h1>
+          <div className="mt-2xl flex flex-col items-start gap-4">
+            <EmptyState
+              title="No Buy Now item is selected"
+              body="Pick a product size and tap Buy Now to check out just that item without touching your saved cart."
+              action={{ label: "Browse the catalogue", href: "/shop" }}
+              icon={<Info className="size-6" aria-hidden />}
+            />
+            {cart.count > 0 && (
+              <ButtonLink href="/checkout" variant="secondary" className="rounded-full">
+                Checkout your saved cart ({cart.count} {cart.count === 1 ? "item" : "items"})
+              </ButtonLink>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     if (recovery && recovery.lines.length > 0) {
       return (
         <div className="pm-shell py-2xl lg:py-3xl">
@@ -665,13 +724,12 @@ export function CheckoutFlow() {
               </ButtonLink>
             </div>
           </Notice>
-          <OrderSummary lines={cart.views} totals={totals} shippingMethod={summaryShipping} coupon={summaryCoupon} gstRows={gstRows} taxNote={quote?.taxNote} />
+          <OrderSummary lines={checkoutViews} totals={totals} shippingMethod={summaryShipping} coupon={summaryCoupon} gstRows={gstRows} taxNote={quote?.taxNote} />
         </div>
       </div>
     );
   }
 
-  const selectedDispatch = cart.shippingMethod;
   const goodsPayable =
     totals.subtotalInr !== null
       ? Math.max(0, totals.subtotalInr - totals.discountInr) + (PRICES_INCLUDE_GST ? 0 : totals.gstInr)
@@ -680,28 +738,80 @@ export function CheckoutFlow() {
   const totalLabel =
     totals.totalInr === null
       ? goodsPayable !== null
-        ? `${formatInr(goodsPayable)} + freight`
+        ? `${formatInr(goodsPayable)} + delivery`
         : "To be confirmed"
       : formatInr(totals.totalInr);
   const placeLabel =
     buttonAmount !== null
       ? payment === "razorpay"
-        ? `Pay ${formatInr(buttonAmount)} online`
+        ? `Pay ${formatInr(buttonAmount)} via Razorpay`
         : `Place order · ${formatInr(buttonAmount)}`
       : payment === "razorpay"
-        ? "Pay online"
+        ? "Pay via Razorpay"
         : "Place order";
+
+  const buyNowGallery = buyNowView ? resolveProductGallery(buyNowView.product) : [];
 
   return (
     <div className="pm-shell py-2xl pb-0 lg:py-3xl">
-      <Breadcrumbs trail={[{ label: "Home", href: "/" }, { label: "Cart", href: "/cart" }, { label: "Checkout" }]} />
+      <Breadcrumbs
+        trail={
+          isBuyNow && buyNowView
+            ? [
+                { label: "Home", href: "/" },
+                { label: buyNowView.product.name, href: productPath(buyNowView.product.slug) },
+                { label: "Buy Now checkout" }
+              ]
+            : [{ label: "Home", href: "/" }, { label: "Cart", href: "/cart" }, { label: "Checkout" }]
+        }
+      />
 
       <header className="mt-md flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-h1 font-extrabold text-ink">Checkout</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="font-display text-h1 font-extrabold text-ink">
+            {isBuyNow ? "Buy Now checkout" : "Checkout"}
+          </h1>
+          {isBuyNow && cart.count > 0 && (
+            <p className="text-caption text-muted">
+              Only this item is billed now — your saved cart ({cart.count} {cart.count === 1 ? "item" : "items"}) stays safe.{" "}
+              <Link href="/checkout" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+                Checkout full cart instead
+              </Link>
+            </p>
+          )}
+        </div>
         <p className="tabular text-caption text-muted">
-          {cart.count} {cart.count === 1 ? "unit" : "units"} · {formatInr(totals.subtotalInr ?? 0)} of goods
+          {checkoutCount} {checkoutCount === 1 ? "unit" : "units"} · {formatInr(totals.subtotalInr ?? 0)} of goods
         </p>
       </header>
+
+      {isBuyNow && buyNowView && buyNowView.variant && (
+        <div className="mt-5 flex items-center gap-4 rounded-2xl border border-line bg-surface p-3.5 sm:p-4">
+          <div className="size-16 shrink-0 overflow-hidden rounded-xl bg-subtle/60 sm:size-20">
+            <ProductImage
+              asset={buyNowGallery[0] ?? null}
+              name={buyNowView.product.name}
+              categoryId={buyNowView.product.categoryId}
+              sizes="80px"
+              className="size-full object-contain p-1"
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="navy">Buy Now item</Badge>
+              <span className="truncate text-body-sm font-semibold text-ink">{buyNowView.product.name}</span>
+            </div>
+            <p className="mt-1 text-caption text-muted">
+              {variantLabel(buyNowView.variant)}
+              {buyNowView.colour ? ` · ${buyNowView.colour}` : ""}
+              {` · Qty ${buyNowView.quantity}`}
+            </p>
+          </div>
+          <p className="shrink-0 tabular text-body-sm font-bold text-ink">
+            {buyNowView.lineTotalInr !== null ? formatInr(buyNowView.lineTotalInr) : "On request"}
+          </p>
+        </div>
+      )}
 
       <details className="group mt-lg rounded-2xl bg-subtle/45 lg:hidden">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-body-sm">
@@ -713,7 +823,7 @@ export function CheckoutFlow() {
         </summary>
         <div className="p-2 pt-0">
           <OrderSummary
-            lines={cart.views}
+            lines={checkoutViews}
             totals={totals}
             shippingMethod={summaryShipping}
             coupon={summaryCoupon}
@@ -721,9 +831,15 @@ export function CheckoutFlow() {
             taxNote={quote?.taxNote}
             heading="Your order"
           >
-            <ButtonLink href="/cart" variant="secondary" fullWidth className="rounded-full">
-              Edit the cart
-            </ButtonLink>
+            {isBuyNow && buyNowView ? (
+              <ButtonLink href={productPath(buyNowView.product.slug)} variant="secondary" fullWidth className="rounded-full">
+                Back to product
+              </ButtonLink>
+            ) : (
+              <ButtonLink href="/cart" variant="secondary" fullWidth className="rounded-full">
+                Edit the cart
+              </ButtonLink>
+            )}
           </OrderSummary>
         </div>
       </details>
@@ -1013,20 +1129,20 @@ export function CheckoutFlow() {
 
           <section aria-labelledby="checkout-offers" className="flex flex-col gap-4 rounded-2xl bg-subtle/40 p-5 sm:p-6">
             <h2 id="checkout-offers" className="font-display text-h3 font-extrabold text-ink">
-              2. Coupons &amp; dispatch
+              2. Coupon code
             </h2>
 
             <div className="flex flex-col gap-2">
               <span className="text-caption font-semibold text-ink">Apply coupon code</span>
               <CouponControl
-                appliedCode={cart.couponCode}
+                appliedCode={checkoutCoupon}
                 totals={totals}
                 status={quote?.coupon ?? null}
                 availableCoupons={couponFeed.coupons}
                 subtotalInr={totals.subtotalInr}
                 validate={async (code) => {
                   const result = await quoteCart({
-                    lines: quoteLinesFrom(cart.views),
+                    lines: quoteLinesFrom(checkoutViews),
                     couponCode: code,
                     state: deliveryState,
                     email: quoteEmail,
@@ -1038,42 +1154,22 @@ export function CheckoutFlow() {
                     : { ok: false, message: result.coupon?.message ?? "That code is not valid." };
                 }}
                 onApply={(code) => {
-                  cart.setCoupon(code);
+                  if (isBuyNow) {
+                    setBuyNowCoupon(code.trim().toUpperCase());
+                  } else {
+                    cart.setCoupon(code);
+                  }
                   toast.push(`${code} applied.`, "success");
                 }}
                 onClear={() => {
-                  cart.clearCoupon();
+                  if (isBuyNow) {
+                    setBuyNowCoupon(null);
+                  } else {
+                    cart.clearCoupon();
+                  }
                   toast.push("Coupon removed.", "info");
                 }}
               />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="checkout-dispatch" className="text-caption font-semibold text-ink">
-                Delivery option
-              </label>
-              <select
-                id="checkout-dispatch"
-                value={selectedDispatch.id}
-                onChange={(event) => {
-                  const method = dispatchOptions.find((option) => option.id === event.target.value);
-                  if (method) cart.setShippingMethod(method);
-                }}
-                className="h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-body-sm text-ink transition-colors hover:border-ink/45 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
-              >
-                {dispatchOptions.map((method) => (
-                  <option key={method.id} value={method.id}>
-                    {method.name}
-                  </option>
-                ))}
-              </select>
-              <p className="text-caption text-muted">
-                {selectedDispatch.priceInr === null
-                  ? "Freight is confirmed on the invoice."
-                  : selectedDispatch.priceInr === 0
-                    ? "No delivery charge."
-                    : `${formatInr(selectedDispatch.priceInr)} delivery charge.`}
-              </p>
             </div>
           </section>
 
@@ -1111,7 +1207,7 @@ export function CheckoutFlow() {
 
         <aside className="hidden lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:block">
           <OrderSummary
-            lines={cart.views}
+            lines={checkoutViews}
             totals={totals}
             shippingMethod={summaryShipping}
             coupon={summaryCoupon}
@@ -1122,10 +1218,22 @@ export function CheckoutFlow() {
             <Button type="submit" form="checkout-form" size="lg" fullWidth loading={placing} disabled={placing} className="rounded-full">
               {placing ? (payment === "razorpay" ? "Opening Razorpay…" : "Placing the order…") : placeLabel}
             </Button>
+            {payment === "razorpay" && onlineReady && (
+              <p className="flex items-center justify-center gap-1.5 text-caption font-medium text-emerald-800 dark:text-emerald-300">
+                <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
+                Secure payment via Razorpay
+              </p>
+            )}
             <TermsNote />
-            <ButtonLink href="/cart" variant="secondary" fullWidth className="rounded-full">
-              Edit the cart
-            </ButtonLink>
+            {isBuyNow && buyNowView ? (
+              <ButtonLink href={productPath(buyNowView.product.slug)} variant="secondary" fullWidth className="rounded-full">
+                Back to product
+              </ButtonLink>
+            ) : (
+              <ButtonLink href="/cart" variant="secondary" fullWidth className="rounded-full">
+                Edit the cart
+              </ButtonLink>
+            )}
           </OrderSummary>
         </aside>
       </div>
@@ -1137,10 +1245,16 @@ export function CheckoutFlow() {
             <span className="tabular text-h4 font-bold text-ink">{totalLabel}</span>
           </div>
           <Button type="submit" form="checkout-form" size="lg" loading={placing} disabled={placing} className="min-w-40 rounded-full">
-            {placing ? "Placing…" : placeLabel}
+            {placing ? (payment === "razorpay" ? "Opening…" : "Placing…") : placeLabel}
           </Button>
         </div>
-        <p className="mt-1.5 text-[0.6875rem] leading-snug text-muted">
+        {payment === "razorpay" && onlineReady && (
+          <p className="mt-1.5 flex items-center gap-1 text-[0.6875rem] font-medium text-emerald-800 dark:text-emerald-300">
+            <ShieldCheck className="size-3 shrink-0" aria-hidden />
+            Secure payment via Razorpay
+          </p>
+        )}
+        <p className="mt-1 text-[0.6875rem] leading-snug text-muted">
           By placing this order you agree to our{" "}
           <Link href="/policies/terms" className="underline underline-offset-2 hover:text-ink">Terms</Link> and{" "}
           <Link href="/policies/privacy" className="underline underline-offset-2 hover:text-ink">Privacy Policy</Link>.

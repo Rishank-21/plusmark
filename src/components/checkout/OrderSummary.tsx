@@ -127,34 +127,33 @@ export function OrderSummary({
           </div>
         )}
 
-        <SummaryRow label={`Freight — ${shippingMethod.name}`}>
-          {shippingMethod.priceInr === null ? (
-            <span className="text-right text-caption font-medium text-warning">To be confirmed</span>
-          ) : (
-            <span className="tabular text-body-sm font-medium text-ink">
-              {shippingMethod.priceInr === 0 ? "No charge" : formatInr(shippingMethod.priceInr)}
-            </span>
-          )}
-        </SummaryRow>
-        {shippingMethod.priceInr === null && (
-          <p className="pb-1 text-caption leading-relaxed text-muted">
-            Freight for {shippingMethod.name.toLowerCase()} is not configured yet, so no amount is shown. Plusmark
-            confirms it on the invoice once the pincode and load are fixed.
-          </p>
-        )}
-
-        <div className="mt-1 flex items-baseline justify-between gap-4 rounded-xl bg-subtle/70 px-4 py-3">
-          <dt className="text-body font-semibold text-ink">Total</dt>
-          <dd>
-            {totals.totalInr === null ? (
-              <span className="text-body-sm font-medium text-muted">
-                {linesUnpriced ? "Price on request" : freightPending ? "Confirmed with freight" : "To be confirmed"}
-              </span>
+          <SummaryRow label={shippingMethod.name.includes("cash on delivery fee") ? "Delivery (+ COD fee)" : "Delivery"}>
+            {shippingMethod.priceInr === null ? (
+              <span className="text-right text-caption font-medium text-warning">To be confirmed</span>
             ) : (
-              <span className="tabular font-display text-price font-bold text-ink">{formatInr(totals.totalInr)}</span>
+              <span className="tabular text-body-sm font-medium text-ink">
+                {shippingMethod.priceInr === 0 ? "No charge" : formatInr(shippingMethod.priceInr)}
+              </span>
             )}
-          </dd>
-        </div>
+          </SummaryRow>
+          {shippingMethod.priceInr === null && (
+            <p className="pb-1 text-caption leading-relaxed text-muted">
+              Delivery charge is confirmed on the invoice once the pincode and load are fixed.
+            </p>
+          )}
+
+          <div className="mt-1 flex items-baseline justify-between gap-4 rounded-xl bg-subtle/70 px-4 py-3">
+            <dt className="text-body font-semibold text-ink">Total</dt>
+            <dd>
+              {totals.totalInr === null ? (
+                <span className="text-body-sm font-medium text-muted">
+                  {linesUnpriced ? "Price on request" : freightPending ? "Confirmed with freight" : "To be confirmed"}
+                </span>
+              ) : (
+                <span className="tabular font-display text-price font-bold text-ink">{formatInr(totals.totalInr)}</span>
+              )}
+            </dd>
+          </div>
       </dl>
 
       {totals.subtotalInr !== null && (

@@ -11,6 +11,7 @@ import { SizeSelector } from "@/components/commerce/SizeSelector";
 import { ColourSelector } from "@/components/commerce/ColourSelector";
 import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { PriceRange } from "@/components/ui/Price";
+import { setBuyNowItem } from "@/lib/buy-now";
 import { productColours } from "@/lib/product-colours";
 import { productPath } from "@/lib/product-urls";
 import { useCart } from "@/state/cart";
@@ -40,11 +41,11 @@ export function QuickView({ product, open, onClose }: { product: Product | null;
     choice && choice.slug === product.slug
       ? choice
       : {
-          slug: product.slug,
-          variantId: defaultVar?.id ?? null,
-          colour: colours[0] ?? null,
-          quantity: product.minimumOrderQuantity > 1 ? product.minimumOrderQuantity : 1
-        };
+        slug: product.slug,
+        variantId: defaultVar?.id ?? null,
+        colour: colours[0] ?? null,
+        quantity: product.minimumOrderQuantity > 1 ? product.minimumOrderQuantity : 1
+      };
   const selected: Variant | null = product.variants.find((v) => v.id === current.variantId) ?? null;
   const isOnRequest = product.enquiryOnly || !selected || selected.priceInr === null || selected.priceMode === "on_request";
   const resolvedGallery = resolveProductGallery(product, selected, current.colour);
@@ -112,14 +113,15 @@ export function QuickView({ product, open, onClose }: { product: Product | null;
                   disabled={!selected}
                   onClick={() => {
                     if (!selected) return;
-                    const result = cart.add({ productId: product.slug, variantId: selected.id, colour: current.colour, quantity: current.quantity });
-                    if (!result.ok) {
-                      toast.push(result.message, "error");
-                      return;
+                      const buyNow = setBuyNowItem({ productId: product.slug, variantId: selected.id, colour: current.colour, quantity: current.quantity });
+                      if (!buyNow.ok) {
+                        toast.push(buyNow.message, "error");
+                        return;
+                      }
+                      onClose();
+                      router.push("/checkout?mode=buy-now");
                     }
-                    onClose();
-                    router.push("/checkout");
-                  }}
+                  }
                 >
                   Buy Now
                 </Button>

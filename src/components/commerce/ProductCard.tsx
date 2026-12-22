@@ -8,6 +8,7 @@ import { QuickView } from "@/components/commerce/QuickView";
 import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
 import { PriceRange } from "@/components/ui/Price";
 import { ProductImage } from "@/components/ui/ProductImage";
+import { setBuyNowItem } from "@/lib/buy-now";
 import { getSeries, resolveProductGallery } from "@/lib/catalog";
 import { classNames, variantLabel } from "@/lib/format";
 import { productColours, swatchHexForColour } from "@/lib/product-colours";
@@ -108,6 +109,19 @@ export function ProductCard({
 
   const handleAction = (mode: "drawer" | "checkout") => {
     if (!activeVariant) return;
+    if (mode === "checkout") {
+      const buyNow = setBuyNowItem({
+        productId: product.slug,
+        variantId: activeVariant.id,
+        ...(chosenColour ? { colour: chosenColour } : {})
+      });
+      if (!buyNow.ok) {
+        toast.push(buyNow.message, "error");
+        return;
+      }
+      router.push("/checkout?mode=buy-now");
+      return;
+    }
     const result = cart.add({
       productId: product.slug,
       variantId: activeVariant.id,
@@ -115,10 +129,6 @@ export function ProductCard({
     });
     if (!result.ok) {
       toast.push(result.message, "error");
-      return;
-    }
-    if (mode === "checkout") {
-      router.push("/checkout");
       return;
     }
     toast.push(result.message, "success");
