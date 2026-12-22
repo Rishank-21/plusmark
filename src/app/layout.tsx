@@ -30,7 +30,9 @@ const serif = Cormorant_Garamond({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
-  const siteSeo = await ensureSiteSeoConfig().catch(() => null);
+  const isAdminSurface =
+    (process.env.NEXT_PUBLIC_APP_SURFACE ?? process.env.APP_SURFACE ?? "").trim().toLowerCase() === "admin";
+  const siteSeo = isAdminSurface ? null : await ensureSiteSeoConfig().catch(() => null);
   const baseKeywords = [
     "white boards",
     "chalk boards",
