@@ -6,8 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Info, Plus, ShieldAlert, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { OrderSummary } from "@/components/checkout/OrderSummary";
 import { CaptchaField } from "@/components/account/CaptchaField";
-import { PaymentStep, RazorpayTrustBadge, resolveCheckoutPaymentChoice, type PaymentChoice } from "@/components/checkout/PaymentStep";
-import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
+import { PaymentStep, resolveCheckoutPaymentChoice, type PaymentChoice } from "@/components/checkout/PaymentStep";
 import { allLinesPriced, checkCoupon, clearDraft, localId, nextOrderReference, readDraft, writeDraft, type CheckoutDraft } from "@/components/checkout/cart-support";
 import { useLiveCoupons } from "@/components/checkout/coupon-store";
 import { Badge } from "@/components/ui/Badge";
@@ -105,7 +104,6 @@ export function CheckoutFlow() {
   const toast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { surfaceIsDark } = useStorefrontTheme();
   const isBuyNow = searchParams.get("mode") === "buy-now";
   const catalogRevision = useCatalogRevision();
 
@@ -1221,25 +1219,10 @@ export function CheckoutFlow() {
               {placing ? (payment === "razorpay" ? "Opening Razorpay…" : "Placing the order…") : placeLabel}
             </Button>
             {payment === "razorpay" && onlineReady && (
-              <div
-                className={
-                  surfaceIsDark
-                    ? "flex flex-col items-center gap-2 rounded-xl border border-[#3395FF]/40 bg-[#0B1F3F] px-3 py-2.5"
-                    : "flex flex-col items-center gap-2 rounded-xl border border-[#BFDBFE] bg-white px-3 py-2.5 shadow-sm"
-                }
-              >
-                <p
-                  className={
-                    surfaceIsDark
-                      ? "flex items-center justify-center gap-1.5 text-caption font-bold text-white"
-                      : "flex items-center justify-center gap-1.5 text-caption font-bold text-[#072654]"
-                  }
-                >
-                  <ShieldCheck className="size-4 shrink-0 text-[#3395FF]" aria-hidden />
-                  Secure payment via Razorpay
-                </p>
-                <RazorpayTrustBadge className="h-9 w-auto" />
-              </div>
+              <p className="flex items-center justify-center gap-1.5 text-caption font-medium text-ink">
+                <ShieldCheck className="size-3.5 shrink-0 text-ink" aria-hidden />
+                Secure payment via Razorpay
+              </p>
             )}
             <TermsNote />
             {isBuyNow && buyNowView ? (
@@ -1266,19 +1249,10 @@ export function CheckoutFlow() {
           </Button>
         </div>
         {payment === "razorpay" && onlineReady && (
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <p
-              className={
-                surfaceIsDark
-                  ? "flex items-center gap-1.5 text-[0.75rem] font-bold text-white"
-                  : "flex items-center gap-1.5 text-[0.75rem] font-bold text-[#072654]"
-              }
-            >
-              <ShieldCheck className="size-3.5 shrink-0 text-[#3395FF]" aria-hidden />
-              Secure payment via Razorpay
-            </p>
-            <RazorpayTrustBadge className="h-7 w-auto" />
-          </div>
+          <p className="mt-1.5 flex items-center gap-1.5 text-[0.75rem] font-medium text-ink">
+            <ShieldCheck className="size-3.5 shrink-0 text-ink" aria-hidden />
+            Secure payment via Razorpay
+          </p>
         )}
         <p className="mt-1 text-[0.6875rem] leading-snug text-muted">
           By placing this order you agree to our{" "}
