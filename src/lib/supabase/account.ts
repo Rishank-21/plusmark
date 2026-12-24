@@ -1,7 +1,8 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { requireSupabaseBrowserClient, BackendNotConfiguredError } from "./client";
 import { normaliseMobile, validateAddress, validateName, validatePhone } from "@/lib/validation";
-import type { AddressBookEntry, CustomerAccount, Order, OrderLine } from "@/types";
+import { resolveCancelledFromStatus } from "@/lib/storefront-flags";
+import type { AddressBookEntry, CustomerAccount, Order, OrderLine, OrderStatus, ShipmentEvent } from "@/types";
 
 export class AccountError extends Error {
   field?: string;
@@ -549,6 +550,11 @@ export function orderFromPayload(payload: Row): Order {
   const shipping = Number(o.shipping_inr ?? 0) + Number(o.cod_fee_inr ?? 0);
   const first = shipments[0];
   const cancelEvent = [...events].reverse().find((e) => e.status === "cancelled");
+  const mappedEvents: ShipmentEvent[] = events
+    .filter((e) => e.status)
+    .map((e) => ({ at: e.at, status: e.status as OrderStatus, note: e.note ?? e.title, location: null }));
+  const cancelledFromStatus =
+    o.status === "cancelled" ? (resolveCancelledFromStatus(mappedEvents) as OrderStatus | null) : null;
   const lines: OrderLine[] = items.map((item) => {
     const itemOpts = item.options && typeof item.options === "object" ? (item.options as Record<string, unknown>) : null;
     const colour =
@@ -611,11 +617,11 @@ export function orderFromPayload(payload: Row): Order {
               activity: String(cp.activity ?? cp.status ?? "Scan update")
             }))
           : [],
-        events: events
-          .filter((e) => e.status)
-          .map((e) => ({ at: e.at, status: e.status, note: e.note ?? e.title, location: null }))
+        events: mappedEvents
       }
       : null,
+    events: mappedEvents,
+    cancelledFromStatus,
     couponCode: o.coupon_code ?? null,
     invoiceNumber: o.invoice_number ?? null,
     trackingUrl: first?.tracking_url ?? null,

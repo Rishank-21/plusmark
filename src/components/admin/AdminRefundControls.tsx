@@ -21,6 +21,8 @@ export interface RefundOrderContext {
   order_number: string;
   email?: string | null;
   status: string;
+  /** Exact order stage at cancellation (e.g. `ready_to_dispatch`, `packed`, `dispatched`) so fee rules match SQL & Storefront identically. */
+  effectiveCancelStage?: string | null;
   payment_method: string;
   payment_status: string;
   placed_at: string;
@@ -70,7 +72,7 @@ export function RefundRulesInfoBox({
           placedAt: orderContext.placed_at,
           cancelledAt: orderContext.cancelled_at,
           paidAmountInr: remaining,
-          orderStatus: orderContext.status
+          orderStatus: orderContext.effectiveCancelStage ?? orderContext.status
         })
       : null;
 
@@ -271,7 +273,7 @@ export function AdminRefundDialog({
     placedAt: order.placed_at,
     cancelledAt: order.cancelled_at,
     paidAmountInr: remainingBalance,
-    orderStatus: order.status
+    orderStatus: order.effectiveCancelStage ?? order.status
   });
 
   const handleSubmit = async (e: React.FormEvent) => {

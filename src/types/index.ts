@@ -304,6 +304,8 @@ export interface Order {
   shippingAddress: AddressBookEntry;
   billingAddress: AddressBookEntry;
   shipment: Shipment | null;
+  events?: ShipmentEvent[];
+  cancelledFromStatus?: OrderStatus | null;
   couponCode: string | null;
   invoiceNumber?: string | null;
   trackingUrl?: string | null;

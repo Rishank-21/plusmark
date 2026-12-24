@@ -94,10 +94,13 @@ export const STATUS_ICON_NAME: Record<OrderStatus, string> = {
  * evidence are shown as "not recorded" instead of being guessed.
  */
 export function buildTimeline(order: Order): TimelineStep[] {
-  const events = [...(order.shipment?.events ?? [])].sort(
+  const sourceEvents = order.events && order.events.length > 0 ? order.events : (order.shipment?.events ?? []);
+  const events = [...sourceEvents].sort(
     (a, b) => new Date(a.at).getTime() - new Date(b.at).getTime()
   );
-  const reachedRank = FLOW_RANK[order.status];
+  const effectiveStatus: OrderStatus =
+    order.status === "cancelled" && order.cancelledFromStatus ? order.cancelledFromStatus : order.status;
+  const reachedRank = FLOW_RANK[effectiveStatus];
   const branch = BRANCHES[order.status];
   const isForwardFlow =
     FLOW.some((s) => s.status === order.status) ||
@@ -113,12 +116,17 @@ export function buildTimeline(order: Order): TimelineStep[] {
     );
     const isPackingStage = ["ready_to_pack", "packed", "processing", "ready_to_dispatch"].includes(order.status);
     const isCurrent = isForwardFlow && (stage.status === "ready_to_dispatch" ? isPackingStage : order.status === stage.status);
+    const packingStatus = isPackingStage ? order.status : (event?.status ?? null);
     const packingLabel =
-      stage.status === "ready_to_dispatch" && order.status === "ready_to_pack"
+      stage.status === "ready_to_dispatch" && packingStatus === "ready_to_pack"
         ? "Ready to pack"
-        : stage.status === "ready_to_dispatch" && order.status === "packed"
+        : stage.status === "ready_to_dispatch" && packingStatus === "packed"
           ? "Packed"
-          : stage.label;
+          : stage.status === "ready_to_dispatch" && packingStatus === "processing"
+            ? "Processing"
+            : stage.status === "ready_to_dispatch" && packingStatus === "ready_to_dispatch"
+              ? "Ready to dispatch"
+              : stage.label;
     const completeByStatus = isForwardFlow && reachedRank > index;
     const state: StepState = event
       ? isCurrent
@@ -129,7 +137,7 @@ export function buildTimeline(order: Order): TimelineStep[] {
         : completeByStatus
           ? "complete"
           : branch
-            ? stage.status === "placed"
+            ? stage.status === "placed" || (order.status === "cancelled" && reachedRank > index)
               ? "complete"
               : "not_recorded"
             : "upcoming";
@@ -161,9 +169,9 @@ export function buildTimeline(order: Order): TimelineStep[] {
     steps.push({
       key: order.status,
       label: branch.label,
-      detail: branch.detail,
+      detail: order.cancellationNote ?? branch.detail,
       state: order.status === "payment_failed" || order.status === "cancelled" ? "halted" : "current",
-      at: order.placedAt,
+      at: order.status === "cancelled" ? (order.cancelledAt ?? order.placedAt) : order.placedAt,
       location: order.shippingAddress.city
     });
   }

@@ -78,7 +78,9 @@ private val STAGE_CHOICES = listOf(
   "all" to "Any stage",
   "placed" to "Order placed",
   "confirmed" to "Confirmed",
-  "processing" to "Packed / Proc.",
+  "ready_to_pack" to "Ready to pack",
+  "packed" to "Packed",
+  "ready_to_dispatch" to "Ready to dispatch",
   "dispatched" to "Dispatched (RTO)"
 )
 

@@ -46,30 +46,38 @@ export function InvoiceView({
     if (local) {
       setOrder(local);
       setLoading(false);
+    }
+
+    if (!isSupabaseConfigured) {
+      setLoading(false);
       return;
     }
 
     let alive = true;
-    setLoading(true);
+    if (!local) setLoading(true);
     const loadRemote = async () => {
+      const refToLoad = orderReference || local?.reference || "";
+      if (refToLoad) {
+        const byRef = await getOrderByReference(refToLoad, local?.email, guestToken || undefined).catch(() => null);
+        if (byRef) return byRef;
+      }
       if (session.user) {
         const rows = await listOrders();
         const found = rows.find(matchOrder) ?? null;
         if (found) return found;
-      }
-      if (orderReference && isSupabaseConfigured) {
-        const byRef = await getOrderByReference(orderReference, undefined, guestToken || undefined).catch(() => null);
-        if (byRef) return byRef;
       }
       return null;
     };
 
     loadRemote()
       .then((found) => {
-        if (alive) setOrder(found);
+        if (alive && found) {
+          setOrder(found);
+          session.placeOrder(found);
+        }
       })
       .catch((cause) => {
-        if (alive) setError(cause instanceof Error ? cause.message : "The bill could not be loaded.");
+        if (alive && !local) setError(cause instanceof Error ? cause.message : "The bill could not be loaded.");
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -78,7 +86,7 @@ export function InvoiceView({
     return () => {
       alive = false;
     };
-  }, [orderId, orderReference, guestToken, session.user, session.orders]);
+  }, [orderId, orderReference, guestToken, session.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) {
     return (

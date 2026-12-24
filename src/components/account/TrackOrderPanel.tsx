@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Package, Search, Truck } from "lucide-react";
 import {
@@ -49,26 +49,50 @@ function TrackOrderBody({ initialReference, initialToken = "" }: { initialRefere
   const [error, setError] = useState<string | null>(null);
   const [order, setOrder] = useState<Order | null>(null);
   const [checking, setChecking] = useState(false);
+  const autoFetchedKeyRef = useRef("");
 
   useEffect(() => {
     if (initialReference) setReference(initialReference);
   }, [initialReference]);
 
-  // Pre-fill email cleanly from signed-in session and auto-show a matching cached order if found.
+  // Pre-fill email cleanly from signed-in session, show cached preview briefly, and always refresh live status from Supabase.
   useEffect(() => {
     if (!session.hydrated) return;
     if (!email && session.user?.email) {
       setEmail(session.user.email);
     }
-    if (initialReference && !initialToken && !order) {
-      const needle = initialReference.trim().toUpperCase();
-      const cached =
-        session.orders.find((c) => c.reference.toUpperCase() === needle) ??
-        demoOrders.find((c) => c.reference.toUpperCase() === needle) ??
-        null;
-      if (cached) setOrder(cached);
-    }
-  }, [session.hydrated, session.user?.email, session.orders, initialReference, initialToken, order, email]);
+    if (!initialReference || initialToken) return;
+
+    const needle = initialReference.trim().toUpperCase();
+    const cached =
+      session.orders.find((c) => c.reference.toUpperCase() === needle) ??
+      demoOrders.find((c) => c.reference.toUpperCase() === needle) ??
+      null;
+    if (cached && !order) setOrder(cached);
+
+    if (!isSupabaseConfigured) return;
+    const lookupEmail = (cached?.email || session.user?.email || email || "").trim();
+    const fetchKey = `${needle}|${lookupEmail.toLowerCase()}`;
+    if (autoFetchedKeyRef.current === fetchKey) return;
+    autoFetchedKeyRef.current = fetchKey;
+
+    let alive = true;
+    setChecking(true);
+    getOrderByReference(needle, lookupEmail || undefined)
+      .then((found) => {
+        if (!alive || !found) return;
+        setOrder(found);
+        setError(null);
+        session.placeOrder(found);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setChecking(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [session.hydrated, session.user?.email, initialReference, initialToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Links in order emails carry a private token, so the order opens without asking for the email.
   useEffect(() => {
@@ -101,6 +125,7 @@ function TrackOrderBody({ initialReference, initialToken = "" }: { initialRefere
         if (found) {
           setError(null);
           setOrder(found);
+          session.placeOrder(found);
           return;
         }
         setOrder(null);
@@ -168,6 +193,7 @@ function TrackOrderBody({ initialReference, initialToken = "" }: { initialRefere
                         setEmail(o.email);
                         setOrder(o);
                         setError(null);
+                        void lookupByValues(o.reference, o.email);
                       }}
                       className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-caption font-semibold text-ink transition-colors hover:bg-subtle"
                     >

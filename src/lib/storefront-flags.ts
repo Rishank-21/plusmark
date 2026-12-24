@@ -17,13 +17,23 @@ export interface StorefrontCheckoutGstConfig {
   allowCustomerGstin: boolean;
 }
 
-export type CancellationChargeStage = "all" | "placed" | "confirmed" | "processing" | "dispatched";
+export type CancellationChargeStage =
+  | "all"
+  | "placed"
+  | "confirmed"
+  | "ready_to_pack"
+  | "packed"
+  | "ready_to_dispatch"
+  | "processing"
+  | "dispatched";
 
 export const CANCELLATION_STAGE_OPTIONS: { value: CancellationChargeStage; label: string }[] = [
   { value: "all", label: "Any stage (normal / all)" },
   { value: "placed", label: "Order placed" },
   { value: "confirmed", label: "Confirmed" },
-  { value: "processing", label: "Packed / Processing" },
+  { value: "ready_to_pack", label: "Ready to pack" },
+  { value: "packed", label: "Packed" },
+  { value: "ready_to_dispatch", label: "Ready to dispatch" },
   { value: "dispatched", label: "Dispatched / On the way (RTO)" }
 ];
 
@@ -141,27 +151,71 @@ export function getLivePrepaidCancelPolicy(): PrepaidCancellationPolicy {
   return livePrepaidCancelPolicy;
 }
 
+const PACKING_GROUP_STAGES: readonly string[] = ["ready_to_pack", "packed", "ready_to_dispatch", "processing"];
+const FORWARD_ORDER_STAGES: readonly string[] = [
+  "placed",
+  "payment_pending",
+  "payment_failed",
+  "confirmed",
+  "ready_to_pack",
+  "packed",
+  "processing",
+  "ready_to_dispatch",
+  "dispatched",
+  "delivered"
+];
+
 export function isPostDispatchCancelStatus(status?: string | null): boolean {
   return status === "packed" || status === "ready_to_dispatch" || status === "processing" || status === "dispatched";
 }
 
 export function canonicalCancelStage(status?: string | null): CancellationChargeStage {
-  if (status === "dispatched") return "dispatched";
-  if (status === "ready_to_pack" || status === "packed" || status === "ready_to_dispatch" || status === "processing") {
-    return "processing";
+  const s = (status ?? "").trim().toLowerCase();
+  if (
+    s === "placed" ||
+    s === "confirmed" ||
+    s === "ready_to_pack" ||
+    s === "packed" ||
+    s === "ready_to_dispatch" ||
+    s === "processing" ||
+    s === "dispatched"
+  ) {
+    return s;
   }
-  if (status === "confirmed") return "confirmed";
   return "placed";
 }
 
+export function resolveCancelledFromStatus(
+  events?: { status?: string | null }[] | null
+): string | null {
+  if (!Array.isArray(events) || events.length === 0) return null;
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const st = typeof events[i]?.status === "string" ? events[i].status!.trim().toLowerCase() : "";
+    if (st && st !== "cancelled" && FORWARD_ORDER_STAGES.includes(st)) {
+      return st;
+    }
+  }
+  return null;
+}
+
 export function cancellationStageLabel(stage: CancellationChargeStage): string {
+  if (stage === "processing") return "Packed / Processing";
   return CANCELLATION_STAGE_OPTIONS.find((opt) => opt.value === stage)?.label ?? "Any stage";
 }
 
 function normalizeChargeStage(raw: unknown): CancellationChargeStage {
   const s = typeof raw === "string" ? raw.trim().toLowerCase() : "all";
-  if (s === "placed" || s === "confirmed" || s === "processing" || s === "dispatched") return s;
-  if (s === "packed" || s === "ready_to_pack" || s === "ready_to_dispatch") return "processing";
+  if (
+    s === "placed" ||
+    s === "confirmed" ||
+    s === "ready_to_pack" ||
+    s === "packed" ||
+    s === "ready_to_dispatch" ||
+    s === "processing" ||
+    s === "dispatched"
+  ) {
+    return s;
+  }
   return "all";
 }
 
@@ -286,7 +340,10 @@ export function computePrepaidCancellationQuote(
     (rule) =>
       rule.enabled &&
       rule.amountInr > 0 &&
-      (rule.stage === "all" || rule.stage === stage || rule.stage === input.orderStatus)
+      (rule.stage === "all" ||
+        rule.stage === stage ||
+        rule.stage === input.orderStatus ||
+        (rule.stage === "processing" && PACKING_GROUP_STAGES.includes(stage)))
   );
   const rawFee = matchedCharges.reduce((sum, rule) => sum + rule.amountInr, 0);
   const chargeName =

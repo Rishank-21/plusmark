@@ -134,6 +134,11 @@ function useAccountOrders() {
   }, [session.user, session.claimReadyFor, session.orders, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+  useEffect(() => {
+    const onFocus = () => setReloadKey((key) => key + 1);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
   return { orders, loading, error, reload };
 }
 

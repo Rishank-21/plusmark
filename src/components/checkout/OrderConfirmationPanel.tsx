@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRight, Ban, Check, Clock, PartyPopper, Search, TriangleAlert } from "lucide-react";
 import { OrderActions, OrderBillButton } from "@/components/account/OrderActions";
@@ -21,6 +21,7 @@ import { demoOrders } from "@/lib/demo-data";
 import { classNames, formatDate, formatInr } from "@/lib/format";
 import { orderDetailHref } from "@/lib/order-links";
 import { getOrderByReference } from "@/lib/supabase/account";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useSession } from "@/state/session";
 import type { AddressBookEntry, Order } from "@/types";
 
@@ -64,6 +65,40 @@ function headingCopy(order: Order, storedOnline: boolean) {
       icon: Clock
     };
   }
+  if (order.status === "ready_to_pack" || order.status === "packed" || order.status === "processing") {
+    const label =
+      order.status === "ready_to_pack"
+        ? "ready to pack"
+        : order.status === "packed"
+          ? "packed"
+          : "being packed";
+    return {
+      title: `Order ${order.reference} ${label}`,
+      subtitle: `Updates sent to ${order.email}.`,
+      icon: Check
+    };
+  }
+  if (order.status === "ready_to_dispatch") {
+    return {
+      title: `Order ${order.reference} ready to dispatch`,
+      subtitle: `Packed and awaiting courier pickup · ${order.email}.`,
+      icon: Check
+    };
+  }
+  if (order.status === "dispatched") {
+    return {
+      title: `Order ${order.reference} dispatched`,
+      subtitle: `Handed to courier · ${order.email}.`,
+      icon: Check
+    };
+  }
+  if (order.status === "delivered") {
+    return {
+      title: `Order ${order.reference} delivered`,
+      subtitle: `Delivered · ${order.email}.`,
+      icon: Check
+    };
+  }
   return {
     title: firstName ? `Confirmed! Thanks, ${firstName}` : `Order ${order.reference} confirmed`,
     subtitle: `Bill & tracking updates sent to ${order.email}.`,
@@ -91,8 +126,32 @@ function OrderConfirmationWithParams({ fallbackReference }: { fallbackReference:
 
 function OrderConfirmationBody({ reference }: { reference: string | null }) {
   const session = useSession();
+  const needle = reference?.trim().toUpperCase() ?? "";
+  const [liveOrder, setLiveOrder] = useState<Order | null>(null);
+  const [liveLoading, setLiveLoading] = useState(false);
 
-  if (!session.hydrated) {
+  useEffect(() => {
+    if (!session.hydrated || !needle || !isSupabaseConfigured) return;
+    const cached = session.orders.find((o) => o.reference.toUpperCase() === needle) ?? null;
+    const lookupEmail = cached?.email || session.user?.email || undefined;
+    let alive = true;
+    setLiveLoading(true);
+    getOrderByReference(needle, lookupEmail)
+      .then((fresh) => {
+        if (!alive || !fresh) return;
+        setLiveOrder(fresh);
+        session.placeOrder(fresh);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setLiveLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [session.hydrated, session.user?.email, needle]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!session.hydrated || (liveLoading && !liveOrder && !session.orders.some((o) => o.reference.toUpperCase() === needle))) {
     return (
       <div className="pm-shell py-2xl lg:py-3xl" role="status" aria-live="polite">
         <span className="sr-only">Loading your order</span>
@@ -102,7 +161,7 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
     );
   }
 
-  if (!reference || !reference.trim()) {
+  if (!needle) {
     return (
       <div className="pm-shell py-2xl lg:py-3xl">
         <Breadcrumbs trail={[{ label: "Home", href: "/" }, { label: "Order confirmation" }]} />
@@ -127,8 +186,8 @@ function OrderConfirmationBody({ reference }: { reference: string | null }) {
     );
   }
 
-  const needle = reference.trim().toUpperCase();
   const order =
+    (liveOrder && liveOrder.reference.toUpperCase() === needle ? liveOrder : null) ??
     session.orders.find((o) => o.reference.toUpperCase() === needle) ??
     demoOrders.find((o) => o.reference.toUpperCase() === needle) ??
     null;

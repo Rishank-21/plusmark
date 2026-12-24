@@ -28,7 +28,8 @@ import { callFunction, db, inr, openInvoiceAsAdmin, rpc, when, type Json } from 
 import {
   PREPAID_CANCEL_POLICY_KEY,
   computePrepaidCancellationQuote,
-  normalizePrepaidCancellationPolicy
+  normalizePrepaidCancellationPolicy,
+  resolveCancelledFromStatus
 } from "@/lib/storefront-flags";
 import { useToast } from "@/state/toast";
 
@@ -104,13 +105,13 @@ export default function AdminOrderPage() {
     if (!o) return;
     const refundableAmt = Math.max(0, Number(o.total_inr) - Number(o.refunded_inr ?? 0));
     const pendingRef = ((d?.refunds as Json[]) ?? []).find((r) => r.status === "pending" || r.status === "failed");
-    const wasPost = detectPostDispatchCancelled(o, d);
+    const effectiveStage = resolveOrderCancellationStage(o, d);
     const quote = computePrepaidCancellationQuote(cancelPolicy, {
       paidAt: o.paid_at,
       placedAt: o.placed_at,
       cancelledAt: o.cancelled_at,
       paidAmountInr: refundableAmt,
-      orderStatus: o.status === "cancelled" && wasPost ? "dispatched" : o.status
+      orderStatus: effectiveStage
     });
     setCancelChargeName(quote.chargeName);
     setShowCustomFeeInFree(false);
@@ -180,11 +181,13 @@ export default function AdminOrderPage() {
   const availableToCreate = Math.max(0, Math.round((refundable - pendingRefundTotal) * 100) / 100);
   const isRazorpayOrder = ((d.payments as Json[]) ?? []).some((p) => p.provider === "razorpay" && p.provider_payment_id);
   const pendingOrFailedRefund = allRefunds.find((r) => r.status === "pending" || r.status === "failed") ?? null;
+  const effectiveCancelStage = resolveOrderCancellationStage(o, d);
   const refundOrderCtx: RefundOrderContext = {
     id: o.id,
     order_number: o.order_number,
     email: o.email,
     status: o.status,
+    effectiveCancelStage,
     payment_method: o.payment_method,
     payment_status: o.payment_status,
     placed_at: o.placed_at,
@@ -198,13 +201,12 @@ export default function AdminOrderPage() {
   const activeShipmentsList = ((d.shipments as Json[]) ?? []).filter(
     (s) => !["delivered", "failed", "returned"].includes(String(s.status ?? ""))
   );
-  const wasPostDispatchCancelled = detectPostDispatchCancelled(o, d);
   const policyQuote = computePrepaidCancellationQuote(cancelPolicy, {
     paidAt: o.paid_at,
     placedAt: o.placed_at,
     cancelledAt: o.cancelled_at,
     paidAmountInr: refundable,
-    orderStatus: o.status === "cancelled" && wasPostDispatchCancelled ? "dispatched" : o.status
+    orderStatus: effectiveCancelStage
   });
   const parsedDeduction = Math.min(refundable, Math.max(0, Math.round((Number(cancelDeduction) || 0) * 100) / 100));
   const netRefundInr = Math.max(0, Math.round((refundable - parsedDeduction) * 100) / 100);
@@ -1074,12 +1076,13 @@ function ReturnCard({
   );
 }
 
-function detectPostDispatchCancelled(o: Json, d: Json): boolean {
-  if (!o || !d) return false;
-  if (o.dispatched_at) return true;
-  if (((d.shipments as Json[]) ?? []).some((s) => Boolean(s.rto_requested_at) || s.status === "returned")) return true;
-  if (((d.refunds as Json[]) ?? []).some((r) => /RTO|Dispatch Cancellation/i.test(String(r.reason ?? "")))) return true;
-  return ((d.events as Json[]) ?? []).some((e) =>
-    /after dispatch|cancelled in transit/i.test(`${String(e.title ?? "")} ${String(e.note ?? "")}`)
-  );
+function resolveOrderCancellationStage(o: Json, d: Json): string {
+  if (!o) return "placed";
+  if (o.status !== "cancelled") return String(o.status ?? "placed");
+  if (o.dispatched_at) return "dispatched";
+  if (((d?.shipments as Json[]) ?? []).some((s) => Boolean(s.rto_requested_at) || s.status === "returned")) {
+    return "dispatched";
+  }
+  const prior = resolveCancelledFromStatus(((d?.events as Json[]) ?? []) as { status?: string | null }[]);
+  return prior ?? "placed";
 }

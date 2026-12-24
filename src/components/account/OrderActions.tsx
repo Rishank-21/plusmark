@@ -110,8 +110,34 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"cancel" | "return" | "pay" | "status" | null>(null);
   const [cancelPolicy, setCancelPolicy] = useState(() => getLivePrepaidCancelPolicy());
+  const [liveOrder, setLiveOrder] = useState<Order>(order);
   const [returnWindowDays, setReturnWindowDays] = useState(7);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    setLiveOrder(order);
+  }, [order]);
+
+  const activeOrder = liveOrder;
+
+  const refreshLiveContext = async () => {
+    if (!isSupabaseConfigured) return;
+    await Promise.all([
+      fetchLiveCatalogBrowser()
+        .then(() => setCancelPolicy(getLivePrepaidCancelPolicy()))
+        .catch(() => undefined),
+      UUID.test(order.id)
+        ? getOrderByReference(order.reference, order.email)
+            .then((fresh) => {
+              if (!fresh) return;
+              setLiveOrder(fresh);
+              session.placeOrder(fresh);
+            })
+            .catch(() => undefined)
+        : Promise.resolve()
+    ]);
+    setNowMs(Date.now());
+  };
 
   useEffect(() => {
     setCancelPolicy(getLivePrepaidCancelPolicy());
@@ -134,24 +160,24 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
     };
   }, [order.status]);
 
-  const storedOnServer = UUID.test(order.id);
-  const isPostDispatch = isPostDispatchCancelStatus(order.status);
-  const isCancellableStatus = PRE_DISPATCH_CANCELLABLE.includes(order.status) || isPostDispatch;
+  const storedOnServer = UUID.test(activeOrder.id);
+  const isPostDispatch = isPostDispatchCancelStatus(activeOrder.status);
+  const isCancellableStatus = PRE_DISPATCH_CANCELLABLE.includes(activeOrder.status) || isPostDispatch;
   const cancelWindow = evaluateCustomerCancelWindow(cancelPolicy, {
-    placedAt: order.placedAt,
-    status: order.status,
+    placedAt: activeOrder.placedAt,
+    status: activeOrder.status,
     nowMs
   });
   const canCancel = isCancellableStatus && cancelWindow.allowed;
-  const returnCheck = order.status === "delivered"
-    ? order.deliveredAt
-      ? computeReturnWindowStatus(order.deliveredAt, returnWindowDays, nowMs)
+  const returnCheck = activeOrder.status === "delivered"
+    ? activeOrder.deliveredAt
+      ? computeReturnWindowStatus(activeOrder.deliveredAt, returnWindowDays, nowMs)
       : { eligible: returnWindowDays > 0, windowDays: returnWindowDays, closesAtIso: null, remainingDays: returnWindowDays }
     : null;
-  const canReturn = order.status === "delivered" && Boolean(returnCheck?.eligible);
+  const canReturn = activeOrder.status === "delivered" && Boolean(returnCheck?.eligible);
   const canPay =
-    storedOnServer && order.paymentMethod === "razorpay" && (order.paymentStatus === "pending" || order.paymentStatus === "failed") && order.status !== "cancelled";
-  const canCheckStatus = storedOnServer && order.paymentMethod === "razorpay" && order.paymentStatus === "pending" && order.status !== "cancelled";
+    storedOnServer && activeOrder.paymentMethod === "razorpay" && (activeOrder.paymentStatus === "pending" || activeOrder.paymentStatus === "failed") && activeOrder.status !== "cancelled";
+  const canCheckStatus = storedOnServer && activeOrder.paymentMethod === "razorpay" && activeOrder.paymentStatus === "pending" && activeOrder.status !== "cancelled";
 
   const checkStatus = async () => {
     setBusy("status");
@@ -173,22 +199,25 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
   };
 
   const prepaidQuote =
-    order.paymentStatus === "paid"
+    activeOrder.paymentStatus === "paid"
       ? computePrepaidCancellationQuote(cancelPolicy, {
-          paidAt: order.paidAt,
-          placedAt: order.placedAt,
+          paidAt: activeOrder.paidAt,
+          placedAt: activeOrder.placedAt,
           nowMs,
-          paidAmountInr: order.totals.totalInr ?? 0,
-          orderStatus: order.status
+          paidAmountInr: activeOrder.totals.totalInr ?? 0,
+          orderStatus: activeOrder.status
         })
       : null;
 
-  const isTransitCancel = order.status === "dispatched" || Boolean(order.shipment?.awb);
+  const isTransitCancel = activeOrder.status === "dispatched" || Boolean(activeOrder.shipment?.awb);
+  const isPackedOrReady = ["packed", "ready_to_dispatch", "processing"].includes(activeOrder.status) && !isTransitCancel;
   const cancelEffectNote = isTransitCancel
-    ? "Because this order is already packed / with the courier, cancelling sends an immediate RTO (Return to Origin) signal to the courier."
-    : storedOnServer
-      ? "The order will be cancelled, reserved stock will be released, and these items will be moved back to your cart."
-      : "This order will be cancelled on this device and its items will be moved back to your cart.";
+    ? "Because this order is already with the courier, cancelling sends an immediate RTO (Return to Origin) signal to the courier."
+    : isPackedOrReady
+      ? `This order is currently ${activeOrder.status.replace(/_/g, " ")}. Cancelling releases reserved stock and notifies our dispatch desk.`
+      : storedOnServer
+        ? "The order will be cancelled, reserved stock will be released, and these items will be moved back to your cart."
+        : "This order will be cancelled on this device and its items will be moved back to your cart.";
   const refundPayoutNote = cancelPolicy.autoRefundOnCancel
     ? "Refunded automatically via Razorpay (5–7 working days to bank)."
     : "Refunded after quick review (5–7 working days to bank).";
@@ -197,6 +226,7 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
     setConfirmCancel((open) => {
       const next = !open;
       if (next) {
+        void refreshLiveContext();
         window.requestAnimationFrame(() => {
           cancelSlipRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         });
@@ -384,10 +414,10 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-muted">
-                Cancellation bill
+                Cancellation bill · Stage: {activeOrder.status.replace(/_/g, " ")}
               </p>
               <h3 className="mt-0.5 font-display text-h4 font-bold text-ink">
-                Cancel {order.reference}
+                Cancel {activeOrder.reference}
               </h3>
             </div>
             {prepaidQuote && (
