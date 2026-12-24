@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "691162729132",
+    "project_id": "ecomm-9935d",
+    "storage_bucket": "ecomm-9935d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:691162729132:android:323471acec274d60676d09",
+        "android_client_info": {
+          "package_name": "com.plusmark.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "691162729132-1oj5oqhr6gvria2p3dtp720vul0g6blt.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBMCzYelGjvuoOLaO0ZJEjWSZyGPdvd56w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "691162729132-1oj5oqhr6gvria2p3dtp720vul0g6blt.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
