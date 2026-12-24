@@ -91,7 +91,6 @@ export function ProductCard({
     [product, activeVariant, chosenColour]
   );
   const primary = gallery[0] ?? product.media[0] ?? null;
-  const secondary = gallery[1] ?? product.media[1] ?? null;
 
   const frameBadge = cardFrameBadge(product);
   const baseProductPath = productPath(product);
@@ -157,23 +156,9 @@ export function ProductCard({
           priority={priority}
           className={classNames(
             "h-full w-full object-contain",
-            mode !== "dark" && "mix-blend-multiply",
-            secondary && "group-hover:opacity-0"
+            mode !== "dark" && "mix-blend-multiply"
           )}
         />
-        {secondary && (
-          <div
-            className="pointer-events-none absolute inset-x-2 bottom-2 top-8 opacity-0 transition-opacity duration-300 group-hover:opacity-100 sm:inset-x-3 sm:bottom-3 sm:top-9"
-          >
-            <ProductImage
-              asset={secondary}
-              name={`${product.name} alternate view`}
-              categoryId={product.categoryId}
-              sizes={CARD_SIZES}
-              className={classNames("h-full w-full object-contain", mode !== "dark" && "mix-blend-multiply")}
-            />
-          </div>
-        )}
 
         {frameBadge && (
           <span
