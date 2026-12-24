@@ -50,7 +50,9 @@ export default async function CategoryPage({
   if (!category) notFound();
 
   const filters = { ...EMPTY_FILTERS, categoryId: category.id, subcategoryId: null };
-  const all = sortProducts(filterProducts(filters), "featured");
+  const priced = sortProducts(filterProducts(filters), "featured");
+  const includeUnpriced = priced.length === 0;
+  const all = includeUnpriced ? sortProducts(filterProducts(filters, { includeUnpriced: true }), "featured") : priced;
 
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
@@ -88,6 +90,7 @@ export default async function CategoryPage({
         description={category.description}
         trail={[{ label: "Home", href: "/" }, { label: "Shop", href: "/shop" }, { label: category.name }]}
         campaignPoster={posterForCategorySlug(category.slug)}
+        includeUnpriced={includeUnpriced}
       />
     </>
   );

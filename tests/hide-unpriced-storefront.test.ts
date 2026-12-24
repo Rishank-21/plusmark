@@ -28,6 +28,14 @@ describe("Hide unpriced products from browse while keeping direct Google URLs li
     const catItems = buildShopCategoryItems(categories, products);
     expect(catItems.find((c) => c.id === "school-benches")?.productCount ?? 0).toBe(0);
 
+    const allCatItems = buildShopCategoryItems(categories, products, { includeUnpriced: true });
+    expect(allCatItems.find((c) => c.id === "school-benches")?.productCount ?? 0).toBeGreaterThan(0);
+    expect(allCatItems.find((c) => c.id === "board-stands")?.productCount ?? 0).toBeGreaterThan(0);
+    expect(allCatItems.filter((c) => c.productCount > 0).length).toBeGreaterThanOrEqual(12);
+
+    const standsQuoteOnly = filterProducts({ ...EMPTY_FILTERS, categoryId: "board-stands" }, { includeUnpriced: true });
+    expect(standsQuoteOnly.length).toBeGreaterThan(0);
+
     const colItems = buildCollectionSeriesCards(seriesList, products);
     expect(colItems.every((c) => c.productCount > 0)).toBe(true);
 

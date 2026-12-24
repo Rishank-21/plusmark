@@ -74,6 +74,7 @@ export type ListingProps = FilterTarget & {
   trail: { label: string; href?: string }[];
   campaignPoster?: PosterAssetPreset | null;
   isSearchPage?: boolean;
+  includeUnpriced?: boolean;
 };
 
 export function Listing(props: ListingProps) {
@@ -99,7 +100,7 @@ function ListingInteractive(props: ListingProps) {
         (props.basePath === "/shop" || Boolean(props.lockedCategoryId) ? null : parsed.subcategoryId)
     };
     const sort = parseSort(new URLSearchParams(paramString).get("sort"));
-    const all = sortProducts(filterProducts(filters), sort);
+    const all = sortProducts(filterProducts(filters, { includeUnpriced: props.includeUnpriced }), sort);
     const page = clampPage(parsePage(new URLSearchParams(paramString).get("page")), all.length, props.perPage);
     const results = all.slice((page - 1) * props.perPage, page * props.perPage);
     const query = filters.query.trim();
@@ -133,6 +134,7 @@ function ListingInteractive(props: ListingProps) {
     props.basePath,
     props.perPage,
     props.isSearchPage,
+    props.includeUnpriced,
     props.heading,
     props.description
   ]);

@@ -18,14 +18,16 @@ export interface ShopCategorySummary {
  */
 export function buildShopCategoryItems(
   categoryList: readonly Category[],
-  productList: readonly Product[]
+  productList: readonly Product[],
+  options?: { includeUnpriced?: boolean }
 ): ShopCategorySummary[] {
   const counts = new Map<string, number>();
   const minPrices = new Map<string, number>();
   const fallbackImages = new Map<string, string>();
+  const includeUnpriced = Boolean(options?.includeUnpriced);
 
   for (const product of productList) {
-    if (!isStorefrontListed(product)) continue;
+    if (includeUnpriced ? !product.published : !isStorefrontListed(product)) continue;
     const catId = product.categoryId;
     counts.set(catId, (counts.get(catId) ?? 0) + 1);
 

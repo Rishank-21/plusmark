@@ -42,8 +42,8 @@ export const PRICE_BANDS = [
   { value: "over_10000", label: "Above ₹10,000" }
 ] as const;
 
-export function filterProducts(state: ProductFilterState): Product[] {
-  let list = products.filter(isStorefrontListed);
+export function filterProducts(state: ProductFilterState, options?: { includeUnpriced?: boolean }): Product[] {
+  let list = options?.includeUnpriced ? products.filter((p) => p.published) : products.filter(isStorefrontListed);
 
   if (state.categoryId) list = list.filter((p) => p.categoryId === state.categoryId);
   const sub = state.subcategoryId;

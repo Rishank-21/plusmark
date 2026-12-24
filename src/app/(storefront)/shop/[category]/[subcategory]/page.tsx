@@ -46,7 +46,9 @@ export default async function SubcategoryPage({
   if (!category || !sub) notFound();
 
   const filters = { ...EMPTY_FILTERS, categoryId: category.id, subcategoryId: sub.id };
-  const all = sortProducts(filterProducts(filters), "featured");
+  const priced = sortProducts(filterProducts(filters), "featured");
+  const includeUnpriced = priced.length === 0;
+  const all = includeUnpriced ? sortProducts(filterProducts(filters, { includeUnpriced: true }), "featured") : priced;
 
   const breadcrumbs = breadcrumbJsonLd([
     { name: "Home", path: "/" },
@@ -91,6 +93,7 @@ export default async function SubcategoryPage({
           { label: sub.name }
         ]}
         campaignPoster={posterForCategorySlug(category.slug)}
+        includeUnpriced={includeUnpriced}
       />
     </>
   );

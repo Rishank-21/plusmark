@@ -16,7 +16,6 @@ import {
   resolveHeaderNav,
   type HeaderNavConfig,
   type ResolvedHeaderChild,
-  type ResolvedHeaderMegaMenu,
   type ResolvedHeaderMiddleLink,
   type ResolvedHeaderStripItem
 } from "@/lib/header-nav";
@@ -166,7 +165,13 @@ export function Header({ initialNav = null }: { initialNav?: HeaderNavConfig | n
             aria-label="Product navigation"
             className="hidden min-w-0 flex-1 flex-nowrap items-center justify-center gap-0.5 self-stretch lg:flex xl:gap-1.5"
           >
-            {resolvedNav.megaMenu.enabled && <MegaMenu config={resolvedNav.megaMenu} />}
+            <Link
+              href="/"
+              prefetch={false}
+              className="whitespace-nowrap rounded-full px-1.5 py-1.5 text-[0.6875rem] font-semibold tracking-[-0.01em] text-ink transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-surface xl:px-2.5 xl:text-[0.8125rem]"
+            >
+              Home
+            </Link>
             {resolvedNav.items.map((link) => (
               <NavMenu key={link.id} item={link} />
             ))}
@@ -451,68 +456,6 @@ function NavMenu({ item }: { item: ResolvedHeaderStripItem }) {
           ctaLabel={item.ctaLabel}
           ctaHref={item.ctaHref}
           onNavigate={close}
-        />
-      )}
-    </div>
-  );
-}
-
-function MegaMenu({ config }: { config: ResolvedHeaderMegaMenu }) {
-  const [open, setOpen] = useState(false);
-  const timeout = useRef<number | undefined>(undefined);
-  const hoverOpenedAt = useRef(0);
-
-  const show = () => {
-    window.clearTimeout(timeout.current);
-    setOpen((prev) => {
-      if (!prev) hoverOpenedAt.current = Date.now();
-      return true;
-    });
-  };
-  const hide = () => {
-    timeout.current = window.setTimeout(() => setOpen(false), 120);
-  };
-
-  return (
-    <div
-      className="flex items-center self-stretch"
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") setOpen(false);
-      }}
-    >
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="pm-mega"
-        onClick={() => {
-          if (Date.now() - hoverOpenedAt.current < 250) return;
-          setOpen((v) => !v);
-        }}
-        className={classNames(
-          "whitespace-nowrap rounded-full px-1.5 py-1.5 text-[0.6875rem] font-semibold tracking-[-0.01em] transition-colors focus-visible:ring-primary focus-visible:ring-offset-surface hover:bg-subtle hover:text-ink xl:px-2.5 xl:text-[0.8125rem]",
-          open ? "bg-subtle text-ink" : "text-ink"
-        )}
-      >
-        {config.label}
-      </button>
-
-      {open && (
-        <NavDropdownPanel
-          id="pm-mega"
-          rangesHeading={config.rangesHeading}
-          ranges={config.ranges}
-          middleHeading={config.middleHeading}
-          middleLinks={config.middleLinks}
-          featuredHeading={config.featuredHeading}
-          featured={config.featured}
-          ctaLabel={config.ctaLabel}
-          ctaHref={config.ctaHref}
-          onNavigate={() => setOpen(false)}
         />
       )}
     </div>

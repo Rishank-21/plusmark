@@ -32,7 +32,11 @@ export function ShopByCategory({
 }) {
   const rev = useCatalogRevision();
   const resolvedItems = useMemo(
-    () => (rev > 0 || !items ? buildShopCategoryItems(categories, products) : items).filter((c) => c.productCount > 0),
+    () =>
+      (rev > 0 || !items
+        ? buildShopCategoryItems(categories, products, { includeUnpriced: true })
+        : items
+      ).filter((c) => c.productCount > 0),
     [rev, items]
   );
   const resolvedTotal = rev > 0 || totalProducts === undefined ? products.filter(isStorefrontListed).length : totalProducts;

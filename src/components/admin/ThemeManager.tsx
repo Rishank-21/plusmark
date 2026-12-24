@@ -709,7 +709,7 @@ export function ThemeManager() {
                     color: activePalette.onShell
                   }}
                 >
-                  <span>All Boards</span>
+                  <span>Home</span>
                   <span className="opacity-80">White Boards</span>
                   <span className="opacity-80">Ceramic</span>
                 </div>

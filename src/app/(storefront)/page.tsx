@@ -32,7 +32,7 @@ export default async function HomePage() {
     ensureMidBannerConfig()
   ]);
   const { featured, more } = buildHomeSelections();
-  const categoryItems = buildShopCategoryItems(categories, products);
+  const categoryItems = buildShopCategoryItems(categories, products, { includeUnpriced: true });
   const collectionItems = buildCollectionSeriesCards(seriesList, products);
 
   return (
