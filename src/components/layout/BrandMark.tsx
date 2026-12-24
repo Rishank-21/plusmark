@@ -22,7 +22,7 @@ export function BrandMark({
       src={useLightLogo ? "/images/plusmark/brand/plusmark-white.webp" : "/images/plusmark/brand/plusmark.webp"}
       alt="Plusmark"
       width={652}
-      height={useLightLogo ? 130 : 131}
+      height={130}
       sizes={sizes}
       className={className}
       priority={priority}
