@@ -1,6 +1,6 @@
 // Admin pressed "Process refund" on a pending refund row. Requires an admin session that passed TOTP.
 import { adminClient, callerClient, json, preflight } from "../_shared/common.ts";
-import { razorpay } from "../_shared/razorpay.ts";
+import { getRazorpayConfig, razorpayFor } from "../_shared/razorpay.ts";
 
 Deno.serve(async (req) => {
   const pre = preflight(req);
@@ -48,7 +48,8 @@ Deno.serve(async (req) => {
     }
 
     try {
-      const r = await razorpay.refund(pay.provider_payment_id, Math.round(targetAmount * 100), {
+      const rzp = razorpayFor(await getRazorpayConfig(db));
+      const r = await rzp.refund(pay.provider_payment_id, Math.round(targetAmount * 100), {
         refund_id: refund.id,
         order_id: refund.order_id,
       });

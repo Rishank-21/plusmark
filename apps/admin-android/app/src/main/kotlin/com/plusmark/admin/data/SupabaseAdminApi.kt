@@ -469,6 +469,11 @@ class SupabaseAdminApi(
   fun callEdgeFunction(accessToken: String, name: String, payload: JSONObject): ApiResponse<String> =
     request("POST", "$supabaseUrl/functions/v1/$name", accessToken, payload.toString())
 
+  fun callAdminApi(accessToken: String, path: String, payload: JSONObject): ApiResponse<String> {
+    val cleanPath = if (path.startsWith("/")) path else "/$path"
+    return request("POST", "${AdminConfig.ADMIN_BASE_URL}$cleanPath", accessToken, payload.toString())
+  }
+
   fun downloadInvoicePdf(accessToken: String, orderId: String): ApiResponse<ByteArray> {
     var conn: HttpURLConnection? = null
     return try {

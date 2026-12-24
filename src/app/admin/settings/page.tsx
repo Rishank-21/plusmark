@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { AdminTeamSection } from "@/components/admin/AdminTeamSection";
@@ -176,6 +177,26 @@ export default function AdminSettingsPage() {
           </ButtonLink>
         }
       />
+
+      <div className="mb-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        {(
+          [
+            { title: "Payments & Keys", desc: "Swap Razorpay keys (TOTP), refunds", href: "/admin/payments?tab=keys" },
+            { title: "Delivery & Shiprocket", desc: "Credentials, Auto / Pick / Send modes", href: "/admin/logistics" },
+            { title: "Website Design & SEO", desc: "Hero banners, menus, theme, Merchant feed", href: "/admin/hero" },
+            { title: "Website Products", desc: "Products, Excel rates, categories, stock", href: "/admin/products" }
+          ] as const
+        ).map((card) => (
+          <Link
+            key={card.href}
+            href={card.href}
+            className="rounded-2xl border border-line/75 bg-surface px-4 py-3 transition-colors hover:bg-subtle/60"
+          >
+            <span className="block text-body-sm font-semibold text-ink">{card.title}</span>
+            <span className="mt-0.5 block text-caption text-muted">{card.desc}</span>
+          </Link>
+        ))}
+      </div>
 
       <div className="mb-5 flex flex-wrap gap-1.5 rounded-full bg-surface p-1.5 ring-1 ring-line/80 w-fit" role="tablist">
         {SETTINGS_TABS.map(([id, label]) => (

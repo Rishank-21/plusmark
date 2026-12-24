@@ -79,6 +79,7 @@ export function Order3plDispatchPanel({
   shipments,
   initialOrderSync = null,
   showRatePicker = true,
+  openPickerSignal = 0,
   onEditShipment,
   onDeleteShipment,
   onReload
@@ -89,12 +90,13 @@ export function Order3plDispatchPanel({
   shipments: ShipmentRowLite[];
   initialOrderSync?: ShiprocketOrderSyncRecord | null;
   showRatePicker?: boolean;
+  openPickerSignal?: number;
   onEditShipment?: (shipment: ShipmentRowLite) => void;
   onDeleteShipment?: (shipmentId: string) => void;
   onReload: () => void;
 }) {
   const toast = useToast();
-  const canBook = ["ready_to_dispatch", "processing", "dispatched"].includes(orderStatus);
+  const canBook = ["packed", "ready_to_dispatch", "processing", "dispatched"].includes(orderStatus);
   const canSyncOrderOnly = ![
     "cancelled",
     "delivered",
@@ -236,6 +238,13 @@ export function Order3plDispatchPanel({
       void checkRates(false);
     }
   };
+
+  useEffect(() => {
+    if (!openPickerSignal || !canBook) return;
+    setPickerOpen(true);
+    void checkRates(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openPickerSignal]);
 
   const sortedQuotes = useMemo(() => {
     const q = courierFilter.trim().toLowerCase();

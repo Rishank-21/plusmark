@@ -1,7 +1,7 @@
 // Called by the browser after Razorpay Checkout succeeds. Verifies the signature and
 // asks Razorpay for the real payment state before marking the order paid.
-import { adminClient, callerUserId, hmacHex, json, preflight, requireEnv, timingSafeEqual } from "../_shared/common.ts";
-import { razorpay } from "../_shared/razorpay.ts";
+import { adminClient, callerUserId, hmacHex, json, preflight, timingSafeEqual } from "../_shared/common.ts";
+import { getRazorpayConfig, razorpayFor } from "../_shared/razorpay.ts";
 
 Deno.serve(async (req) => {
   const pre = preflight(req);
@@ -32,13 +32,16 @@ Deno.serve(async (req) => {
       .eq("provider_order_id", rzpOrderId).limit(1);
     if (!attempt?.length) return json(req, { error: "order_mismatch" }, 400);
 
-    const expected = await hmacHex(requireEnv("RAZORPAY_KEY_SECRET"), `${rzpOrderId}|${rzpPaymentId}`);
+    const rzpCfg = await getRazorpayConfig(db);
+    const rzp = razorpayFor(rzpCfg);
+
+    const expected = await hmacHex(rzp.keySecret(), `${rzpOrderId}|${rzpPaymentId}`);
     if (!timingSafeEqual(expected, signature)) return json(req, { error: "bad_signature" }, 400);
 
-    let payment = await razorpay.fetchPayment(rzpPaymentId);
+    let payment = await rzp.fetchPayment(rzpPaymentId);
     if (payment.order_id !== rzpOrderId) return json(req, { error: "order_mismatch" }, 400);
     if (payment.status === "authorized") {
-      payment = await razorpay.capture(rzpPaymentId, payment.amount);
+      payment = await rzp.capture(rzpPaymentId, payment.amount);
     }
     if (payment.status !== "captured") {
       return json(req, { ok: false, error: "not_captured", status: payment.status }, 402);

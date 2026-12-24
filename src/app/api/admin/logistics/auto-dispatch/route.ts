@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     query = query.eq("id", body.orderId);
   } else {
     query = query
-      .in("status", ["ready_to_dispatch", "processing"])
+      .in("status", ["packed", "ready_to_dispatch", "processing"])
       .neq("fulfilment_mode", "manual")
       .in("auto_dispatch_state", ["waiting_window", "ready"])
       .lte("auto_dispatch_eligible_at", new Date().toISOString())
@@ -98,8 +98,8 @@ export async function POST(request: Request) {
 
   for (const o of orders) {
     try {
-      if (!["ready_to_dispatch", "processing"].includes(o.status)) {
-        const msg = `Mark order as "Ready to dispatch" before assigning a 3PL courier (current: ${o.status.replace(/_/g, " ")}).`;
+      if (!["packed", "ready_to_dispatch", "processing"].includes(o.status)) {
+        const msg = `Mark order as "Packed" before assigning a 3PL courier (current: ${o.status.replace(/_/g, " ")}).`;
         if (body.orderId) {
           return NextResponse.json({ error: msg }, { status: 400 });
         }

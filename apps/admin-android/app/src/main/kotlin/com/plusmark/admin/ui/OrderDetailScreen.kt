@@ -108,6 +108,10 @@ fun OrderDetailScreen(
   var cancelConfirmOpen by remember { mutableStateOf(false) }
   var showAllItemsSheet by remember { mutableStateOf(false) }
   var showBillingSheet by remember { mutableStateOf(false) }
+  var showCourierPicker by remember { mutableStateOf(false) }
+  var loadingRates by remember { mutableStateOf(false) }
+  var courierQuotes by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+  var ratesError by remember { mutableStateOf<String?>(null) }
   var tick by remember { mutableIntStateOf(0) }
 
   LaunchedEffect(orderId, tick) {
@@ -142,6 +146,38 @@ fun OrderDetailScreen(
         }
         is ApiResponse.HttpError -> Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
         is ApiResponse.NetworkError -> Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+      }
+    }
+  }
+
+  fun openCourierPicker() {
+    val o = detail ?: return
+    showCourierPicker = true
+    loadingRates = true
+    ratesError = null
+    courierQuotes = emptyList()
+    scope.launch {
+      val res = withContext(Dispatchers.IO) {
+        AdminSessionRunner.execute(prefs, api) { token ->
+          api.callAdminApi(token, "/api/admin/logistics/rates", JSONObject().put("orderId", o.id))
+        }
+      }
+      loadingRates = false
+      when (res) {
+        is ApiResponse.Success -> {
+          val arr = runCatching { JSONObject(res.value).optJSONArray("quotes") }.getOrNull()
+          val list = buildList {
+            if (arr != null) {
+              for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { add(it) }
+              }
+            }
+          }
+          courierQuotes = list
+          if (list.isEmpty()) ratesError = "No serviceable couriers found for this PIN code."
+        }
+        is ApiResponse.HttpError -> ratesError = res.message
+        is ApiResponse.NetworkError -> ratesError = res.message
       }
     }
   }
@@ -348,8 +384,16 @@ fun OrderDetailScreen(
                   } else {
                     Button(
                       onClick = {
-                        runAction("Moved to $label") {
-                          api.updateOrderStatus(it, o.id, target, notify = target == "packed")
+                        runAction("Moved to $label") { token ->
+                          val r = api.updateOrderStatus(token, o.id, target, notify = target == "packed")
+                          if (r is ApiResponse.Success && (target == "packed" || target == "ready_to_dispatch")) {
+                            api.callAdminApi(
+                              token,
+                              "/api/admin/logistics/auto-dispatch",
+                              JSONObject().put("orderId", o.id).put("forceImmediate", false)
+                            )
+                          }
+                          r
                         }
                       },
                       enabled = !busy,
@@ -360,6 +404,66 @@ fun OrderDetailScreen(
                     ) { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+
+      // 3-Option Delivery Partner Card unlocked at Packed
+      val hasActiveAwb = o.shipments.any { !it.trackingNumber.isNullOrBlank() && it.status != "failed" }
+      val dispatchUnlocked = o.status in listOf("packed", "ready_to_dispatch", "processing")
+      if (dispatchUnlocked && !hasActiveAwb) {
+        item {
+          Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = PlusmarkCard)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text("Assign Delivery Partner (Shiprocket)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PlusmarkInk)
+              Text(
+                "Order is packed — auto-assign a courier, pick one here, or push order only to Shiprocket.",
+                fontSize = 11.sp,
+                color = PlusmarkMuted
+              )
+              FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                  onClick = {
+                    runAction("Shiprocket auto-assign triggered") { token ->
+                      api.callAdminApi(
+                        token,
+                        "/api/admin/logistics/auto-dispatch",
+                        JSONObject().put("orderId", o.id).put("forceImmediate", true)
+                      )
+                    }
+                  },
+                  enabled = !busy,
+                  shape = RoundedCornerShape(999.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                  modifier = Modifier.height(34.dp),
+                  colors = ButtonDefaults.buttonColors(containerColor = PlusmarkNavy)
+                ) { Text("Auto-Assign Courier", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+
+                OutlinedButton(
+                  onClick = { openCourierPicker() },
+                  enabled = !busy,
+                  shape = RoundedCornerShape(999.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                  modifier = Modifier.height(34.dp)
+                ) { Text("Choose Courier Here", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PlusmarkNavy) }
+
+                OutlinedButton(
+                  onClick = {
+                    runAction("Sent to Shiprocket Orders tab") { token ->
+                      api.callAdminApi(
+                        token,
+                        "/api/admin/logistics/book",
+                        JSONObject().put("orderId", o.id).put("provider", "shiprocket").put("orderOnly", true)
+                      )
+                    }
+                  },
+                  enabled = !busy,
+                  shape = RoundedCornerShape(999.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                  modifier = Modifier.height(34.dp)
+                ) { Text("Send to Shiprocket", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PlusmarkInk) }
               }
             }
           }
@@ -648,6 +752,78 @@ fun OrderDetailScreen(
                 CompactTag("Unit ${formatInr(item.unitPriceInr)}", Color(0xFFF1F5F9), PlusmarkInk)
                 if (item.discountInr > 0) CompactTag("Disc −${formatInr(item.discountInr)}", Color(0xFFD1FAE5), PlusmarkGreen)
                 if (item.gstInr > 0) CompactTag("GST ${formatInr(item.gstInr)}", Color(0xFFF1F5F9), PlusmarkMuted)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showCourierPicker && detail != null) {
+    val o = detail!!
+    SeeAllSheet(
+      title = "Choose Delivery Partner",
+      subtitle = "Live rates for ${o.orderNumber}",
+      onDismiss = { showCourierPicker = false }
+    ) {
+      if (loadingRates) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+          horizontalArrangement = Arrangement.Center
+        ) {
+          CircularProgressIndicator(color = PlusmarkNavy)
+        }
+      } else if (!ratesError.isNullOrBlank()) {
+        Text(ratesError!!, color = PlusmarkRose, fontSize = 12.sp, modifier = Modifier.padding(bottom = 18.dp))
+      } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+          items(courierQuotes.size) { idx ->
+            val qObj = courierQuotes[idx]
+            val provider = qObj.optString("provider", "shiprocket")
+            val courierCode = qObj.optString("courierCode")
+            val courierName = qObj.optString("courierName", "Courier")
+            val serviceName = qObj.optString("serviceName")
+            val rateInr = qObj.optDouble("rateInr", 0.0)
+            val estDays = qObj.optInt("estimatedDays", 0)
+            Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = PlusmarkSurface)) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                  Text(courierName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = PlusmarkInk)
+                  Text(
+                    listOfNotNull(serviceName.takeIf { it.isNotBlank() }, if (estDays > 0) "${estDays}d ETA" else null).joinToString(" · "),
+                    fontSize = 11.sp,
+                    color = PlusmarkMuted
+                  )
+                }
+                Button(
+                  onClick = {
+                    showCourierPicker = false
+                    runAction("Booked $courierName") { token ->
+                      api.callAdminApi(
+                        token,
+                        "/api/admin/logistics/book",
+                        JSONObject()
+                          .put("orderId", o.id)
+                          .put("provider", provider)
+                          .put("courierCode", courierCode)
+                          .put("serviceName", serviceName)
+                          .put("schedulePickup", true)
+                      )
+                    }
+                  },
+                  enabled = !busy,
+                  shape = RoundedCornerShape(999.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                  modifier = Modifier.height(32.dp),
+                  colors = ButtonDefaults.buttonColors(containerColor = PlusmarkNavy)
+                ) {
+                  Text(formatInr(rateInr), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
               }
             }
           }

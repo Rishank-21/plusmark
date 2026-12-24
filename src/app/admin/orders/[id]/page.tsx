@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { AdminPageHeader } from "@/components/admin/Metrics";
 import { Order3plDispatchPanel, type ShipmentRowLite } from "@/components/admin/Order3plDispatchPanel";
 import { OrderFulfilmentModeCard } from "@/components/admin/OrderFulfilmentModeCard";
+import { adminFetchJson } from "@/components/admin/logistics-client";
 import { AdminRefundDialog, RefundRulesInfoBox, type RefundOrderContext, type RefundRowItem } from "@/components/admin/AdminRefundControls";
 import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import {
@@ -81,6 +82,7 @@ export default function AdminOrderPage() {
   const [ship, setShip] = useState({ ...blank });
   const [adminNotes, setAdminNotes] = useState("");
   const [refundDialog, setRefundDialog] = useState<{ mode: "process" | "create"; pendingRefund?: RefundRowItem | null } | null>(null);
+  const [openPickerSignal, setOpenPickerSignal] = useState(0);
   const [cancelChargeName, setCancelChargeName] = useState("Cancellation & Handling Charge");
   const [cancelDeduction, setCancelDeduction] = useState("0");
   const [cancelDecisionNote, setCancelDecisionNote] = useState("");
@@ -91,7 +93,8 @@ export default function AdminOrderPage() {
   const d = q.data;
   const o = d?.order;
   const cancelPolicy = policyAndLogQ.data?.cancelPolicy ?? normalizePrepaidCancellationPolicy(null);
-  const globalDefaultMode = policyAndLogQ.data?.logisticsSettings.defaultFulfilmentMode ?? "manual";
+  const logisticsSettings = policyAndLogQ.data?.logisticsSettings;
+  const globalDefaultMode = logisticsSettings?.defaultFulfilmentMode ?? "manual";
   const returnWindowDays = policyAndLogQ.data?.returnWindowDays ?? 7;
   useEffect(() => {
     if (o) setAdminNotes(o.admin_notes ?? "");
@@ -261,6 +264,66 @@ export default function AdminOrderPage() {
           </>
         }
       />
+      {(o.status !== "cancelled" && o.status !== "payment_pending" && o.status !== "payment_failed") && (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5 rounded-2xl bg-surface p-2.5 ring-1 ring-line/70">
+          {(
+            [
+              ["placed", "Placed"],
+              ["confirmed", "Confirmed"],
+              ["ready_to_pack", "To pack"],
+              ["packed", "Packed"],
+              ["ready_to_dispatch", "Ready"],
+              ["dispatched", "Dispatched"],
+              ["delivered", "Delivered"]
+            ] as const
+          ).map(([stKey, stLabel], idx, arr) => {
+            const currentIdx = arr.findIndex(([k]) => k === o.status);
+            const isCurrent = o.status === stKey;
+            const isPast = currentIdx >= 0 && idx < currentIdx;
+            const allowed = nextStatuses.includes(stKey);
+            return (
+              <div key={stKey} className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!allowed || busy}
+                  onClick={() => {
+                    void run(`Moved to ${stLabel}`, async () => {
+                      await rpc("admin_update_order_status", {
+                        p_order_id: o.id,
+                        p_status: stKey,
+                        p_note: null,
+                        p_notify: stKey === "packed"
+                      });
+                      const isAuto =
+                        o.fulfilment_mode !== "manual" &&
+                        (o.fulfilment_mode === "auto_api" || globalDefaultMode !== "manual");
+                      if ((stKey === "packed" || stKey === "ready_to_dispatch") && isAuto) {
+                        await adminFetchJson("/api/admin/logistics/auto-dispatch", {
+                          method: "POST",
+                          body: JSON.stringify({ orderId: o.id, forceImmediate: true })
+                        }).catch(() => null);
+                      }
+                    });
+                  }}
+                  className={
+                    isCurrent
+                      ? "rounded-full bg-ink px-3 py-1 text-caption font-semibold text-surface"
+                      : isPast
+                        ? "rounded-full bg-emerald-50 px-3 py-1 text-caption font-medium text-emerald-800"
+                        : allowed
+                          ? "rounded-full bg-subtle px-3 py-1 text-caption font-medium text-ink transition-colors hover:bg-hair"
+                          : "rounded-full px-3 py-1 text-caption text-muted/70"
+                  }
+                >
+                  {stLabel}
+                </button>
+                {idx < arr.length - 1 && <span className="text-[0.625rem] text-muted/60">→</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {(o.needs_attention || (o.status === "cancelled" && (!o.stock_released || activeShipmentsList.length > 0))) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-body-sm text-amber-900">
           <span>
@@ -409,7 +472,7 @@ export default function AdminOrderPage() {
                   : "auto_api";
               const canEditManualForm =
                 Boolean(ship.id) ||
-                (effectiveMode === "manual" && ["ready_to_dispatch", "processing", "dispatched"].includes(o.status));
+                (effectiveMode === "manual" && ["packed", "ready_to_dispatch", "processing", "dispatched"].includes(o.status));
               return (
                 <>
                   <OrderFulfilmentModeCard
@@ -420,8 +483,10 @@ export default function AdminOrderPage() {
                     autoDispatchEligibleAt={o.auto_dispatch_eligible_at}
                     autoDispatchError={o.auto_dispatch_error}
                     effectiveMode={effectiveMode}
+                    autoDispatchAction={logisticsSettings?.autoDispatchAction ?? "book_awb"}
                     hasActiveShipment={hasActiveShipment}
                     hasPendingOrderSync={hasPendingOrderSync}
+                    onOpenCourierPicker={() => setOpenPickerSignal((n) => n + 1)}
                     onReload={() => {
                       void q.reload();
                       void policyAndLogQ.reload();
@@ -434,6 +499,7 @@ export default function AdminOrderPage() {
                     shipments={shipmentsList as ShipmentRowLite[]}
                     initialOrderSync={policyAndLogQ.data?.orderSync ?? null}
                     showRatePicker={!hasActiveShipment && !ship.id}
+                    openPickerSignal={openPickerSignal}
                     onEditShipment={(s) =>
                       setShip({
                         id: s.id,

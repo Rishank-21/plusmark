@@ -1,7 +1,8 @@
 // Razorpay -> us. Source of truth for payments if the browser never returns.
 // Dashboard: Settings > Webhooks, events: payment.captured, payment.failed, order.paid,
 // refund.processed, refund.failed. Secret must equal RAZORPAY_WEBHOOK_SECRET.
-import { adminClient, hmacHex, requireEnv, timingSafeEqual } from "../_shared/common.ts";
+import { adminClient, hmacHex, timingSafeEqual } from "../_shared/common.ts";
+import { getRazorpayWebhookSecrets } from "../_shared/razorpay.ts";
 
 const ok = (b: unknown = { ok: true }, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
@@ -10,8 +11,20 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return ok({ error: "method_not_allowed" }, 405);
   const raw = await req.text();
   const sig = req.headers.get("x-razorpay-signature") ?? "";
-  const expected = await hmacHex(requireEnv("RAZORPAY_WEBHOOK_SECRET"), raw);
-  if (!sig || !timingSafeEqual(expected, sig)) return ok({ error: "bad_signature" }, 400);
+  const db = adminClient();
+  const webhookSecrets = await getRazorpayWebhookSecrets(db);
+  if (webhookSecrets.length === 0) return ok({ error: "missing_webhook_secret" }, 500);
+  let sigOk = false;
+  if (sig) {
+    for (const secret of webhookSecrets) {
+      const expected = await hmacHex(secret, raw);
+      if (timingSafeEqual(expected, sig)) {
+        sigOk = true;
+        break;
+      }
+    }
+  }
+  if (!sigOk) return ok({ error: "bad_signature" }, 400);
 
   const eventId = req.headers.get("x-razorpay-event-id") ?? `evt_${await hmacHex("id", raw)}`;
   // deno-lint-ignore no-explicit-any
@@ -22,7 +35,6 @@ Deno.serve(async (req) => {
     return ok({ error: "bad_json" }, 400);
   }
 
-  const db = adminClient();
   const { error: dupErr } = await db.from("payment_events").insert({ id: eventId, event: evt.event, payload: evt });
   if (dupErr) {
     if (dupErr.code === "23505") return ok({ ok: true, duplicate: true });

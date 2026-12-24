@@ -25,6 +25,7 @@ import {
   type PublicProviderView
 } from "@/components/admin/LogisticsProviderUi";
 import { FulfilmentAutomationFields, describeFulfilmentStatus } from "@/components/admin/FulfilmentAutomationFields";
+import { ShiprocketQuickSetupCard } from "@/components/admin/ShiprocketQuickSetupCard";
 import { InlineOrderShippingManager } from "@/components/admin/InlineOrderShippingManager";
 import { type OrderItemLineData, type OrderProductMetaData } from "@/components/admin/OrderItemSpecs";
 import { type ShipmentRowLite } from "@/components/admin/Order3plDispatchPanel";
@@ -688,6 +689,12 @@ export default function AdminShippingPage() {
         <Loading what="Loading shipping workspace" />
       ) : (
         <>
+          <ShiprocketQuickSetupCard
+            shiprocket={allProvidersList.find((p) => p.id === "shiprocket") ?? null}
+            settings={settingsDraft}
+            codEnabled={codEnabledDraft}
+            onSaved={() => void loadAll()}
+          />
           {tab === "orders" && (
             <div className="flex flex-col gap-4">
               {/* Sub-switcher + Quick Filter */}

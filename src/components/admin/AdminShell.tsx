@@ -45,12 +45,21 @@ type RailHoverTooltip = {
   top: number;
 };
 
-function isItemActive(pathname: string, href: string): boolean {
-  return href === "/admin" ? pathname === "/admin" : pathname === itemHrefClean(href) || pathname.startsWith(`${itemHrefClean(href)}/`);
-}
-
-function itemHrefClean(href: string): string {
-  return href.split("?")[0];
+function isItemActive(pathname: string, href: string, search = ""): boolean {
+  const [cleanPath, query] = href.split("?");
+  const pathMatches = cleanPath === "/admin" ? pathname === "/admin" : pathname === cleanPath || pathname.startsWith(`${cleanPath}/`);
+  if (!pathMatches) return false;
+  if (!query) {
+    // If another nav item explicitly owns the active tab query on this route, let that item highlight instead.
+    if (cleanPath === "/admin/payments" && search.includes("tab=keys")) return false;
+    return true;
+  }
+  const targetParams = new URLSearchParams(query);
+  const currentParams = new URLSearchParams(search);
+  for (const [k, v] of targetParams.entries()) {
+    if (currentParams.get(k) !== v) return false;
+  }
+  return true;
 }
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -406,7 +415,12 @@ function SidebarNav({
 }) {
   const pathname = usePathname();
   const [query, setQuery] = useState("");
+  const [searchStr, setSearchStr] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSearchStr(typeof window !== "undefined" ? window.location.search : "");
+  }, [pathname]);
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const section of ADMIN_NAV) {
@@ -430,12 +444,12 @@ function SidebarNav({
 
   useEffect(() => {
     const activeSection = ADMIN_NAV.find((section) =>
-      section.items.some((item) => isItemActive(pathname, item.href))
+      section.items.some((item) => isItemActive(pathname, item.href, searchStr))
     );
     if (activeSection) {
       setOpenMap((prev) => (prev[activeSection.id] ? prev : { ...prev, [activeSection.id]: true }));
     }
-  }, [pathname]);
+  }, [pathname, searchStr]);
 
   useEffect(() => {
     if (!collapsed && focusSearchOnExpand) {
@@ -531,7 +545,7 @@ function SidebarNav({
             >
               <ul className="flex flex-col items-center gap-1">
                 {section.items.map((item) => {
-                  const active = isItemActive(pathname, item.href);
+                  const active = isItemActive(pathname, item.href, searchStr);
                   const Icon = item.icon;
                   const badge = item.badgeKey ? badges[item.badgeKey] ?? 0 : 0;
 
@@ -539,6 +553,7 @@ function SidebarNav({
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        onClick={() => setSearchStr(item.href.includes("?") ? `?${item.href.split("?")[1]}` : "")}
                         aria-current={active ? "page" : undefined}
                         aria-label={badge > 0 ? `${item.label} (${badge})` : item.label}
                         title={badge > 0 ? `${item.label} (${badge})` : item.label}
@@ -647,13 +662,14 @@ function SidebarNav({
                 {isOpen && (
                   <ul className="flex flex-col gap-0.5">
                     {section.items.map((item) => {
-                      const active = isItemActive(pathname, item.href);
+                      const active = isItemActive(pathname, item.href, searchStr);
                       const Icon = item.icon;
                       const badge = item.badgeKey ? badges[item.badgeKey] ?? 0 : 0;
                       return (
                         <li key={item.href}>
                           <Link
                             href={item.href}
+                            onClick={() => setSearchStr(item.href.includes("?") ? `?${item.href.split("?")[1]}` : "")}
                             aria-current={active ? "page" : undefined}
                             className={classNames(
                               "flex h-9 items-center justify-between gap-2 rounded-full px-3 text-body-sm transition-colors",

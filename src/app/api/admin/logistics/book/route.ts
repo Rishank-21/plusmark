@@ -107,9 +107,9 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-  } else if (!["ready_to_dispatch", "processing", "dispatched"].includes(d.order.status)) {
+  } else if (!["packed", "ready_to_dispatch", "processing", "dispatched"].includes(d.order.status)) {
     return NextResponse.json(
-      { error: `Mark order as "Ready to dispatch" first before assigning a delivery partner (current: "${d.order.status.replace(/_/g, " ")}").` },
+      { error: `Mark order as "Packed" first before assigning a delivery partner (current: "${d.order.status.replace(/_/g, " ")}").` },
       { status: 400 }
     );
   }

@@ -314,6 +314,16 @@ fun MoreScreen(
           Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
               onClick = {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(AdminConfig.adminUrl("/admin/payments?tab=keys")))
+                try { context.startActivity(intent) } catch (_: ActivityNotFoundException) {}
+              },
+              modifier = Modifier.fillMaxWidth().height(42.dp),
+              shape = RoundedCornerShape(999.dp)
+            ) {
+              Text("Razorpay Keys (TOTP Secure)", color = PlusmarkNavy, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            }
+            OutlinedButton(
+              onClick = {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(AdminConfig.adminUrl("/admin")))
                 try { context.startActivity(intent) } catch (_: ActivityNotFoundException) {}
               },

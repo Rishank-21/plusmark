@@ -3,7 +3,7 @@
 // Re-verifies authorization, policy toggle, order status, and exact DB refund amount server-side,
 // and atomically claims `refunds.status = 'processing'` to prevent duplicate payouts.
 import { adminClient, callerClient, callerUserId, json, preflight, timingSafeEqual } from "../_shared/common.ts";
-import { razorpay } from "../_shared/razorpay.ts";
+import { getRazorpayConfig, razorpayFor } from "../_shared/razorpay.ts";
 
 Deno.serve(async (req) => {
   const pre = preflight(req);
@@ -127,7 +127,8 @@ Deno.serve(async (req) => {
     }
 
     try {
-      const r = await razorpay.refund(pay.provider_payment_id, Math.round(targetAmount * 100), {
+      const rzp = razorpayFor(await getRazorpayConfig(db));
+      const r = await rzp.refund(pay.provider_payment_id, Math.round(targetAmount * 100), {
         refund_id: locked.id,
         order_id: order.id,
         auto_refund: "true"

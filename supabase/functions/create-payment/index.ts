@@ -1,6 +1,6 @@
 // Creates (or reuses) a Razorpay order for a placed order. Called by checkout after place_order.
 import { adminClient, callerUserId, json, preflight, timingSafeEqual } from "../_shared/common.ts";
-import { razorpay } from "../_shared/razorpay.ts";
+import { getRazorpayConfig, razorpayFor } from "../_shared/razorpay.ts";
 
 Deno.serve(async (req) => {
   const pre = preflight(req);
@@ -39,8 +39,11 @@ Deno.serve(async (req) => {
     let rzpOrderId = existing?.[0]?.provider_order_id as string | undefined;
     if (rzpOrderId && Math.round(Number(existing![0].amount_inr) * 100) !== amountPaise) rzpOrderId = undefined;
 
+    const rzpCfg = await getRazorpayConfig(db);
+    const rzp = razorpayFor(rzpCfg);
+
     if (!rzpOrderId) {
-      const created = await razorpay.createOrder(amountPaise, order.order_number, {
+      const created = await rzp.createOrder(amountPaise, order.order_number, {
         order_id: order.id,
         order_number: order.order_number,
       });
@@ -57,7 +60,7 @@ Deno.serve(async (req) => {
     }
 
     return json(req, {
-      key_id: razorpay.keyId(),
+      key_id: rzp.keyId(),
       razorpay_order_id: rzpOrderId,
       amount: amountPaise,
       currency: "INR",

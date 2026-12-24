@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Lock, RefreshCw, Zap } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Lock, RefreshCw, Send, Truck, Zap } from "lucide-react";
 import { adminFetchJson } from "@/components/admin/logistics-client";
 import { describeFulfilmentStatus } from "@/components/admin/FulfilmentAutomationFields";
 import { Pill } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
 import { rpc, when } from "@/lib/backend/admin";
 import { classNames } from "@/lib/format";
-import type { OrderFulfilmentOverride } from "@/lib/logistics/types";
+import type { AutoDispatchAction, OrderFulfilmentOverride } from "@/lib/logistics/types";
 import { useToast } from "@/state/toast";
 
 interface OrderFulfilmentModeCardProps {
@@ -19,8 +19,10 @@ interface OrderFulfilmentModeCardProps {
   autoDispatchEligibleAt?: string | null;
   autoDispatchError?: string | null;
   effectiveMode: "manual" | "auto_api";
+  autoDispatchAction?: AutoDispatchAction;
   hasActiveShipment: boolean;
   hasPendingOrderSync?: boolean;
+  onOpenCourierPicker?: () => void;
   onReload: () => void;
 }
 
@@ -31,13 +33,14 @@ const PACKING_FLOW_STEPS = [
 ] as const;
 
 export function isReadyToDispatchStatus(status: string): boolean {
-  return ["ready_to_dispatch", "processing", "dispatched"].includes(status);
+  return ["packed", "ready_to_dispatch", "processing", "dispatched"].includes(status);
 }
 
 /**
- * Displays the pre-dispatch packing stage gate (Ready to pack -> Packed -> Ready to dispatch)
- * and a clean 2-choice shipping mode selector (Auto 3PL vs Manual). Courier booking
- * and in-transit updates stay locked until the order reaches Ready to dispatch.
+ * Simplified Delivery Partner card for Order Detail:
+ * - Unlocks all 3 Shiprocket delivery options immediately once the order is marked `Packed`.
+ * - If store Auto-Assign is ON, marking `Packed` automatically assigns a courier (or pushes
+ *   order-only when Amazon-style sync is selected).
  */
 export function OrderFulfilmentModeCard({
   orderId,
@@ -47,14 +50,17 @@ export function OrderFulfilmentModeCard({
   autoDispatchEligibleAt,
   autoDispatchError,
   effectiveMode,
+  autoDispatchAction = "book_awb",
   hasActiveShipment,
   hasPendingOrderSync = false,
+  onOpenCourierPicker,
   onReload
 }: OrderFulfilmentModeCardProps) {
   const toast = useToast();
   const [busyMode, setBusyMode] = useState<string | null>(null);
   const [busyStage, setBusyStage] = useState<string | null>(null);
   const [assigningNow, setAssigningNow] = useState(false);
+  const [pushingOrderOnly, setPushingOrderOnly] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isClosed = ["cancelled", "delivered", "return_requested", "returned", "refund_processing", "refunded"].includes(orderStatus);
@@ -79,6 +85,39 @@ export function OrderFulfilmentModeCard({
 
   const currentOverride = (fulfilmentMode || "inherit") as OrderFulfilmentOverride;
 
+  const triggerAutoDispatch = async (stageLabel: string) => {
+    try {
+      const res = await adminFetchJson<{
+        assigned: { orderNumber: string; awb: string; carrier: string }[];
+        failed: { orderNumber: string; error: string }[];
+      }>("/api/admin/logistics/auto-dispatch", {
+        method: "POST",
+        body: JSON.stringify({ orderId, forceImmediate: true })
+      });
+      if (res.assigned && res.assigned.length > 0) {
+        const hit = res.assigned[0];
+        toast.push(
+          hit.awb === "ORDER_ONLY"
+            ? `${stageLabel} → Sent to ${hit.carrier} Orders tab (AWB pending)`
+            : `${stageLabel} → Auto-assigned ${hit.carrier} · AWB ${hit.awb}`,
+          "success"
+        );
+        return true;
+      }
+      if (res.failed && res.failed.length > 0) {
+        toast.push(`${stageLabel}, auto-assign failed: ${res.failed[0].error}`, "error");
+        return true;
+      }
+    } catch (autoErr) {
+      toast.push(
+        `${stageLabel}, auto-assign note: ${autoErr instanceof Error ? autoErr.message : "check Shiprocket settings"}`,
+        "error"
+      );
+      return true;
+    }
+    return false;
+  };
+
   const moveStage = async (nextStatus: "ready_to_pack" | "packed" | "ready_to_dispatch") => {
     setBusyStage(nextStatus);
     try {
@@ -88,42 +127,15 @@ export function OrderFulfilmentModeCard({
         p_note: null,
         p_notify: nextStatus === "packed"
       });
-      if (nextStatus === "ready_to_dispatch" && effectiveMode === "auto_api") {
-        // Trigger immediate auto-assign when Ready to Dispatch is marked with Auto-Assign ON
-        try {
-          const res = await adminFetchJson<{
-            assigned: { orderNumber: string; awb: string; carrier: string; strategyReason?: string }[];
-            failed: { orderNumber: string; error: string }[];
-          }>("/api/admin/logistics/auto-dispatch", {
-            method: "POST",
-            body: JSON.stringify({ orderId, forceImmediate: true })
-          });
-          if (res.assigned && res.assigned.length > 0) {
-            const hit = res.assigned[0];
-            toast.push(
-              hit.awb === "ORDER_ONLY"
-                ? `Ready to Dispatch → Pushed to ${hit.carrier} (accept & label in Shiprocket)`
-                : `Ready to Dispatch → Auto-Assigned ${hit.carrier} · AWB ${hit.awb}`,
-              "success"
-            );
-            onReload();
-            return;
-          }
-          if (res.failed && res.failed.length > 0) {
-            toast.push(`Marked Ready to dispatch, auto-assign failed: ${res.failed[0].error}`, "error");
-            onReload();
-            return;
-          }
-        } catch (autoErr) {
-          toast.push(
-            `Marked Ready to dispatch, auto-assign note: ${autoErr instanceof Error ? autoErr.message : "check 3PL"}`,
-            "error"
-          );
+      const label = nextStatus.replace(/_/g, " ");
+      if ((nextStatus === "packed" || nextStatus === "ready_to_dispatch") && effectiveMode === "auto_api") {
+        const handled = await triggerAutoDispatch(`Moved to ${label}`);
+        if (handled) {
           onReload();
           return;
         }
       }
-      toast.push(`Order moved to ${nextStatus.replace(/_/g, " ")}.`, "success");
+      toast.push(`Order moved to ${label}.`, "success");
       onReload();
     } catch (e) {
       toast.push(e instanceof Error ? e.message : "Could not update order stage.", "error");
@@ -142,15 +154,15 @@ export function OrderFulfilmentModeCard({
       });
       toast.push(
         mode === "manual"
-          ? "Switched to Manual shipping."
+          ? "Switched to Manual / Pick Courier mode."
           : mode === "auto_api"
-            ? "Switched to Auto 3PL courier assignment."
-            : "Reset to store default shipping mode.",
+            ? "Auto-Assign enabled for this order."
+            : "Reset to store default delivery mode.",
         "success"
       );
       onReload();
     } catch (e) {
-      toast.push(e instanceof Error ? e.message : "Could not update shipping mode.", "error");
+      toast.push(e instanceof Error ? e.message : "Could not update delivery mode.", "error");
     } finally {
       setBusyMode(null);
     }
@@ -158,7 +170,7 @@ export function OrderFulfilmentModeCard({
 
   const assign3plNow = async () => {
     if (!dispatchUnlocked) {
-      toast.push("Mark order as Ready to dispatch first before assigning a courier.", "error");
+      toast.push("Mark order as Packed first before assigning a courier.", "error");
       return;
     }
     setAssigningNow(true);
@@ -170,51 +182,61 @@ export function OrderFulfilmentModeCard({
           p_assign_now: true
         });
       }
-      const res = await adminFetchJson<{
-        assigned: { orderNumber: string; awb: string; carrier: string }[];
-        failed: { orderNumber: string; error: string }[];
-      }>("/api/admin/logistics/auto-dispatch", {
-        method: "POST",
-        body: JSON.stringify({ orderId, forceImmediate: true })
-      });
-      if (res.assigned && res.assigned.length > 0) {
-        const hit = res.assigned[0];
-        toast.push(
-          hit.awb === "ORDER_ONLY"
-            ? `Pushed to ${hit.carrier} (Orders tab — awaiting AWB)`
-            : `Booked ${hit.carrier} · AWB ${hit.awb}`,
-          "success"
-        );
-      } else if (res.failed && res.failed.length > 0) {
-        toast.push(res.failed[0].error || "Could not book courier.", "error");
-      } else {
-        toast.push("No eligible 3PL shipment queued (order may already have an AWB or missing PIN).", "error");
-      }
+      await triggerAutoDispatch("Shiprocket");
       onReload();
     } catch (e) {
-      toast.push(e instanceof Error ? e.message : "Could not book courier.", "error");
+      toast.push(e instanceof Error ? e.message : "Could not auto-assign courier.", "error");
     } finally {
       setAssigningNow(false);
     }
   };
 
+  const sendOrderOnly = async () => {
+    if (!dispatchUnlocked) {
+      toast.push("Mark order as Packed first before sending to Shiprocket.", "error");
+      return;
+    }
+    setPushingOrderOnly(true);
+    try {
+      const res = await adminFetchJson<{
+        ok: boolean;
+        booked: { providerOrderId?: string | null; raw?: { sandbox?: boolean } };
+      }>("/api/admin/logistics/book", {
+        method: "POST",
+        body: JSON.stringify({ orderId, provider: "shiprocket", orderOnly: true })
+      });
+      const isSandbox = res.booked?.raw?.sandbox === true;
+      toast.push(
+        isSandbox
+          ? `Sandbox simulated Shiprocket order (#${res.booked.providerOrderId || "test"}). Switch to Live to appear in Shiprocket.`
+          : `Sent to Shiprocket Orders tab (#${res.booked.providerOrderId || "created"}) — accept & create label inside Shiprocket.`,
+        "success"
+      );
+      onReload();
+    } catch (e) {
+      toast.push(e instanceof Error ? e.message : "Could not send order to Shiprocket.", "error");
+    } finally {
+      setPushingOrderOnly(false);
+    }
+  };
+
   const headlineCopy = hasActiveShipment
-    ? "Shipment details are recorded below."
+    ? "Courier booked & tracking recorded below."
     : hasPendingOrderSync
-      ? "Order is inside Shiprocket's Orders tab (no AWB yet) — accept & book inside Shiprocket, or mark Ready to dispatch to assign courier here."
+      ? "Order is inside Shiprocket's Orders tab (no AWB yet) — accept in Shiprocket or assign a courier right here."
       : orderStatus === "cancelled"
-      ? "Order was cancelled — no courier will be booked."
-      : !dispatchUnlocked
-        ? isPaidBlocked
-          ? "Waiting for payment completion before packing can begin."
-          : "Complete packing steps or mark Ready to dispatch to unlock courier assignment."
-        : effectiveMode === "manual"
-          ? "Ready to dispatch — enter courier name and tracking number manually below."
-          : autoDispatchState === "waiting_window" && autoDispatchEligibleAt
-            ? statusInfo.countdownText
-              ? `Ready to dispatch · Waiting for cancel window. Auto-books courier at ${when(autoDispatchEligibleAt)} IST (${statusInfo.countdownText} left).`
-              : `Ready to dispatch · Cancel window ended — ready to book courier automatically.`
-            : "Ready to dispatch — assign a 3PL courier now or switch to Manual.";
+        ? "Order was cancelled — no courier will be booked."
+        : !dispatchUnlocked
+          ? isPaidBlocked
+            ? "Waiting for payment before packing can start."
+            : "Mark order as Packed to unlock all 3 Shiprocket delivery options."
+          : effectiveMode === "auto_api"
+            ? autoDispatchAction === "push_order_only"
+              ? "Auto mode: Send Order Only to Shiprocket Orders tab. You can also auto-book or pick a courier below."
+              : autoDispatchState === "waiting_window" && autoDispatchEligibleAt && statusInfo.countdownText
+                ? `Hold window active until ${when(autoDispatchEligibleAt)} IST (${statusInfo.countdownText} left) — or assign right now below.`
+                : "Packed! Choose how to ship: Auto-assign, pick a courier partner here, or send order only to Shiprocket."
+            : "Packed! Auto-assign, pick a Shiprocket courier inside this portal, send order to Shiprocket, or enter tracking manually below.";
 
   const canReachPack = ["placed", "confirmed"].includes(orderStatus);
   const canReachPacked = ["placed", "confirmed", "ready_to_pack"].includes(orderStatus);
@@ -266,7 +288,7 @@ export function OrderFulfilmentModeCard({
           {!dispatchUnlocked && (
             <span className="inline-flex items-center gap-1 text-[0.6875rem] font-medium text-amber-800">
               <Lock className="size-3" aria-hidden />
-              Dispatch locked until Ready to dispatch
+              Unlocks at Packed
             </span>
           )}
         </div>
@@ -291,56 +313,79 @@ export function OrderFulfilmentModeCard({
         </div>
 
         {!isClosed && !hasActiveShipment && !isPaidBlocked && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-full bg-surface p-1 ring-1 ring-line/80" role="group" aria-label="Shipping method">
-              {(
-                [
-                  ["auto_api", "Auto 3PL"],
-                  ["manual", "Manual"]
-                ] as const
-              ).map(([mode, label]) => {
-                const active = effectiveMode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    disabled={busyMode !== null}
-                    onClick={() => void switchMode(mode)}
-                    className={classNames(
-                      "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-caption font-medium transition-colors disabled:opacity-50",
-                      active ? "bg-ink text-surface" : "text-ink-soft hover:text-ink"
-                    )}
-                  >
-                    {busyMode === mode && <RefreshCw className="size-3 animate-spin" aria-hidden />}
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {effectiveMode === "auto_api" && dispatchUnlocked && (
-              <Button
-                type="button"
-                size="sm"
-                loading={assigningNow}
-                onClick={() => void assign3plNow()}
-                className="h-9 rounded-full px-4"
-              >
-                <Zap className="size-3.5" aria-hidden />
-                Book Courier Now
-              </Button>
-            )}
+          <div className="inline-flex rounded-full bg-surface p-1 ring-1 ring-line/80" role="group" aria-label="Auto assign mode">
+            {(
+              [
+                ["auto_api", "Auto on Packed"],
+                ["manual", "Manual"]
+              ] as const
+            ).map(([mode, label]) => {
+              const active = effectiveMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  disabled={busyMode !== null}
+                  onClick={() => void switchMode(mode)}
+                  className={classNames(
+                    "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-caption font-medium transition-colors disabled:opacity-50",
+                    active ? "bg-ink text-surface" : "text-ink-soft hover:text-ink"
+                  )}
+                >
+                  {busyMode === mode && <RefreshCw className="size-3 animate-spin" aria-hidden />}
+                  {label}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
+
+      {/* 3 Simple Delivery Partner Options once order is Packed */}
+      {!isClosed && !hasActiveShipment && !isPaidBlocked && dispatchUnlocked && (
+        <div className="grid gap-2 border-t border-line/60 pt-3 sm:grid-cols-3">
+          <Button
+            type="button"
+            size="sm"
+            loading={assigningNow}
+            onClick={() => void assign3plNow()}
+            className="h-10 rounded-xl px-3"
+          >
+            <Zap className="size-3.5" aria-hidden />
+            Auto-Assign Courier
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => onOpenCourierPicker?.()}
+            className="h-10 rounded-xl !border-0 !bg-surface !text-ink ring-1 ring-line/80 hover:!bg-subtle"
+          >
+            <Truck className="size-3.5" aria-hidden />
+            Choose Courier Here
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            loading={pushingOrderOnly}
+            disabled={hasPendingOrderSync}
+            onClick={() => void sendOrderOnly()}
+            className="h-10 rounded-xl !border-0 !bg-surface !text-ink ring-1 ring-line/80 hover:!bg-subtle"
+          >
+            <Send className="size-3.5" aria-hidden />
+            {hasPendingOrderSync ? "Already in Shiprocket" : "Send to Shiprocket"}
+          </Button>
+        </div>
+      )}
 
       {autoDispatchState === "failed" && autoDispatchError && (
         <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-caption text-rose-900">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <div>
-            <span className="font-semibold">Auto-booking failed:</span> {autoDispatchError} — Fix credentials or switch to{" "}
-            <button type="button" onClick={() => void switchMode("manual")} className="font-semibold underline">
-              Manual
+            <span className="font-semibold">Auto-assign failed:</span> {autoDispatchError} — Fix Shiprocket credentials or{" "}
+            <button type="button" onClick={() => onOpenCourierPicker?.()} className="font-semibold underline">
+              choose a courier manually
             </button>
             .
           </div>
