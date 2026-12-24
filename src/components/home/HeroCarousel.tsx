@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { selectBannerSlides, shuffleSlides } from "@/lib/banner-algorithm";
 import { classNames } from "@/lib/format";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -13,6 +14,7 @@ import {
 import { imageUrl } from "@/lib/media";
 import { usePagedCarousel } from "@/lib/usePagedCarousel";
 import { useTabResync } from "@/lib/useTabResync";
+import { useRecentlyViewed } from "@/state/recently-viewed";
 
 const DESKTOP_ASPECT_CLASSES: Record<HeroSectionConfig["aspectDesktop"], string> = {
   "2880/848": "lg:aspect-[2880/848]",
@@ -45,6 +47,14 @@ function slideSrc(asset: string, width: number, height?: number): string {
 
 export function HeroCarousel({ initialConfig = null }: { initialConfig?: HeroSectionConfig | null }) {
   const [config, setConfig] = useState<HeroSectionConfig>(() => initialConfig ?? buildDefaultHeroConfig());
+  const [mounted, setMounted] = useState(false);
+  const [baseOrderIds, setBaseOrderIds] = useState<string[] | null>(null);
+  const lastPersonalizedKeyRef = useRef("");
+  const recentlyViewed = useRecentlyViewed();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (initialConfig) setConfig(initialConfig);
@@ -64,10 +74,43 @@ export function HeroCarousel({ initialConfig = null }: { initialConfig?: HeroSec
       });
   });
 
-  const activeSlides = useMemo(() => {
+  const baseSlides = useMemo(() => {
     const filtered = config.slides.filter((s) => s.active);
     return filtered.length > 0 ? filtered : buildDefaultHeroConfig().slides;
   }, [config]);
+
+  // Shuffle default banners once per visit on the client (keeps SSR markup deterministic with zero hydration mismatch).
+  useEffect(() => {
+    if (!mounted) return;
+    setBaseOrderIds((prev) => {
+      if (prev && prev.length === baseSlides.length && baseSlides.every((s) => prev.includes(s.id))) {
+        return prev;
+      }
+      return shuffleSlides(baseSlides).map((s) => s.id);
+    });
+  }, [mounted, baseSlides]);
+
+  const activeSlides = useMemo(() => {
+    if (!mounted || !baseOrderIds) return baseSlides;
+    return selectBannerSlides({
+      baseSlides,
+      viewedProducts: recentlyViewed.hydrated ? recentlyViewed.recentlyViewedProducts : [],
+      recommendedProducts: recentlyViewed.hydrated ? recentlyViewed.recommendedProducts : [],
+      slot: "hero",
+      maxPersonalized: 3,
+      baseOrderIds
+    });
+  }, [
+    mounted,
+    baseOrderIds,
+    baseSlides,
+    recentlyViewed.hydrated,
+    recentlyViewed.recentlyViewedProducts,
+    recentlyViewed.recommendedProducts
+  ]);
+
+  const usesProductPosterArt = config.aspectDesktop === "2880/848" &&
+    activeSlides.some((s) => (s.images.desktop.includes("/posters/product-usage/") || s.images.desktop.includes("/posters/product-offers/")));
 
   // Pre-decode active banner URLs after mount so offscreen incoming slides never stutter when entering.
   useEffect(() => {
@@ -94,6 +137,7 @@ export function HeroCarousel({ initialConfig = null }: { initialConfig?: HeroSec
     trackIndex,
     activeLogicalIndex,
     hasMultiple,
+    goTo,
     trackStyle,
     handleTrackTransitionEnd,
     containerInteractionProps
@@ -104,6 +148,16 @@ export function HeroCarousel({ initialConfig = null }: { initialConfig?: HeroSec
     easing: "cubic-bezier(0.45, 0.05, 0.25, 1)",
     pauseOnHover: false
   });
+
+  // When personalized slides first become available, jump smoothly to index 0 so the shopper sees their top match first.
+  useEffect(() => {
+    if (!mounted || !recentlyViewed.hydrated) return;
+    const algIds = activeSlides.filter((s) => s.id.startsWith("alg-")).map((s) => s.id).join("|");
+    if (algIds && algIds !== lastPersonalizedKeyRef.current) {
+      lastPersonalizedKeyRef.current = algIds;
+      goTo(0);
+    }
+  }, [mounted, recentlyViewed.hydrated, activeSlides, goTo]);
 
   // Append cloned first slide so wrapping from last -> first continues gliding left seamlessly.
   const loopSlides = hasMultiple ? [...activeSlides, activeSlides[0]] : activeSlides;
@@ -119,7 +173,9 @@ export function HeroCarousel({ initialConfig = null }: { initialConfig?: HeroSec
     >
       <div
         className={classNames(
-          "relative w-full overflow-hidden sm:max-h-[24rem] lg:max-h-[32rem]",
+          usesProductPosterArt
+            ? "relative w-full overflow-hidden sm:max-h-[24rem]"
+            : "relative w-full overflow-hidden sm:max-h-[24rem] lg:max-h-[32rem]",
           config.aspectMobile === "1/1" ? "max-h-[28rem]" : "max-h-[24.5rem]",
           MOBILE_ASPECT_CLASSES[config.aspectMobile],
           preserveTabletRatio ? TABLET_DESKTOP_ASPECT_CLASSES[config.aspectDesktop] : "sm:aspect-[12/5]",

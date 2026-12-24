@@ -1,6 +1,8 @@
+import { PRODUCT_OFFER_POSTERS } from "@/lib/product-offer-posters";
+import { PRODUCT_USAGE_POSTERS } from "@/lib/product-usage-posters";
 import type { HeroOverlayMode, HeroSlideConfig } from "@/lib/hero-content";
 
-export type PosterLibraryGroup = "hero" | "offers" | "plates";
+export type PosterLibraryGroup = "hero" | "offers" | "plates" | "usage";
 
 export interface PosterAssetPreset {
   id: string;
@@ -395,7 +397,9 @@ export const PLUSMARK_POSTER_LIBRARY: PosterAssetPreset[] = [
       tablet: null,
       mobile: "/images/plusmark/posters/bold/peacock-bold-mobile.webp"
     }
-  }
+  },
+  ...PRODUCT_OFFER_POSTERS,
+  ...PRODUCT_USAGE_POSTERS
 ];
 
 const BY_ID = new Map(PLUSMARK_POSTER_LIBRARY.map((p) => [p.id, p]));

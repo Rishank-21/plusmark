@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { selectBannerSlides, shuffleSlides } from "@/lib/banner-algorithm";
 import { classNames } from "@/lib/format";
 import {
   buildDefaultMidBannerConfig,
@@ -15,6 +16,7 @@ import { imageUrl } from "@/lib/media";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { usePagedCarousel } from "@/lib/usePagedCarousel";
 import { useTabResync } from "@/lib/useTabResync";
+import { useRecentlyViewed } from "@/state/recently-viewed";
 
 const DESKTOP_ASPECT_CLASSES: Record<MidBannerDesktopAspect, string> = {
   "2880/848": "lg:aspect-[2880/848]",
@@ -34,6 +36,14 @@ const MOBILE_ASPECT_CLASSES: Record<MidBannerMobileAspect, string> = {
 
 export function MidOfferBanner({ initialConfig = null }: { initialConfig?: MidBannerConfig | null }) {
   const [config, setConfig] = useState<MidBannerConfig>(() => initialConfig ?? buildDefaultMidBannerConfig());
+  const [mounted, setMounted] = useState(false);
+  const [baseOrderIds, setBaseOrderIds] = useState<string[] | null>(null);
+  const lastPersonalizedKeyRef = useRef("");
+  const recentlyViewed = useRecentlyViewed();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (initialConfig) setConfig(initialConfig);
@@ -53,7 +63,40 @@ export function MidOfferBanner({ initialConfig = null }: { initialConfig?: MidBa
       });
   });
 
-  const slides: HeroSlideConfig[] = config.slides.filter((s) => s.active);
+  const baseSlides: HeroSlideConfig[] = useMemo(
+    () => config.slides.filter((s) => s.active),
+    [config]
+  );
+
+  // Shuffle default editorial banners once per visit on the client (zero SSR hydration mismatch).
+  useEffect(() => {
+    if (!mounted) return;
+    setBaseOrderIds((prev) => {
+      if (prev && prev.length === baseSlides.length && baseSlides.every((s) => prev.includes(s.id))) {
+        return prev;
+      }
+      return shuffleSlides(baseSlides).map((s) => s.id);
+    });
+  }, [mounted, baseSlides]);
+
+  const slides: HeroSlideConfig[] = useMemo(() => {
+    if (!mounted || !baseOrderIds) return baseSlides;
+    return selectBannerSlides({
+      baseSlides,
+      viewedProducts: recentlyViewed.hydrated ? recentlyViewed.recentlyViewedProducts : [],
+      recommendedProducts: recentlyViewed.hydrated ? recentlyViewed.recommendedProducts : [],
+      slot: "mid",
+      maxPersonalized: 4,
+      baseOrderIds
+    });
+  }, [
+    mounted,
+    baseOrderIds,
+    baseSlides,
+    recentlyViewed.hydrated,
+    recentlyViewed.recentlyViewedProducts,
+    recentlyViewed.recommendedProducts
+  ]);
 
   const {
     trackRef,
@@ -72,11 +115,22 @@ export function MidOfferBanner({ initialConfig = null }: { initialConfig?: MidBa
     pauseOnHover: false
   });
 
+  useEffect(() => {
+    if (!mounted || !recentlyViewed.hydrated) return;
+    const algIds = slides.filter((s) => s.id.startsWith("alg-")).map((s) => s.id).join("|");
+    if (algIds && algIds !== lastPersonalizedKeyRef.current) {
+      lastPersonalizedKeyRef.current = algIds;
+      goTo(0);
+    }
+  }, [mounted, recentlyViewed.hydrated, slides, goTo]);
+
   if (slides.length === 0) return null;
 
   const loopSlides = hasMultiple ? [...slides, slides[0]] : slides;
   const current = slides[activeLogicalIndex] ?? slides[0];
   const hasTabletMedia = slides.some((s) => Boolean(s.images.tablet));
+  const usesProductPosterArt = (config.aspectDesktop === "2880/848" || config.aspectDesktop === "3/1") &&
+    slides.some((s) => (s.images.desktop.includes("/posters/product-usage/") || s.images.desktop.includes("/posters/product-offers/")));
 
   return (
     <section
@@ -87,7 +141,9 @@ export function MidOfferBanner({ initialConfig = null }: { initialConfig?: MidBa
     >
       <div
         className={classNames(
-          "relative w-full overflow-hidden bg-subtle lg:max-h-[38rem]",
+          usesProductPosterArt
+            ? "relative w-full overflow-hidden bg-subtle"
+            : "relative w-full overflow-hidden bg-subtle lg:max-h-[38rem]",
           MOBILE_ASPECT_CLASSES[config.aspectMobile],
           hasTabletMedia ? "sm:aspect-[12/5]" : undefined,
           DESKTOP_ASPECT_CLASSES[config.aspectDesktop]
