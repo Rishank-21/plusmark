@@ -367,7 +367,7 @@ export function AdminProductCard({
 
           {!archived && activeVariant && (
             <span className={classNames("text-[0.6875rem] font-medium", activeVariant.available ? "text-emerald-700" : "text-danger")}>
-              {activeVariant.track_inventory ? `Stock ${activeVariant.stock}` : activeVariant.available ? "Selling" : "Hidden"}
+              {activeVariant.track_inventory ? `Stock ${activeVariant.stock}` : activeVariant.available ? "In stock" : "Unavailable"}
             </span>
           )}
         </div>

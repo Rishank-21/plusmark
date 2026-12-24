@@ -6,13 +6,13 @@ const STATE_META: Record<StockState, { label: string; icon: typeof Ban; tone: st
   ok: { label: "In stock", icon: PackageCheck, tone: "text-success" },
   low: { label: "Low stock", icon: TriangleAlert, tone: "text-warning" },
   out: { label: "Out of stock", icon: Ban, tone: "text-danger" },
-  untracked: { label: "Not tracked — made to order", icon: Boxes, tone: "text-graphite" }
+  untracked: { label: "In stock (not tracked)", icon: Boxes, tone: "text-success" }
 };
 
 /**
  * Stock state is always text plus an icon — the tone alone never carries the
- * meaning. "Not tracked" is Plusmark's real position: the works hold no
- * published on-hand quantity for made-to-order boards.
+ * meaning. Untracked available variants mirror the storefront ("In stock")
+ * without inventing an on-hand quantity.
  */
 export function StockStatus({
   state,

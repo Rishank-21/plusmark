@@ -21,11 +21,11 @@ describe("December 2026 Board Rates & Inside Material update", () => {
       ["metallic-premium-chalk-board", "3 x 4 ft", 2761, "Particle Board"],
       ["metallic-premium-notice-board", "6 x 4 ft", 5089, "Softboard"],
       ["eco-premium-white-board", "1 x 1 ft", 401, "Particle Board"],
-      ["eco-premium-chalk-board", "1.5 x 3 ft", 768, "Particle Board"], // Row 133 blank TP=0 kept strictly as written
+      ["eco-premium-chalk-board", "1.5 x 3 ft", 1122, "Particle Board"], // Fixed Row 133 blank TP -> TP=300 + 18% GST rounded
       ["eco-premium-magnetic-chalk-board", "6 x 4 ft", 6157, "Softboard"],
       ["eco-premium-magnetic-chalk-board", "8 x 4 ft", 8203, undefined], // Row 154 blank material kept strictly as written
-      ["eco-premium-both-side-board", "4 x 4 ft", 3869, "Particle Board"],
-      ["eco-premium-both-side-board", "5 x 4 ft", 3599, "Particle Board"],
+      ["eco-premium-both-side-board", "4 x 4 ft", 3363, "Particle Board"], // Swapped Rows 165/166 (2050 + 800) * 1.18
+      ["eco-premium-both-side-board", "5 x 4 ft", 4105, "Particle Board"], // Swapped Rows 165/166 (2479 + 1000) * 1.18 rounded
       ["eco-premium-notice-board", "8 x 4 ft", 6371, "Softboard"],
       ["deluxe-standard-white-board", "3 x 4 ft", 2426, "Particle Board"],
       ["deluxe-standard-ceramic-chalk-board", "8 x 4 ft", 12997, "Particle Board"],

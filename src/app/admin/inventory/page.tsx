@@ -618,11 +618,13 @@ function InventoryInner() {
                               : health === "low"
                                 ? "bg-amber-50 text-amber-800"
                                 : health === "untracked"
-                                  ? "bg-subtle text-muted"
+                                  ? v.available
+                                    ? "bg-emerald-50 text-emerald-800"
+                                    : "bg-red-50 text-red-700"
                                   : "bg-emerald-50 text-emerald-800"
                           )}
                         >
-                          {v.track_inventory ? `${v.stock}` : "Untracked"}
+                          {v.track_inventory ? `${v.stock}` : v.available ? "In stock" : "Unavailable"}
                         </span>
                       </div>
                     );
@@ -768,7 +770,11 @@ function InventoryInner() {
                         <td className="px-3 py-3 align-middle">
                           <div className="flex flex-wrap gap-1">
                             {trackedVars.length === 0 ? (
-                              <Pill>Untracked</Pill>
+                              allVars.some((v) => v.available) ? (
+                                <Pill tone="green">In stock · Untracked</Pill>
+                              ) : (
+                                <Pill tone="red">Unavailable</Pill>
+                              )
                             ) : outCount > 0 ? (
                               <Pill tone="red">{outCount} Out</Pill>
                             ) : lowCount > 0 ? (
@@ -850,7 +856,11 @@ function InventoryInner() {
                                             </td>
                                             <td className="px-3 py-2.5">
                                               {health === "untracked" ? (
-                                                <Pill>Untracked</Pill>
+                                                v.available ? (
+                                                  <Pill tone="green">In stock · Untracked</Pill>
+                                                ) : (
+                                                  <Pill tone="red">Unavailable</Pill>
+                                                )
                                               ) : (
                                                 <div className="flex items-center gap-2">
                                                   <span className="tabular text-body-sm font-bold text-ink">{v.stock}</span>

@@ -814,8 +814,10 @@ export default function AdminProductsPage() {
                                                 <span className={v.stock > 0 ? "text-ink" : "font-semibold text-danger"}>
                                                   {v.stock}
                                                 </span>
+                                              ) : v.available ? (
+                                                <span className="font-medium text-emerald-700">In stock</span>
                                               ) : (
-                                                <span className="text-muted">Made to order</span>
+                                                <span className="font-medium text-danger">Unavailable</span>
                                               )}
                                             </td>
                                             <td className="px-3 py-2.5 text-right">

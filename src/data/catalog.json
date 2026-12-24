@@ -2061,7 +2061,7 @@
           "sizeLabel": "1.5 x 3 ft",
           "packQty": 1,
           "sku": "CB-1.53-P1",
-          "priceInr": 768,
+          "priceInr": 1122,
           "compareAtInr": null,
           "packageCm": "48 × 93 × 2.5 cm",
           "weightKg": 3.568,
@@ -2669,14 +2669,14 @@
         {
           "sizeLabel": "4 x 4 ft",
           "packQty": 1,
-          "priceInr": 3869,
+          "priceInr": 3363,
           "compareAtInr": null,
           "coreType": "Particle Board"
         },
         {
           "sizeLabel": "5 x 4 ft",
           "packQty": 1,
-          "priceInr": 3599,
+          "priceInr": 4105,
           "compareAtInr": null,
           "coreType": "Particle Board"
         },
