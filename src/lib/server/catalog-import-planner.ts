@@ -33,8 +33,11 @@ export interface PlannedVariantPatch {
   productId: string;
   productSlug: string;
   productName: string;
+  oldSku: string;
   sku: string;
+  oldVariantTitle: string;
   variantTitle: string;
+  newSize?: string | null;
   sheetRow: number;
   oldPriceInr: number | null;
   newPriceInr: number | null;
@@ -42,6 +45,8 @@ export interface PlannedVariantPatch {
   newMrpInr: number | null;
   oldStock: number;
   newStock: number;
+  oldAvailable: boolean;
+  newAvailable: boolean;
   oldWeightG: number | null;
   newWeightG: number | null;
   oldLengthCm: number | null;
@@ -64,6 +69,7 @@ export interface PlannedNewVariant {
   priceInr: number | null;
   compareAtInr: number | null;
   stock: number;
+  available: boolean;
   weightG: number | null;
   lengthCm: number | null;
   breadthCm: number | null;
@@ -91,6 +97,8 @@ export interface PlannedNewProduct {
   featured: boolean;
   enquiryOnly: boolean;
   blurb: string | null;
+  amazonPriceInr: number | null;
+  flipkartPriceInr: number | null;
   specs: { label: string; value: string }[];
   tags: string[];
   colours: { value: string; swatch_hex: string }[];
@@ -101,6 +109,7 @@ export interface PlannedNewProduct {
     priceInr: number | null;
     compareAtInr: number | null;
     stock: number;
+    available: boolean;
     weightG: number | null;
     lengthCm: number | null;
     breadthCm: number | null;
@@ -373,14 +382,19 @@ export function planCatalogImport(
       totalRows: legacy.totalRows,
       productUpdates: [],
       variantUpdates: legacy.matchedChanges.map((c) => {
-        const curStock = Math.round(Number(varMap.get(c.variantId)?.stock ?? 0));
+        const curVar = varMap.get(c.variantId);
+        const curStock = Math.round(Number(curVar?.stock ?? 0));
+        const curAvail = curVar ? curVar.available !== false : true;
         return {
           variantId: c.variantId,
           productId: c.productId,
           productSlug: c.productSlug,
           productName: c.productName,
+          oldSku: c.sku,
           sku: c.sku,
+          oldVariantTitle: c.variantTitle,
           variantTitle: c.variantTitle,
+          newSize: null,
           sheetRow: c.sheetRow,
           oldPriceInr: c.oldPriceInr,
           newPriceInr: c.newPriceInr,
@@ -388,6 +402,8 @@ export function planCatalogImport(
           newMrpInr: c.newMrpInr,
           oldStock: curStock,
           newStock: curStock,
+          oldAvailable: curAvail,
+          newAvailable: curAvail,
           oldWeightG: c.oldWeightG,
           newWeightG: c.newWeightG,
           oldLengthCm: null,
@@ -429,6 +445,7 @@ export function planCatalogImport(
   const colPrice = findCol(h, ["pricewithgstinr", "pricewithgst", "priceinr", "sellingprice", "price"]);
   const colMrp = findCol(h, ["mrpinr", "mrp", "compareatinr", "listprice"]);
   const colStock = findCol(h, ["stock", "qty", "inventory"]);
+  const colAvailable = findCol(h, ["available", "instock", "active"]);
   const colWeight = findCol(h, ["weight", "weightg", "weightgrams", "weightkg"]);
   const colWeightUnit = findCol(h, ["weightunit", "wtunit"]);
   const colBoxL = findCol(h, ["boxl", "boxlength", "lengthcm", "length"]);
@@ -450,6 +467,8 @@ export function planCatalogImport(
     .map((x) => x.header);
   const colTags = findCol(h, ["keytags", "tags"]);
   const colBlurb = findCol(h, ["summaryblurb", "blurb", "shortdescription"]);
+  const colAmazonPrice = findCol(h, ["amazonpriceinr", "amazonprice"]);
+  const colFlipkartPrice = findCol(h, ["flipkartpriceinr", "flipkartprice"]);
 
   const productBySlug = new Map(dataset.products.map((p) => [p.slug.toLowerCase(), p]));
   const productById = new Map(dataset.products.map((p) => [p.id, p]));
@@ -532,6 +551,7 @@ export function planCatalogImport(
           const rawPrice = colPrice ? parseNumCell(rec[colPrice]) : null;
           const rawMrp = colMrp ? parseNumCell(rec[colMrp]) : null;
           const rawStock = colStock ? parseIntCell(rec[colStock]) ?? 0 : 0;
+          const rawAvail = colAvailable ? parseBoolCell(rec[colAvailable]) ?? true : true;
           const rawWeight = colWeight
             ? parseWeightInputToGrams(rec[colWeight], colWeightUnit ? rec[colWeightUnit] : null, colWeight)
             : null;
@@ -560,6 +580,7 @@ export function planCatalogImport(
             priceInr: pMode === "fixed" ? rawPrice : null,
             compareAtInr: rawMrp !== null && rawMrp > 0 ? rawMrp : null,
             stock: rawStock,
+            available: rawAvail,
             weightG: rawWeight,
             lengthCm: rawLength,
             breadthCm: rawBreadth,
@@ -607,6 +628,9 @@ export function planCatalogImport(
     const priceNum = colPrice ? parseNumCell(rec[colPrice]) : null;
     const mrpNum = colMrp ? parseNumCell(rec[colMrp]) : null;
     const stockNum = colStock ? parseIntCell(rec[colStock]) ?? 0 : 0;
+    const availBool = colAvailable ? parseBoolCell(rec[colAvailable]) ?? true : true;
+    const rawAmz = colAmazonPrice ? parseNumCell(rec[colAmazonPrice]) : null;
+    const rawFlp = colFlipkartPrice ? parseNumCell(rec[colFlipkartPrice]) : null;
     const weightNum = colWeight
       ? parseWeightInputToGrams(rec[colWeight], colWeightUnit ? rec[colWeightUnit] : null, colWeight)
       : null;
@@ -655,6 +679,8 @@ export function planCatalogImport(
         featured: (colFeatured ? parseBoolCell(rec[colFeatured]) : null) ?? false,
         enquiryOnly: (colEnquiryOnly ? parseBoolCell(rec[colEnquiryOnly]) : null) ?? false,
         blurb: colBlurb ? rec[colBlurb].trim() || null : null,
+        amazonPriceInr: rawAmz !== null && rawAmz > 0 ? rawAmz : null,
+        flipkartPriceInr: rawFlp !== null && rawFlp > 0 ? rawFlp : null,
         specs,
         tags: colTags ? parseListString(rec[colTags] ?? "") : [],
         colours: colList.map((value) => ({ value, swatch_hex: swatchHexForColour(value) })),
@@ -683,6 +709,7 @@ export function planCatalogImport(
         priceInr: pMode === "fixed" ? priceNum : null,
         compareAtInr: mrpNum !== null && mrpNum > 0 ? mrpNum : null,
         stock: stockNum,
+        available: availBool,
         weightG: weightNum,
         lengthCm: lengthNum,
         breadthCm: breadthNum,
@@ -734,7 +761,13 @@ export function planCatalogImport(
 
     if (colBoardType && (first[colBoardType] ?? "").trim()) {
       const bt = parseBoardType(first[colBoardType]);
-      if (bt && bt !== prod.board_type) {
+      if (!bt) {
+        warnings.push({
+          row: firstRowNum,
+          reason: `Invalid Board Type "${first[colBoardType]}" (use non-magnetic, magnetic, ceramic, n/a)`,
+          preview: prod.name
+        });
+      } else if (bt !== prod.board_type) {
         patch.board_type = bt;
         changedFields.push("board_type");
       }
@@ -742,26 +775,36 @@ export function planCatalogImport(
 
     if (colSurfaceKind && (first[colSurfaceKind] ?? "").trim()) {
       const sk = parseSurfaceKind(first[colSurfaceKind]);
-      if (sk && sk !== prod.surface_kind) {
+      if (!sk) {
+        warnings.push({
+          row: firstRowNum,
+          reason: `Invalid Surface Kind "${first[colSurfaceKind]}" (use marker, chalk, pin-up, other)`,
+          preview: prod.name
+        });
+      } else if (sk !== prod.surface_kind) {
         patch.surface_kind = sk;
         changedFields.push("surface_kind");
       }
     }
 
-    if (colMagnetic) {
-      const b = parseBoolCell(first[colMagnetic]);
-      if (b !== null && b !== prod.magnetic) {
-        patch.magnetic = b;
-        changedFields.push("magnetic");
+    const applyBool = (col: string | null, fieldLabel: string, curVal: boolean, patchKey: string) => {
+      if (!col || !(first[col] ?? "").trim()) return;
+      const b = parseBoolCell(first[col]);
+      if (b === null) {
+        warnings.push({
+          row: firstRowNum,
+          reason: `Invalid ${fieldLabel} "${first[col]}" (use Yes or No)`,
+          preview: prod.name
+        });
+        return;
       }
-    }
-    if (colDoubleSided) {
-      const b = parseBoolCell(first[colDoubleSided]);
-      if (b !== null && b !== prod.double_sided) {
-        patch.double_sided = b;
-        changedFields.push("double_sided");
+      if (b !== curVal) {
+        patch[patchKey] = b;
+        changedFields.push(fieldLabel);
       }
-    }
+    };
+    applyBool(colMagnetic, "magnetic", prod.magnetic, "magnetic");
+    applyBool(colDoubleSided, "double_sided", prod.double_sided, "double_sided");
     if (colSurface && (first[colSurface] ?? "").trim() !== (prod.surface ?? "").trim()) {
       patch.surface = first[colSurface].trim() || null;
       changedFields.push("surface");
@@ -779,9 +822,16 @@ export function planCatalogImport(
       changedFields.push("hsn_code");
     }
     if (colGst) {
+      const rawG = (first[colGst] ?? "").trim();
       const g = parseNumCell(first[colGst]);
       const curG = Number(prod.gst_rate ?? 18);
-      if (g !== null && g >= 0 && g <= 40 && Math.abs(g - curG) > 0.01) {
+      if (rawG && (g === null || g < 0 || g > 40)) {
+        warnings.push({
+          row: firstRowNum,
+          reason: `Invalid GST Rate "${rawG}" (must be between 0 and 40)`,
+          preview: prod.name
+        });
+      } else if (g !== null && Math.abs(g - curG) > 0.01) {
         patch.gst_rate = g;
         changedFields.push("gst_rate");
       }
@@ -800,30 +850,34 @@ export function planCatalogImport(
         changedFields.push("bulk_qty");
       }
     }
-    if (colPublished) {
-      const b = parseBoolCell(first[colPublished]);
-      if (b !== null && b !== prod.published) {
-        patch.published = b;
-        changedFields.push("published");
-      }
-    }
-    if (colFeatured) {
-      const b = parseBoolCell(first[colFeatured]);
-      if (b !== null && b !== prod.featured) {
-        patch.featured = b;
-        changedFields.push("featured");
-      }
-    }
-    if (colEnquiryOnly) {
-      const b = parseBoolCell(first[colEnquiryOnly]);
-      if (b !== null && b !== prod.enquiry_only) {
-        patch.enquiry_only = b;
-        changedFields.push("enquiry_only");
-      }
-    }
+    applyBool(colPublished, "published", prod.published, "published");
+    applyBool(colFeatured, "featured", prod.featured, "featured");
+    applyBool(colEnquiryOnly, "enquiry_only", prod.enquiry_only, "enquiry_only");
     if (colBlurb && (first[colBlurb] ?? "").trim() !== (prod.blurb ?? "").trim()) {
       patch.blurb = first[colBlurb].trim() || null;
       changedFields.push("blurb");
+    }
+    if (colAmazonPrice) {
+      const rawAmz = (first[colAmazonPrice] ?? "").trim();
+      const curAmz = prod.amazon_price_inr !== null && prod.amazon_price_inr !== undefined && prod.amazon_price_inr !== "" ? Number(prod.amazon_price_inr) : null;
+      const nextAmz = parseNumCell(rawAmz);
+      if (rawAmz && !/^(na|n\/a|none|-|—)$/i.test(rawAmz) && (nextAmz === null || nextAmz <= 0)) {
+        warnings.push({ row: firstRowNum, reason: `Invalid Amazon Price "${rawAmz}" (must be > 0 or blank)`, preview: prod.name });
+      } else if (nextAmz !== curAmz) {
+        patch.amazon_price_inr = nextAmz;
+        changedFields.push("amazon_price");
+      }
+    }
+    if (colFlipkartPrice) {
+      const rawFlp = (first[colFlipkartPrice] ?? "").trim();
+      const curFlp = prod.flipkart_price_inr !== null && prod.flipkart_price_inr !== undefined && prod.flipkart_price_inr !== "" ? Number(prod.flipkart_price_inr) : null;
+      const nextFlp = parseNumCell(rawFlp);
+      if (rawFlp && !/^(na|n\/a|none|-|—)$/i.test(rawFlp) && (nextFlp === null || nextFlp <= 0)) {
+        warnings.push({ row: firstRowNum, reason: `Invalid Flipkart Price "${rawFlp}" (must be > 0 or blank)`, preview: prod.name });
+      } else if (nextFlp !== curFlp) {
+        patch.flipkart_price_inr = nextFlp;
+        changedFields.push("flipkart_price");
+      }
     }
     if (colTags) {
       const nextTags = parseListString(first[colTags] ?? "");
@@ -925,15 +979,22 @@ export function planCatalogImport(
     const oldPrice = v.price_inr !== null && v.price_inr !== undefined ? Number(v.price_inr) : null;
     const oldMrp = v.compare_at_inr !== null && v.compare_at_inr !== undefined ? Number(v.compare_at_inr) : null;
     const oldStock = Math.round(Number(v.stock ?? 0));
+    const oldAvail = v.available !== false;
     const oldWeight = v.weight_g !== null && v.weight_g !== undefined ? Math.round(Number(v.weight_g)) : null;
     const oldLength = roundCmOrNull(v.length_cm);
     const oldBreadth = roundCmOrNull(v.breadth_cm);
     const oldHeight = roundCmOrNull(v.height_cm);
 
+    const isClearToken = (raw: string | undefined) => {
+      const s = (raw ?? "").trim();
+      return s === "" || /^(na|n\/a|none|on\s*request|-|—)$/i.test(s);
+    };
+
     const pickChanged = <T>(
       col: string | null,
       parser: (raw: string | undefined, rec: Record<string, string>) => T | null,
-      oldVal: T | null
+      oldVal: T | null,
+      allowClear = false
     ): { value: T | null; conflicted: boolean } => {
       if (!col) return { value: oldVal, conflicted: false };
       const changedVals: T[] = [];
@@ -942,8 +1003,7 @@ export function planCatalogImport(
         if (parsed !== null && parsed !== oldVal) changedVals.push(parsed);
       }
       if (changedVals.length === 0) {
-        // Check if explicitly cleared to null/on-request across all rows of this SKU
-        if (col === colPrice && oldVal !== null && rows.every((r) => parseNumCell(r.rec[col]) === null && (r.rec[col] ?? "").trim() !== "")) {
+        if (allowClear && oldVal !== null && rows.every((r) => isClearToken(r.rec[col]))) {
           return { value: null, conflicted: false };
         }
         return { value: oldVal, conflicted: false };
@@ -952,35 +1012,85 @@ export function planCatalogImport(
       return { value: changedVals[changedVals.length - 1], conflicted: unique.length > 1 };
     };
 
-    const pricePick = pickChanged(colPrice, (raw) => {
-      const n = parseNumCell(raw);
-      return n !== null && n > 0 ? n : null;
-    }, oldPrice);
-    const mrpPick = pickChanged(colMrp, (raw) => {
-      const n = parseNumCell(raw);
-      return n !== null && n > 0 ? n : null;
-    }, oldMrp);
+    const pricePick = pickChanged(
+      colPrice,
+      (raw) => {
+        const n = parseNumCell(raw);
+        return n !== null && n > 0 ? n : null;
+      },
+      oldPrice,
+      true
+    );
+    const mrpPick = pickChanged(
+      colMrp,
+      (raw) => {
+        const n = parseNumCell(raw);
+        return n !== null && n > 0 ? n : null;
+      },
+      oldMrp,
+      true
+    );
     const stockPick = pickChanged(colStock, (raw) => parseIntCell(raw), oldStock);
+    const availPick = pickChanged(colAvailable, (raw) => parseBoolCell(raw), oldAvail);
+    if (colAvailable && rows[0].rec[colAvailable]?.trim() && parseBoolCell(rows[0].rec[colAvailable]) === null) {
+      warnings.push({
+        row: rows[0].rowNum,
+        reason: `Invalid Available "${rows[0].rec[colAvailable]}" (use Yes or No)`,
+        preview: `${prod.name} · ${v.title}`
+      });
+    }
     const weightPick = pickChanged(
       colWeight,
       (raw, rec) => parseWeightInputToGrams(raw, colWeightUnit ? rec[colWeightUnit] : null, colWeight),
-      oldWeight
+      oldWeight,
+      true
     );
     const lengthPick = pickChanged(
       colBoxL,
       (raw, rec) => parseDimensionInputToCm(raw, colBoxUnit ? rec[colBoxUnit] : null, colBoxL),
-      oldLength
+      oldLength,
+      true
     );
     const breadthPick = pickChanged(
       colBoxB,
       (raw, rec) => parseDimensionInputToCm(raw, colBoxUnit ? rec[colBoxUnit] : null, colBoxB),
-      oldBreadth
+      oldBreadth,
+      true
     );
     const heightPick = pickChanged(
       colBoxH,
       (raw, rec) => parseDimensionInputToCm(raw, colBoxUnit ? rec[colBoxUnit] : null, colBoxH),
-      oldHeight
+      oldHeight,
+      true
     );
+
+    // Allow SKU rename when matched by Size (if new SKU is globally unused)
+    let nextSku = v.sku;
+    if (colSku) {
+      const candidateSku = (rows[0].rec[colSku] ?? "").trim();
+      if (candidateSku && candidateSku !== v.sku) {
+        if (existingSkus.has(candidateSku.toLowerCase())) {
+          warnings.push({
+            row: rows[0].rowNum,
+            reason: `SKU "${candidateSku}" already exists; kept "${v.sku}"`,
+            preview: `${prod.name} · ${v.title}`
+          });
+        } else {
+          existingSkus.add(candidateSku.toLowerCase());
+          nextSku = candidateSku;
+        }
+      }
+    }
+
+    // Allow Size rename when matched by SKU
+    let nextSizeLabel: string | null = null;
+    if (colSize) {
+      const rawNewSize = resolveRowSizeLabel(rows[0].rec[colSize], colSizeUnit ? rows[0].rec[colSizeUnit] : undefined);
+      const curSize = (v.options?.Size ?? v.title ?? "").trim();
+      if (rawNewSize && normalizeSizeKey(rawNewSize) !== normalizeSizeKey(curSize)) {
+        nextSizeLabel = rawNewSize;
+      }
+    }
 
     if (pricePick.conflicted || stockPick.conflicted) {
       warnings.push({
@@ -994,8 +1104,17 @@ export function planCatalogImport(
     const forceOnRequest = explicitModeRaw === "on_request" || explicitModeRaw === "on request";
     const nextPrice = forceOnRequest ? null : pricePick.value;
     const rawMrp = mrpPick.value;
-    const nextMrp = rawMrp !== null && nextPrice !== null && rawMrp < nextPrice ? oldMrp : rawMrp;
+    let nextMrp = rawMrp;
+    if (rawMrp !== null && nextPrice !== null && rawMrp < nextPrice) {
+      warnings.push({
+        row: rows[0].rowNum,
+        reason: `MRP (₹${rawMrp}) is lower than Selling Price (₹${nextPrice}); kept old MRP`,
+        preview: `${prod.name} · ${v.title}`
+      });
+      nextMrp = oldMrp;
+    }
     const nextStock = stockPick.value ?? oldStock;
+    const nextAvail = availPick.value ?? oldAvail;
     const nextWeight = weightPick.value;
     const nextLength = lengthPick.value;
     const nextBreadth = breadthPick.value;
@@ -1003,9 +1122,12 @@ export function planCatalogImport(
     const nextMode: "fixed" | "on_request" = forceOnRequest || nextPrice === null ? "on_request" : "fixed";
 
     const changed =
+      nextSku !== v.sku ||
+      nextSizeLabel !== null ||
       nextPrice !== oldPrice ||
       nextMrp !== oldMrp ||
       nextStock !== oldStock ||
+      nextAvail !== oldAvail ||
       nextWeight !== oldWeight ||
       nextLength !== oldLength ||
       nextBreadth !== oldBreadth ||
@@ -1022,8 +1144,11 @@ export function planCatalogImport(
       productId: prod.id,
       productSlug: prod.slug,
       productName: prod.name,
-      sku: v.sku,
-      variantTitle: v.title,
+      oldSku: v.sku,
+      sku: nextSku,
+      oldVariantTitle: v.title,
+      variantTitle: nextSizeLabel ?? v.title,
+      newSize: nextSizeLabel,
       sheetRow: rows[0].rowNum,
       oldPriceInr: oldPrice,
       newPriceInr: nextPrice,
@@ -1031,6 +1156,8 @@ export function planCatalogImport(
       newMrpInr: nextMrp,
       oldStock,
       newStock: nextStock,
+      oldAvailable: oldAvail,
+      newAvailable: nextAvail,
       oldWeightG: oldWeight,
       newWeightG: nextWeight,
       oldLengthCm: oldLength,

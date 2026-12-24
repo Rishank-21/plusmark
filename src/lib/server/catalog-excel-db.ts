@@ -218,7 +218,10 @@ export async function applyCatalogImportPlan(
     }
   }
 
-  // 2. Update variant prices, MRPs, stocks, weights in clean parallel batches
+  // 2. Update variant prices, MRPs, stocks, availability, SKU/size, weights & box dimensions
+  const explicitEnquiryTrueIds = new Set(
+    plan.productUpdates.filter((pu) => pu.patch.enquiry_only === true).map((pu) => pu.productId)
+  );
   const BATCH_SIZE = 20;
   for (let i = 0; i < plan.variantUpdates.length; i += BATCH_SIZE) {
     const batch = plan.variantUpdates.slice(i, i + BATCH_SIZE);
@@ -228,19 +231,23 @@ export async function applyCatalogImportPlan(
         if (ch.newPriceMode === "fixed" && ch.newPriceInr !== null) {
           newlyPricedProductIds.add(ch.productId);
         }
-        return client
-          .from("product_variants")
-          .update({
-            price_mode: ch.newPriceMode,
-            price_inr: ch.newPriceInr,
-            compare_at_inr: ch.newMrpInr,
-            stock: ch.newStock,
-            ...(ch.newWeightG !== null ? { weight_g: ch.newWeightG } : {}),
-            ...(ch.newLengthCm !== null ? { length_cm: ch.newLengthCm } : {}),
-            ...(ch.newBreadthCm !== null ? { breadth_cm: ch.newBreadthCm } : {}),
-            ...(ch.newHeightCm !== null ? { height_cm: ch.newHeightCm } : {})
-          })
-          .eq("id", ch.variantId);
+        const patch: Record<string, unknown> = {
+          price_mode: ch.newPriceMode,
+          price_inr: ch.newPriceInr,
+          compare_at_inr: ch.newMrpInr,
+          stock: ch.newStock,
+          available: ch.newAvailable,
+          weight_g: ch.newWeightG,
+          length_cm: ch.newLengthCm,
+          breadth_cm: ch.newBreadthCm,
+          height_cm: ch.newHeightCm
+        };
+        if (ch.sku && ch.sku !== ch.oldSku) patch.sku = ch.sku;
+        if (ch.newSize) {
+          patch.title = ch.newSize;
+          patch.options = { Size: ch.newSize };
+        }
+        return client.from("product_variants").update(patch).eq("id", ch.variantId);
       })
     );
     const failed = results.find((r) => r.error)?.error;
@@ -248,7 +255,9 @@ export async function applyCatalogImportPlan(
   }
 
   for (const pid of newlyPricedProductIds) {
-    await client.from("products").update({ price_mode: "fixed", enquiry_only: false }).eq("id", pid);
+    const prodUpdate: Record<string, unknown> = { price_mode: "fixed" };
+    if (!explicitEnquiryTrueIds.has(pid)) prodUpdate.enquiry_only = false;
+    await client.from("products").update(prodUpdate).eq("id", pid);
   }
 
   // 3. Create new variants on existing products
@@ -269,7 +278,7 @@ export async function applyCatalogImportPlan(
       breadth_cm: nv.breadthCm,
       height_cm: nv.heightCm,
       pack_qty: 1,
-      available: true,
+      available: nv.available !== false,
       sort_order: 99
     });
     if (error) throw new Error(`New size "${nv.size}" for "${nv.productName}": ${error.message}`);
@@ -302,6 +311,8 @@ export async function applyCatalogImportPlan(
         enquiry_only: np.enquiryOnly,
         price_mode: hasFixed ? "fixed" : "on_request",
         blurb: np.blurb,
+        amazon_price_inr: np.amazonPriceInr,
+        flipkart_price_inr: np.flipkartPriceInr,
         specs: np.specs,
         tags: np.tags
       })
@@ -347,7 +358,7 @@ export async function applyCatalogImportPlan(
         breadth_cm: v.breadthCm,
         height_cm: v.heightCm,
         pack_qty: 1,
-        available: true,
+        available: v.available !== false,
         sort_order: idx + 1
       }))
     );

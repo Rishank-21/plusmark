@@ -1,6 +1,7 @@
 import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
+  buildBlankCatalogTemplateBuffer,
   buildCatalogWorkbookBuffer,
   buildSortedCatalogExportRows,
   type CatalogExcelDataset
@@ -384,5 +385,96 @@ describe("Catalog Excel Export & Round-Trip Import", () => {
     expect(plan.newProducts[0].variants[0].breadthCm).toBe(65);
     expect(plan.newProducts[0].variants[0].heightCm).toBe(6);
     expect(plan.newProducts[0].specs).toEqual([{ label: "Style", value: "Ultra-slim frame" }]);
+  });
+
+  it("supports Amazon/Flipkart prices, clearing nullable fields, SKU/Size renames, Available toggle, 0-variant products, warnings, and blank template", () => {
+    const dataset = makeFixtureDataset();
+    // Add a 0-variant product (like plusmark-demo-project-notice-board)
+    dataset.products.push({
+      id: "p-empty",
+      slug: "empty-demo-board",
+      name: "Empty Demo Board",
+      category_id: "notice-boards",
+      series_id: null,
+      board_type: "n/a",
+      surface_kind: "pin-up",
+      magnetic: false,
+      double_sided: false,
+      surface: null,
+      frame: null,
+      corners: null,
+      hsn_code: null,
+      gst_rate: 18,
+      blurb: null,
+      specs: [],
+      tags: [],
+      price_mode: "on_request",
+      minimum_order_quantity: 1,
+      bulk_suggestion_quantity: 10,
+      published: false,
+      featured: false,
+      enquiry_only: false,
+      sort_order: 99,
+      amazon_price_inr: 1500,
+      flipkart_price_inr: 1550
+    });
+
+    const buf = buildCatalogWorkbookBuffer(dataset);
+    const cleanTables = parseSpreadsheetBuffer(buf, "clean.xlsx");
+    const cleanPlan = planCatalogImport(cleanTables, dataset);
+    expect(cleanPlan.productUpdates).toEqual([]);
+    expect(cleanPlan.variantUpdates).toEqual([]);
+    expect(cleanPlan.newVariants).toEqual([]);
+    expect(cleanPlan.newProducts).toEqual([]);
+    expect(cleanPlan.warnings).toEqual([]);
+
+    // Edit Amazon/Flipkart prices, SKU rename (by matching Size), Size rename (by matching SKU), Available=No, clear MRP/Price/Weight/Box
+    const editedTables = parseSpreadsheetBuffer(buf, "edited.xlsx");
+    const wb12 = editedTables[0].rows.find((r) => r["Product Slug"] === "metallic-premium-white-board" && r["SKU"] === "PM-MP-WHI-1X2")!;
+    wb12["SKU"] = "PM-MP-WHI-1X2-NEW";
+    wb12["Amazon Price (INR)"] = "1199";
+    wb12["Flipkart Price (INR)"] = "1249";
+    wb12["Available"] = "No";
+
+    const wb34 = editedTables[0].rows.find((r) => r["Product Slug"] === "metallic-premium-white-board" && r["SKU"] === "PM-MP-WHI-3X4")!;
+    wb34["Size"] = "3.5 x 4.5";
+    wb34["Size Unit"] = "ft";
+    wb34["Price with GST (INR)"] = "";
+    wb34["MRP (INR)"] = "";
+    wb34["Weight"] = "";
+    wb34["Box L"] = "";
+
+    const cb = editedTables[0].rows.find((r) => r["Product Slug"] === "metallic-premium-chalk-board")!;
+    cb["Board Type"] = "bogus-type";
+    cb["MRP (INR)"] = "500"; // lower than price 1199 -> warning
+
+    const plan = planCatalogImport(editedTables, dataset);
+    const wbProd = plan.productUpdates.find((p) => p.productSlug === "metallic-premium-white-board");
+    expect(wbProd?.patch.amazon_price_inr).toBe(1199);
+    expect(wbProd?.patch.flipkart_price_inr).toBe(1249);
+
+    const v12 = plan.variantUpdates.find((v) => v.oldSku === "PM-MP-WHI-1X2");
+    expect(v12?.sku).toBe("PM-MP-WHI-1X2-NEW");
+    expect(v12?.newAvailable).toBe(false);
+
+    const v34 = plan.variantUpdates.find((v) => v.oldSku === "PM-MP-WHI-3X4");
+    expect(v34?.newSize).toBe("3.5 x 4.5 ft");
+    expect(v34?.newPriceInr).toBeNull();
+    expect(v34?.newPriceMode).toBe("on_request");
+    expect(v34?.newMrpInr).toBeNull();
+    expect(v34?.newWeightG).toBeNull();
+    expect(v34?.newLengthCm).toBeNull();
+
+    expect(plan.newVariants).toEqual([]);
+    expect(plan.warnings.some((w) => /Board Type/i.test(w.reason))).toBe(true);
+    expect(plan.warnings.some((w) => /MRP.*lower/i.test(w.reason))).toBe(true);
+
+    // Blank template has valid headers, guide sheet, dropdowns, and zero data rows
+    const tplBuf = buildBlankCatalogTemplateBuffer(dataset.series, dataset.categories);
+    const sheet1Xml = extractXmlFromZip(tplBuf, "xl/worksheets/sheet1.xml");
+    expect(sheet1Xml).toContain("Available");
+    expect(sheet1Xml).toContain("Amazon Price (INR)");
+    expect(sheet1Xml).toContain("Metallic Premium,Eco Premium");
+    expect(sheet1Xml).toContain("White Boards,Chalk Boards,Notice Boards");
   });
 });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { verifyCallerAdmin } from "@/lib/server/admin-auth";
-import { buildCatalogWorkbookBuffer } from "@/lib/server/catalog-excel";
+import { buildBlankCatalogTemplateBuffer, buildCatalogWorkbookBuffer } from "@/lib/server/catalog-excel";
 import { fetchCatalogExcelDataset } from "@/lib/server/catalog-excel-db";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
@@ -34,15 +34,19 @@ export async function GET(request: Request) {
       global: { headers: { Authorization: `Bearer ${token}` } }
     });
 
+    const template = url.searchParams.get("template");
     const dataset = await fetchCatalogExcelDataset(client, {
       categoryId,
       seriesId,
       status,
       search
     });
-    const buffer = buildCatalogWorkbookBuffer(dataset);
+    const buffer =
+      template === "blank"
+        ? buildBlankCatalogTemplateBuffer(dataset.series, dataset.categories)
+        : buildCatalogWorkbookBuffer(dataset);
     const stamp = new Date().toISOString().slice(0, 10);
-    const suffix = categoryId || seriesId ? "-filtered" : "";
+    const suffix = template === "blank" ? "-template" : categoryId || seriesId ? "-filtered" : "";
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,

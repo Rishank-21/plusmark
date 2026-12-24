@@ -119,6 +119,7 @@ export interface CatalogExportRow {
   priceInr: number | null;
   mrpInr: number | null;
   stock: number;
+  available: boolean;
   weightG: number | null;
   weightUnit: WeightUnit;
   lengthCm: number | null;
@@ -361,8 +362,8 @@ export function buildSortedCatalogExportRows(dataset: CatalogExcelDataset): {
             {
               id: "",
               product_id: prod.id,
-              sku: prod.slug.toUpperCase(),
-              title: "Standard",
+              sku: "",
+              title: "",
               options: null,
               price_mode: prod.price_mode,
               price_inr: null,
@@ -379,8 +380,8 @@ export function buildSortedCatalogExportRows(dataset: CatalogExcelDataset): {
           ];
 
     for (const v of variantsToEmit) {
-      const sizeStr = (v.options?.Size ?? v.title ?? "Standard").trim();
-      const sizeUnit = detectSizeUnit(sizeStr) ?? "";
+      const sizeStr = (v.options?.Size ?? v.title ?? "").trim();
+      const sizeUnit = sizeStr ? detectSizeUnit(sizeStr) ?? "" : "";
       const colourTargets =
         sortedColours.length > 0 ? sortedColours : [{ value: "", swatch_hex: null }];
 
@@ -409,6 +410,7 @@ export function buildSortedCatalogExportRows(dataset: CatalogExcelDataset): {
           priceInr: toNum(v.price_inr),
           mrpInr: toNum(v.compare_at_inr),
           stock: Math.round(Number(v.stock ?? 0)),
+          available: v.available !== false,
           weightG: v.weight_g === null || v.weight_g === undefined ? null : Math.round(Number(v.weight_g)),
           weightUnit: "g",
           lengthCm: toNum(v.length_cm),
@@ -466,6 +468,7 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
     "Price with GST (INR)",
     "MRP (INR)",
     "Stock",
+    "Available",
     "Weight",
     "Weight Unit",
     "Box L",
@@ -601,6 +604,7 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
       { value: r.priceInr, style: numStyle("inr") },
       { value: r.mrpInr, style: numStyle("inr") },
       { value: r.stock, style: numStyle("int") },
+      { value: r.available ? "Yes" : "No", style: centerStyle },
       { value: r.weightG, style: numStyle("decimal") },
       { value: r.weightUnit, style: centerStyle },
       { value: r.lengthCm, style: numStyle("decimal") },
@@ -628,15 +632,29 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
   const valEndRow = Math.max(sheetRows.length + 250, 500);
   const colValidation = (headerName: string, options: string[]): WorksheetListValidation | null => {
     const idx = headers.indexOf(headerName);
-    if (idx < 0) return null;
+    if (idx < 0 || options.length === 0) return null;
+    // Excel corrupts inline list validations longer than 255 characters
+    if (options.join(",").replace(/"/g, "").length > 250) return null;
     const colLetter = columnIndexToLetters(idx);
     return { sqref: `${colLetter}2:${colLetter}${valEndRow}`, options };
   };
+  const seriesOptions = [...dataset.series]
+    .sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
+    .map((s) => s.name.trim())
+    .filter(Boolean);
+  const categoryOptions = [...dataset.categories]
+    .filter((c) => !c.parent_id)
+    .sort((a, b) => (a.sort_order ?? 999) - (b.sort_order ?? 999))
+    .map((c) => c.name.trim())
+    .filter(Boolean);
   const validations = [
+    colValidation("Series", seriesOptions),
+    colValidation("Category", categoryOptions),
     colValidation("Size Unit", ["ft", "cm", "mm", "in"]),
     colValidation("Board Type", ["non-magnetic", "magnetic", "ceramic", "n/a"]),
     colValidation("Surface Kind", ["marker", "chalk", "pin-up", "other"]),
     colValidation("Price Mode", ["fixed", "on_request"]),
+    colValidation("Available", ["Yes", "No"]),
     colValidation("Weight Unit", ["g", "kg"]),
     colValidation("Box Unit", ["cm", "mm", "in", "ft"]),
     colValidation("Magnetic", ["Yes", "No"]),
@@ -652,7 +670,7 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
     autoFilter: true,
     validations,
     columnWidths: [
-      18, 26, 14, 10, 34, 13, 21, 34, 15, 13, 10, 12, 30, 28, 24, 22, 12, 16, 14, 9, 11, 11, 9, 9, 9, 10, 12, 11, 8, 10, 10, 10, 12, 38,
+      18, 26, 14, 10, 34, 13, 21, 34, 15, 13, 10, 12, 30, 28, 24, 22, 12, 16, 14, 9, 10, 11, 11, 9, 9, 9, 10, 12, 11, 8, 10, 10, 10, 12, 38,
       ...Array.from({ length: maxFeatures }, () => 30),
       32,
       36,
@@ -741,6 +759,15 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
         { value: "Size Unit: ft/cm/mm/in | Weight Unit: g/kg | Box Unit: cm/mm/in/ft", style: { fillHex: "#E0F2FE", textHex: "#075985" } },
         { value: "Pick any unit from the cell dropdowns when editing or creating products; importer automatically converts all weights & dimensions into Shipping Engine metrics.", style: { fillHex: "#E0F2FE", textHex: "#075985" } }
       ]
+    },
+    {
+      height: 24,
+      cells: [
+        { value: "Add New Product", style: { fillHex: "#DCFCE7", textHex: "#14532D", bold: true } },
+        { value: "Required Columns", style: { fillHex: "#DCFCE7", textHex: "#14532D" } },
+        { value: "Product Name, Category (+ Size for variants)", style: { fillHex: "#DCFCE7", textHex: "#14532D" } },
+        { value: "Leave Product Slug blank to auto-generate, or enter lowercase-hyphen-slug. Clear MRP / Price / Weight / Box cells to remove existing values. Keep Amazon/Flipkart prices > 0 or blank.", style: { fillHex: "#DCFCE7", textHex: "#14532D" } }
+      ]
     }
   ];
 
@@ -753,4 +780,21 @@ export function buildCatalogWorkbookBuffer(dataset: CatalogExcelDataset): Buffer
   };
 
   return buildXlsxBuffer([catalogSheet, guideSheet]);
+}
+
+/**
+ * Generates an empty catalog template (.xlsx) with all headers, dropdown validations,
+ * and the Series & Category Guide sheet so admins can fill in new products cleanly.
+ */
+export function buildBlankCatalogTemplateBuffer(
+  series: CatalogSeriesRecord[],
+  categories: CatalogCategoryRecord[]
+): Buffer {
+  return buildCatalogWorkbookBuffer({
+    series,
+    categories,
+    products: [],
+    options: [],
+    variants: []
+  });
 }

@@ -57,12 +57,8 @@ export default function AdminProductsPage() {
   const exportCatalogExcel = async () => {
     setExportingExcel(true);
     try {
-      const filename = await downloadArrangedCatalogXlsx({
-        category: category || undefined,
-        status: show,
-        search: search || undefined
-      });
-      toast.push(`Exported ${filename}`, "success");
+      const filename = await downloadArrangedCatalogXlsx();
+      toast.push(`Downloaded ${filename}`, "success");
     } catch (e) {
       toast.push((e as Error).message, "error");
     } finally {
@@ -391,7 +387,7 @@ export default function AdminProductsPage() {
               className="rounded-full !border-0 !bg-surface !text-ink ring-1 ring-line hover:!bg-subtle"
             >
               <Download className="size-3.5" aria-hidden />
-              Export Excel
+              Download Excel
             </Button>
             <Button
               type="button"

@@ -20,8 +20,11 @@ interface VariantUpdatePreview {
   productId: string;
   productSlug: string;
   productName: string;
+  oldSku?: string;
   sku: string;
+  oldVariantTitle?: string;
   variantTitle: string;
+  newSize?: string | null;
   sheetRow: number;
   oldPriceInr: number | null;
   newPriceInr: number | null;
@@ -29,6 +32,8 @@ interface VariantUpdatePreview {
   newMrpInr: number | null;
   oldStock: number;
   newStock: number;
+  oldAvailable?: boolean;
+  newAvailable?: boolean;
   oldWeightG: number | null;
   newWeightG: number | null;
   oldLengthCm?: number | null;
@@ -90,6 +95,7 @@ export interface CatalogExportFilterParams {
   category?: string;
   status?: string;
   search?: string;
+  template?: "blank";
 }
 
 function csvEscape(val: string | number | null | undefined): string {
@@ -103,6 +109,7 @@ export async function downloadArrangedCatalogXlsx(filters?: CatalogExportFilterP
   if (!token) throw new Error("Sign in as an administrator first.");
 
   const qs = new URLSearchParams();
+  if (filters?.template === "blank") qs.set("template", "blank");
   if (filters?.category) qs.set("category", filters.category);
   if (filters?.status && filters.status !== "active" && filters.status !== "archived") {
     qs.set("status", filters.status);
@@ -164,11 +171,17 @@ export function AdminPriceImportModal({
     onClose();
   };
 
-  const handleExportXlsx = async (filtered: boolean) => {
+  const handleExportXlsx = async (mode: "full" | "filtered" | "blank") => {
     setBusy("export");
     try {
-      const fname = await downloadArrangedCatalogXlsx(filtered ? activeFilters : undefined);
-      toast.push(`Exported ${fname}`, "success");
+      const params =
+        mode === "blank"
+          ? { template: "blank" as const }
+          : mode === "filtered"
+            ? activeFilters
+            : undefined;
+      const fname = await downloadArrangedCatalogXlsx(params);
+      toast.push(`Downloaded ${fname}`, "success");
     } catch (e) {
       toast.push((e as Error).message, "error");
     } finally {
@@ -276,11 +289,22 @@ export function AdminPriceImportModal({
               size="sm"
               loading={busy === "export"}
               disabled={Boolean(busy)}
-              onClick={() => void handleExportXlsx(false)}
+              onClick={() => void handleExportXlsx("full")}
               className="rounded-full"
             >
               <Download className="size-3.5" aria-hidden />
-              Export Full Catalog (.xlsx)
+              Download Full Catalog (.xlsx)
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={Boolean(busy)}
+              onClick={() => void handleExportXlsx("blank")}
+              className="rounded-full !border-0 !bg-surface !text-ink ring-1 ring-line hover:!bg-hair"
+            >
+              <Download className="size-3.5" aria-hidden />
+              Blank Add-Product Template (.xlsx)
             </Button>
             {hasFilter && (
               <Button
@@ -288,11 +312,11 @@ export function AdminPriceImportModal({
                 size="sm"
                 variant="secondary"
                 disabled={Boolean(busy)}
-                onClick={() => void handleExportXlsx(true)}
+                onClick={() => void handleExportXlsx("filtered")}
                 className="rounded-full !border-0 !bg-surface !text-ink ring-1 ring-line hover:!bg-hair"
               >
                 <Download className="size-3.5" aria-hidden />
-                Export Filtered View (.xlsx)
+                Download Filtered View (.xlsx)
               </Button>
             )}
             <Button
@@ -431,9 +455,16 @@ export function AdminPriceImportModal({
                       <tr key={c.variantId} className="border-t border-line/40 hover:bg-subtle/40">
                         <td className="px-2 py-1.5">
                           <p className="font-medium text-ink">{c.productName}</p>
-                          <p className="text-[0.6875rem] text-muted">{c.variantTitle}</p>
+                          <p className="text-[0.6875rem] text-muted">
+                            {c.newSize && c.oldVariantTitle ? `${c.oldVariantTitle} → ${c.newSize}` : c.variantTitle}
+                            {c.oldAvailable !== undefined && c.newAvailable !== undefined && c.oldAvailable !== c.newAvailable
+                              ? ` · ${c.newAvailable ? "In stock" : "Unavailable"}`
+                              : ""}
+                          </p>
                         </td>
-                        <td className="px-2 py-1.5 font-mono text-[0.6875rem] text-ink-soft">{c.sku}</td>
+                        <td className="px-2 py-1.5 font-mono text-[0.6875rem] text-ink-soft">
+                          {c.oldSku && c.oldSku !== c.sku ? `${c.oldSku} → ${c.sku}` : c.sku}
+                        </td>
                         <td className="px-2 py-1.5 tabular-nums">
                           <span className="text-muted line-through">
                             {c.oldPriceInr !== null ? inr(c.oldPriceInr) : "On req"}
