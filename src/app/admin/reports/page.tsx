@@ -11,6 +11,7 @@ import {
   type TrendPoint
 } from "@/components/admin/AdminCharts";
 import { AdminPageHeader } from "@/components/admin/Metrics";
+import { GstReportPanel } from "@/components/admin/GstReportPanel";
 import { ErrorLine, Input, Loading, Section, SimpleTable } from "@/components/admin/kit";
 import { Button } from "@/components/ui/Button";
 import { downloadText, inr, rpc, toCsv, type Json } from "@/lib/backend/admin";
@@ -39,7 +40,7 @@ const REPORTS: ReportDef[] = [
   { id: "sales_day", group: "sales", label: "Sales by day", fn: "report_sales", dates: true, extra: { p_group: "day" }, note: "Orders, goods value, discounts, shipping, GST, refunds and net." },
   { id: "sales_week", group: "sales", label: "Sales by week", fn: "report_sales", dates: true, extra: { p_group: "week" }, note: "Weekly rollup of orders and net revenue." },
   { id: "sales_month", group: "sales", label: "Sales by month", fn: "report_sales", dates: true, extra: { p_group: "month" }, note: "Monthly rollup of orders and net revenue." },
-  { id: "gst", group: "sales", label: "GST return (CGST/SGST/IGST)", fn: "report_gst", dates: true, note: "Taxable value and tax by month and GST rate." },
+  { id: "gst", group: "sales", label: "GST Report (State & SKU)", fn: "report_gst_detailed", dates: true, note: "GSTR-1 ready Sales Register, State-wise (B2CS), SKU/HSN (Table 12), B2B (Table 4A), and Credit Notes with State & SKU filters and Excel/CSV download." },
   { id: "top", group: "catalogue", label: "Best selling products", fn: "report_top_products", dates: true, extra: { p_limit: 50 }, note: "By revenue, with units, orders and returned units." },
   { id: "category", group: "catalogue", label: "Sales by category", fn: "report_category_sales", dates: true, note: "Units and revenue per category." },
   { id: "options", group: "catalogue", label: "Sizes & options sold", fn: "report_variant_options", dates: true, note: "Which sizes and colours sell best." },
@@ -78,11 +79,18 @@ export default function AdminReportsPage() {
   const [data, setData] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [gstReloadNonce, setGstReloadNonce] = useState(0);
 
   const def = REPORTS.find((r) => r.id === id) ?? REPORTS[0];
   const groupReports = useMemo(() => REPORTS.filter((r) => r.group === group), [group]);
 
   const run = useCallback(async () => {
+    if (def.id === "gst") {
+      setGstReloadNonce((n) => n + 1);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -193,9 +201,11 @@ export default function AdminReportsPage() {
               <RefreshCw className={classNames("size-3.5", loading && "animate-spin")} aria-hidden />
               Refresh
             </Button>
-            <Button size="sm" className="rounded-full" onClick={csv} disabled={!data || loading}>
-              Export CSV
-            </Button>
+            {def.id !== "gst" && (
+              <Button size="sm" className="rounded-full" onClick={csv} disabled={!data || loading}>
+                Export CSV
+              </Button>
+            )}
           </div>
         }
       />
@@ -246,37 +256,43 @@ export default function AdminReportsPage() {
         </div>
       </div>
 
-      {error && <ErrorLine message={error} onRetry={run} />}
-      {loading && <Loading what={`Loading ${def.label}`} />}
-
-      {!loading && data !== null && (
+      {def.id === "gst" ? (
+        <GstReportPanel from={from} to={to} reloadNonce={gstReloadNonce} />
+      ) : (
         <>
-          {chartNode}
-          {isRows(data) ? (
-            <div className="rounded-2xl border border-line/70 bg-surface p-3">
-              <Table rows={data} />
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              {Object.entries(data as Json).map(([key, value]) => (
-                <Section key={key} title={label(key)}>
-                  {isRows(value) ? (
-                    <Table rows={value} />
-                  ) : value && typeof value === "object" ? (
-                    <dl className="grid gap-2 text-body-sm sm:grid-cols-2">
-                      {Object.entries(value as Json).map(([k, v]) => (
-                        <div key={k} className="flex justify-between gap-4 rounded-xl bg-surface px-3 py-2">
-                          <dt className="text-muted">{label(k)}</dt>
-                          <dd className="tabular font-medium">{show(v)}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : (
-                    <p className="tabular text-h3 font-bold">{show(value) || "—"}</p>
-                  )}
-                </Section>
-              ))}
-            </div>
+          {error && <ErrorLine message={error} onRetry={run} />}
+          {loading && <Loading what={`Loading ${def.label}`} />}
+
+          {!loading && data !== null && (
+            <>
+              {chartNode}
+              {isRows(data) ? (
+                <div className="rounded-2xl border border-line/70 bg-surface p-3">
+                  <Table rows={data} />
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {Object.entries(data as Json).map(([key, value]) => (
+                    <Section key={key} title={label(key)}>
+                      {isRows(value) ? (
+                        <Table rows={value} />
+                      ) : value && typeof value === "object" ? (
+                        <dl className="grid gap-2 text-body-sm sm:grid-cols-2">
+                          {Object.entries(value as Json).map(([k, v]) => (
+                            <div key={k} className="flex justify-between gap-4 rounded-xl bg-surface px-3 py-2">
+                              <dt className="text-muted">{label(k)}</dt>
+                              <dd className="tabular font-medium">{show(v)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      ) : (
+                        <p className="tabular text-h3 font-bold">{show(value) || "—"}</p>
+                      )}
+                    </Section>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </>
       )}
