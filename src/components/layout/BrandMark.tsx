@@ -19,10 +19,10 @@ export function BrandMark({
 
   return (
     <Image
-      src={useLightLogo ? "/images/plusmark/brand/plusmark-white.png" : "/images/plusmark/brand/plusmark.png"}
+      src={useLightLogo ? "/images/plusmark/brand/plusmark-white.webp" : "/images/plusmark/brand/plusmark.webp"}
       alt="Plusmark"
-      width={useLightLogo ? 1304 : 1304}
-      height={useLightLogo ? 261 : 262}
+      width={652}
+      height={useLightLogo ? 130 : 131}
       sizes={sizes}
       className={className}
       priority={priority}

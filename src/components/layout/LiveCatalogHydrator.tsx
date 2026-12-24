@@ -21,9 +21,9 @@ export function LiveCatalogHydrator({ live }: { live: LiveCatalog | null }) {
     const onFocusOrVisible = () => {
       if (document.visibilityState === "hidden") return;
       const now = Date.now();
-      if (now - lastSyncRef.current < 4000) return;
+      if (now - lastSyncRef.current < 5 * 60_000) return;
       lastSyncRef.current = now;
-      void fetchLiveCatalogBrowser(true);
+      void fetchLiveCatalogBrowser();
     };
 
     document.addEventListener("visibilitychange", onFocusOrVisible);

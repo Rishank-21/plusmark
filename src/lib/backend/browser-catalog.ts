@@ -7,9 +7,7 @@ import {
   type LiveSeriesRow
 } from "@/lib/catalog";
 import {
-  PRODUCT_SEO_KEY,
   SITE_SEO_CONFIG_KEY,
-  normalizeProductSeoMap,
   normalizeSiteSeoConfig
 } from "@/lib/seo-meta";
 import { COLLECTION_META_KEY, normalizeCollectionSeriesMeta } from "@/lib/collection-meta";
@@ -25,8 +23,8 @@ import {
 import { MARKETPLACE_PRICES_KEY, normalizeMarketplacePricesMap } from "@/lib/marketplace-meta";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/config";
 
-const CACHE_KEY = "pm_live_catalog_v1";
-const CACHE_TTL_MS = 10_000;
+const CACHE_KEY = "pm_live_catalog_v2";
+const CACHE_TTL_MS = 5 * 60_000;
 
 const PRODUCT_COLUMNS =
   "slug,name,category_id,series_id,subcategory_ids,surface,frame,corners,magnetic,double_sided,board_type,surface_kind,blurb,description,specs,video_id,tags,price_mode,gst_rate,hsn_code,bulk_suggestion_quantity,enquiry_only,needs_data,featured,created_at,product_media(public_id,alt,width,height,source,sort_order),product_options(kind,name,sort_order,product_option_values(value,swatch_hex,sort_order)),product_variants(sku,external_ref,title,options,price_mode,price_inr,compare_at_inr,stock,track_inventory,allow_backorder,available,lead_time_days,pack_qty,weight_g,sort_order,id)";
@@ -52,7 +50,7 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 function readCachedCatalog(): LiveCatalog | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.sessionStorage.getItem(CACHE_KEY);
+    const raw = window.localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { savedAt?: number; data?: LiveCatalog };
     if (!parsed.savedAt || !parsed.data) return null;
@@ -66,7 +64,7 @@ function readCachedCatalog(): LiveCatalog | null {
 function writeCachedCatalog(data: LiveCatalog): void {
   if (typeof window === "undefined") return;
   try {
-    window.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
   } catch {
     /* ignore quota errors */
   }
@@ -106,7 +104,7 @@ export async function fetchLiveCatalogBrowser(force = false): Promise<LiveCatalo
         fetchJson<LiveCategoryRow[]>(`${base}/rest/v1/categories?select=id,parent_id,name,description,subject,image,sort_order,active&active=eq.true&limit=200`),
         fetchJson<LiveSeriesRow[]>(`${base}/rest/v1/series?select=id,name,rank,kind,blurb,image,active,surface,frame,corners,sizes&limit=200`),
         fetchJson<{ key: string; value: unknown }[]>(
-          `${base}/rest/v1/site_content?select=key,value&key=in.(${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY},${PRODUCT_REVIEW_SETTINGS_KEY},${STOREFRONT_CHECKOUT_GST_KEY},${PREPAID_CANCEL_POLICY_KEY},${PRODUCT_SEO_KEY},${SITE_SEO_CONFIG_KEY})`
+          `${base}/rest/v1/site_content?select=key,value&key=in.(${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY},${PRODUCT_REVIEW_SETTINGS_KEY},${STOREFRONT_CHECKOUT_GST_KEY},${PREPAID_CANCEL_POLICY_KEY},${SITE_SEO_CONFIG_KEY})`
         )
       ]);
       const seriesRaw =
@@ -130,7 +128,6 @@ export async function fetchLiveCatalogBrowser(force = false): Promise<LiveCatalo
       const reviewSettings = normalizeProductReviewSettings(contentMap.get(PRODUCT_REVIEW_SETTINGS_KEY));
       const checkoutGstConfig = normalizeCheckoutGstConfig(contentMap.get(STOREFRONT_CHECKOUT_GST_KEY));
       const prepaidCancelPolicy = normalizePrepaidCancellationPolicy(contentMap.get(PREPAID_CANCEL_POLICY_KEY));
-      const seoOverrides = normalizeProductSeoMap(contentMap.get(PRODUCT_SEO_KEY));
       const siteSeoConfig = normalizeSiteSeoConfig(contentMap.get(SITE_SEO_CONFIG_KEY));
 
       const mergedSeries: LiveSeriesRow[] = (seriesRaw ?? []).map((s) => {
@@ -157,7 +154,6 @@ export async function fetchLiveCatalogBrowser(force = false): Promise<LiveCatalo
         reviewSettings,
         checkoutGstConfig,
         prepaidCancelPolicy,
-        seoOverrides,
         siteSeoConfig
       };
       memoryFetchedAt = Date.now();
