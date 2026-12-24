@@ -159,6 +159,7 @@ export function CheckoutFlow() {
   const [businessName, setBusinessName] = useState("");
   const [gstError, setGstError] = useState<string | null>(null);
   const initialised = useRef(false);
+  const manualOverride = useRef(false);
   const checkoutTrackedRef = useRef(false);
 
   useEffect(() => {
@@ -210,31 +211,62 @@ export function CheckoutFlow() {
     };
   }, []);
 
-  /* One-time prefill: saved address wins, then a half-finished draft, then the profile. */
+  /* Prefill saved address automatically (even if an older partial name/phone draft exists in sessionStorage),
+     and also catch accounts whose addresses finish resolving right after initial mount. */
   useEffect(() => {
-    if (!session.hydrated || session.accountLoading || initialised.current) return;
-    initialised.current = true;
-
-    const stored = readFieldsDraft();
-    const guestSaved = !session.account ? readGuestAddress() : null;
+    if (!session.hydrated || session.accountLoading) return;
     const account = session.account;
     const preferred = account ? account.addresses.find((a) => a.isDefaultShipping) ?? account.addresses[0] ?? null : null;
 
-    if (stored) {
-      const hasTyped = Boolean(stored.phone || stored.fullName || stored.line1 || stored.pincode);
-      if (hasTyped || !guestSaved) {
-        setFields({ ...stored, email: account ? account.email : stored.email });
-        if (stored.landmark) setLandmarkOpen(true);
-        if (!hasTyped && preferred) setUseSaved(true);
+    if (!initialised.current) {
+      initialised.current = true;
+      const stored = readFieldsDraft();
+      const guestSaved = !account ? readGuestAddress() : null;
+
+      if (preferred) {
+        const hasDifferentManualDraft = Boolean(stored && hasAddressLines(stored) && !matchesSavedAddress(stored, preferred));
+        if (hasDifferentManualDraft && stored) {
+          manualOverride.current = true;
+          setFields({ ...stored, email: account?.email ?? stored.email });
+          if (stored.landmark) setLandmarkOpen(true);
+          return;
+        }
+        setUseSaved(true);
+        setFields({
+          ...EMPTY_FIELDS,
+          fullName: account?.fullName ?? preferred.recipientName,
+          phone: digitsOnly(preferred.phone),
+          email: account?.email ?? ""
+        });
+        clearFieldsDraft();
         return;
       }
-    }
-    if (guestSaved) {
-      setFields({ ...EMPTY_FIELDS, ...guestSaved });
-      if (guestSaved.landmark) setLandmarkOpen(true);
+
+      if (stored) {
+        const hasTyped = Boolean(stored.phone || stored.fullName || hasAddressLines(stored));
+        if (hasTyped || !guestSaved) {
+          setFields({ ...stored, email: account ? account.email : stored.email });
+          if (stored.landmark) setLandmarkOpen(true);
+          return;
+        }
+      }
+      if (guestSaved) {
+        setFields({ ...EMPTY_FIELDS, ...guestSaved });
+        if (guestSaved.landmark) setLandmarkOpen(true);
+        return;
+      }
+      if (account) {
+        setFields({
+          ...EMPTY_FIELDS,
+          fullName: account.fullName,
+          phone: digitsOnly(account.phone ?? ""),
+          email: account.email
+        });
+      }
       return;
     }
-    if (preferred) {
+
+    if (preferred && !useSaved && !manualOverride.current && !hasAddressLines(fields)) {
       setUseSaved(true);
       setFields({
         ...EMPTY_FIELDS,
@@ -242,23 +274,19 @@ export function CheckoutFlow() {
         phone: digitsOnly(preferred.phone),
         email: account?.email ?? ""
       });
-      return;
+      clearFieldsDraft();
     }
-    if (account) {
-      setFields({
-        ...EMPTY_FIELDS,
-        fullName: account.fullName,
-        phone: digitsOnly(account.phone ?? ""),
-        email: account.email
-      });
-    }
-  }, [session.hydrated, session.accountLoading, session.account]);
+  }, [session.hydrated, session.accountLoading, session.account, useSaved, fields]);
 
-  /* The draft survives a refresh or an accidental back button, tab-only. */
+  /* The draft survives a refresh or an accidental back button, tab-only. Only save manual edits. */
   useEffect(() => {
     if (!initialised.current) return;
+    if (useSaved) {
+      clearFieldsDraft();
+      return;
+    }
     writeFieldsDraft(fields);
-  }, [fields]);
+  }, [fields, useSaved]);
 
   useEffect(() => {
     if (isBuyNow || !cart.hydrated) return;
@@ -870,6 +898,7 @@ export function CheckoutFlow() {
                     type="button"
                     onClick={() => {
                       const next = fieldsFromEntry(savedAddress);
+                      manualOverride.current = true;
                       setFields({ ...EMPTY_FIELDS, ...next, email: accountEmail });
                       setLandmarkOpen(Boolean(next.landmark));
                       setUseSaved(false);
@@ -1040,7 +1069,11 @@ export function CheckoutFlow() {
                   {signedIn && savedAddress && (
                     <button
                       type="button"
-                      onClick={() => setUseSaved(true)}
+                      onClick={() => {
+                        manualOverride.current = false;
+                        setUseSaved(true);
+                        clearFieldsDraft();
+                      }}
                       className="self-start text-caption text-muted underline decoration-line-strong underline-offset-4 hover:text-ink"
                     >
                       Use my saved address instead
@@ -1353,6 +1386,19 @@ function CheckoutSkeleton() {
 
 function digitsOnly(value: string): string {
   return value.replace(/\D/g, "");
+}
+
+function hasAddressLines(fields: CheckoutFields): boolean {
+  return Boolean(fields.line1.trim() || fields.pincode.trim() || fields.city.trim() || fields.state.trim());
+}
+
+function matchesSavedAddress(fields: CheckoutFields, entry: AddressBookEntry): boolean {
+  return (
+    fields.pincode.trim() === entry.pincode.trim() &&
+    fields.line1.trim().toLowerCase() === entry.line1.trim().toLowerCase() &&
+    fields.city.trim().toLowerCase() === entry.city.trim().toLowerCase() &&
+    fields.state.trim().toLowerCase() === entry.state.trim().toLowerCase()
+  );
 }
 
 function fieldsFromEntry(entry: AddressBookEntry): CheckoutFields {
