@@ -9,9 +9,17 @@ import { FulfilmentAutomationFields } from "@/components/admin/FulfilmentAutomat
 import { Check, ErrorLine, Input, Loading, Pill, Section, SimpleTable, statusTone } from "@/components/admin/kit";
 import { useAdminQuery } from "@/components/admin/useAdminQuery";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { db, revalidateStorefront, rpc, when, type Json } from "@/lib/backend/admin";
 import { classNames } from "@/lib/format";
 import { LOGISTICS_SETTINGS_KEY, normalizeLogisticsSettings, type LogisticsSettings } from "@/lib/logistics/types";
+import {
+  describeShippingMode,
+  isSameShippingConfig,
+  normalizeShippingConfig,
+  syncPoliciesForShipping
+} from "@/lib/shipping-sync";
+import { STOREFRONT_POLICIES_KEY } from "@/lib/storefront-policies";
 import {
   CANCELLATION_STAGE_OPTIONS,
   PREPAID_CANCEL_POLICY_KEY,
@@ -85,6 +93,8 @@ export default function AdminSettingsPage() {
   const [cancelPolicy, setCancelPolicy] = useState<PrepaidCancellationPolicy>(() => normalizePrepaidCancellationPolicy(null));
   const [logisticsSettings, setLogisticsSettings] = useState<LogisticsSettings>(() => normalizeLogisticsSettings(null));
   const [zone, setZone] = useState({ state: "", fee_inr: "", eta_min_days: "", eta_max_days: "" });
+  const [confirmShippingOpen, setConfirmShippingOpen] = useState(false);
+  const [savingShipping, setSavingShipping] = useState(false);
 
   useEffect(() => {
     if (q.data) {
@@ -126,7 +136,22 @@ export default function AdminSettingsPage() {
     }));
   };
 
-  const saveStoreAndPolicies = async () => {
+  const savedShippingCfg = normalizeShippingConfig({
+    shippingFlatInr: q.data.s.shipping_flat_inr === null ? 0 : Number(q.data.s.shipping_flat_inr ?? 0),
+    freeShippingOverInr:
+      q.data.s.free_shipping_over_inr === null || q.data.s.free_shipping_over_inr === undefined
+        ? null
+        : Number(q.data.s.free_shipping_over_inr)
+  });
+  const draftShippingCfg = normalizeShippingConfig({
+    shippingFlatInr: n(s.shipping_flat_inr) ?? 0,
+    freeShippingOverInr: n(s.free_shipping_over_inr)
+  });
+  const shippingChanged = !isSameShippingConfig(savedShippingCfg, draftShippingCfg);
+  const savedShippingDesc = describeShippingMode(savedShippingCfg);
+  const draftShippingDesc = describeShippingMode(draftShippingCfg);
+
+  const saveStoreAndPolicies = async (syncShippingPolicy = false) => {
     check(
       await db()
         .from("store_settings")
@@ -138,8 +163,8 @@ export default function AdminSettingsPage() {
           seller_phone: s.seller_phone || null,
           seller_email: s.seller_email || null,
           price_includes_gst: s.price_includes_gst,
-          shipping_flat_inr: n(s.shipping_flat_inr) ?? 0,
-          free_shipping_over_inr: n(s.free_shipping_over_inr),
+          shipping_flat_inr: draftShippingCfg.shippingFlatInr,
+          free_shipping_over_inr: draftShippingCfg.freeShippingOverInr,
           shipping_gst_rate: n(s.shipping_gst_rate) ?? 18,
           cod_enabled: s.cod_enabled,
           cod_fee_inr: n(s.cod_fee_inr) ?? 0,
@@ -150,19 +175,52 @@ export default function AdminSettingsPage() {
         })
         .eq("id", true)
     );
-    check(
-      await db()
+    const upserts: { key: string; value: Json; updated_at: string }[] = [
+      { key: STOREFRONT_CHECKOUT_GST_KEY, value: { allowCustomerGstin } as unknown as Json, updated_at: new Date().toISOString() },
+      { key: PREPAID_CANCEL_POLICY_KEY, value: normalizePrepaidCancellationPolicy(cancelPolicy) as unknown as Json, updated_at: new Date().toISOString() },
+      { key: LOGISTICS_SETTINGS_KEY, value: normalizeLogisticsSettings(logisticsSettings) as unknown as Json, updated_at: new Date().toISOString() }
+    ];
+    if (syncShippingPolicy) {
+      const { data: polRow } = await db()
         .from("site_content")
-        .upsert(
-          [
-            { key: STOREFRONT_CHECKOUT_GST_KEY, value: { allowCustomerGstin } as unknown as Json, updated_at: new Date().toISOString() },
-            { key: PREPAID_CANCEL_POLICY_KEY, value: normalizePrepaidCancellationPolicy(cancelPolicy) as unknown as Json, updated_at: new Date().toISOString() },
-            { key: LOGISTICS_SETTINGS_KEY, value: normalizeLogisticsSettings(logisticsSettings) as unknown as Json, updated_at: new Date().toISOString() }
-          ],
-          { onConflict: "key" }
-        )
-    );
+        .select("value")
+        .eq("key", STOREFRONT_POLICIES_KEY)
+        .maybeSingle();
+      const synced = syncPoliciesForShipping(polRow?.value, draftShippingCfg);
+      upserts.push({
+        key: STOREFRONT_POLICIES_KEY,
+        value: synced as unknown as Json,
+        updated_at: new Date().toISOString()
+      });
+    }
+    check(await db().from("site_content").upsert(upserts, { onConflict: "key" }));
     void revalidateStorefront("all");
+  };
+
+  const handleGeneralSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (shippingChanged) {
+      setConfirmShippingOpen(true);
+      return;
+    }
+    void act("Store settings saved", () => saveStoreAndPolicies(false));
+  };
+
+  const confirmShippingSyncSave = async () => {
+    setSavingShipping(true);
+    try {
+      await saveStoreAndPolicies(true);
+      setConfirmShippingOpen(false);
+      toast.push(
+        `Shipping updated to ${draftShippingDesc.badgeLabel}. Ticker & Shipping Policy synced!`,
+        "success"
+      );
+      q.reload();
+    } catch (err) {
+      toast.push((err as Error).message || "Could not update shipping settings.", "error");
+    } finally {
+      setSavingShipping(false);
+    }
   };
 
   return (
@@ -217,13 +275,13 @@ export default function AdminSettingsPage() {
       </div>
 
       {tab === "general" && (
-        <Section title="Store details, GST & checkout defaults">
+        <Section
+          title="Store details, GST & checkout defaults"
+          aside={<Pill tone={savedShippingDesc.mode === "free" ? "ok" : "warn"}>{savedShippingDesc.badgeLabel}</Pill>}
+        >
           <form
             className="grid gap-4 sm:grid-cols-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void act("Store settings saved", saveStoreAndPolicies);
-            }}
+            onSubmit={handleGeneralSubmit}
           >
             <Input label="Business name" value={s.seller_name ?? ""} onChange={(e) => f("seller_name", e.target.value)} />
             <Input label="GSTIN" value={s.seller_gstin ?? ""} onChange={(e) => f("seller_gstin", e.target.value)} />
@@ -233,8 +291,8 @@ export default function AdminSettingsPage() {
             <Input label="Order alert email" type="email" value={s.seller_email ?? ""} onChange={(e) => f("seller_email", e.target.value)} />
             <Input label="Invoice prefix" value={s.invoice_prefix ?? ""} onChange={(e) => f("invoice_prefix", e.target.value)} />
 
-            <Input label="Flat delivery ₹" type="number" value={s.shipping_flat_inr ?? ""} onChange={(e) => f("shipping_flat_inr", e.target.value)} />
-            <Input label="Free delivery above ₹" type="number" value={s.free_shipping_over_inr ?? ""} onChange={(e) => f("free_shipping_over_inr", e.target.value)} />
+            <Input label="Flat delivery ₹" type="number" min="0" value={s.shipping_flat_inr ?? ""} onChange={(e) => f("shipping_flat_inr", e.target.value)} hint="0 = Free delivery everywhere" />
+            <Input label="Free delivery above ₹" type="number" min="0" value={s.free_shipping_over_inr ?? ""} onChange={(e) => f("free_shipping_over_inr", e.target.value)} hint="0 = Free on all orders (blank = flat/state rate)" />
             <Input label="Delivery GST %" type="number" value={s.shipping_gst_rate ?? ""} onChange={(e) => f("shipping_gst_rate", e.target.value)} />
 
             <Input label="COD fee ₹" type="number" value={s.cod_fee_inr ?? ""} onChange={(e) => f("cod_fee_inr", e.target.value)} />
@@ -502,6 +560,36 @@ export default function AdminSettingsPage() {
       {tab === "shipping" && (
         <div className="flex flex-col gap-4">
           <Section
+            title="Live delivery mode (synced across Store, Ticker & Policy)"
+            aside={<Pill tone={savedShippingDesc.mode === "free" ? "ok" : "warn"}>{savedShippingDesc.badgeLabel}</Pill>}
+          >
+            <form className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={handleGeneralSubmit}>
+              <Input
+                label="Flat delivery ₹"
+                type="number"
+                min="0"
+                value={s.shipping_flat_inr ?? ""}
+                onChange={(e) => f("shipping_flat_inr", e.target.value)}
+                hint="Set 0 for free delivery"
+              />
+              <Input
+                label="Free delivery above ₹"
+                type="number"
+                min="0"
+                value={s.free_shipping_over_inr ?? ""}
+                onChange={(e) => f("free_shipping_over_inr", e.target.value)}
+                hint="0 = Free on all orders (overrides state rates below)"
+              />
+              <Button type="submit" className="rounded-full px-5">
+                {shippingChanged ? "Review & Update" : "Save"}
+              </Button>
+            </form>
+            <p className="mt-3 text-caption text-muted">
+              Header ticker currently displays: <strong className="text-ink">&ldquo;{savedShippingDesc.tickerLabel}&rdquo;</strong>. Changing these values prompts a confirmation before updating checkout, header ticker, and Shipping Policy together.
+            </p>
+          </Section>
+
+          <Section
             title="Delivery charge by state"
             aside={
               <ButtonLink href="/admin/logistics" size="sm" variant="secondary" className="rounded-full">
@@ -560,6 +648,59 @@ export default function AdminSettingsPage() {
           <AdminTeamSection />
         </div>
       )}
+
+      <Modal
+        open={confirmShippingOpen}
+        onClose={() => {
+          if (!savingShipping) setConfirmShippingOpen(false);
+        }}
+        title="Confirm delivery charge change & sync"
+        description="Changing delivery charges automatically updates storefront messaging to prevent Google Merchant Center misrepresentation."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={savingShipping}
+              onClick={() => setConfirmShippingOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="md"
+              loading={savingShipping}
+              onClick={() => void confirmShippingSyncSave()}
+            >
+              OK, Update &amp; Sync Everywhere
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3 text-body-sm">
+          <div className="rounded-xl border border-line bg-subtle/40 p-3.5">
+            <p className="text-caption font-semibold text-muted">Before → After</p>
+            <p className="mt-1 font-medium text-ink">
+              {savedShippingDesc.badgeLabel} → <span className="underline underline-offset-4">{draftShippingDesc.badgeLabel}</span>
+            </p>
+            <p className="mt-2 text-caption text-muted">
+              New Header Ticker: <strong className="text-ink">&ldquo;{draftShippingDesc.tickerLabel}&rdquo;</strong>
+            </p>
+          </div>
+          <ul className="flex flex-col gap-1.5 text-caption text-muted">
+            <li>• <strong className="text-ink">Checkout &amp; cart billing</strong> switches immediately.</li>
+            <li>• <strong className="text-ink">Header Offer Ticker</strong> updates automatically (removes &ldquo;Free Delivery&rdquo; if paid).</li>
+            <li>• <strong className="text-ink">Shipping Policy</strong> (<code>/policies/shipping</code>) fee text &amp; Last Updated timestamp auto-sync.</li>
+            <li>• <strong className="text-ink">Google Merchant Feed</strong> (<code>merchant-feed.xml</code> <code>&lt;g:shipping&gt;</code>) uses the new rate on the next storefront rebuild.</li>
+            {draftShippingDesc.mode !== "free" && q.data.zones.length > 0 && (
+              <li className="text-warning">
+                • Note: {q.data.zones.length} state-wise zone rate(s) exist below and will apply on orders under the free-delivery threshold.
+              </li>
+            )}
+          </ul>
+        </div>
+      </Modal>
     </>
   );
 }

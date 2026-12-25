@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
+import { describeShippingMode } from "@/lib/shipping-sync";
 import { DEFAULT_OFFER_STRIP_ITEMS } from "@/lib/storefront-theme";
 import { couponSummary, useCouponCopy, useOfferSummary } from "@/lib/use-offer-summary";
 
@@ -15,16 +16,22 @@ interface OfferPill {
 
 export function OfferTickerStrip() {
   const { offerStrip } = useStorefrontTheme();
-  const { activeCoupons } = useOfferSummary();
+  const { settings, activeCoupons } = useOfferSummary();
   const { copiedCode, copyCoupon: copyCode } = useCouponCopy();
 
   const items: OfferPill[] = useMemo(() => {
     const list: OfferPill[] = [];
 
     if (offerStrip.showDeliveryOffer !== false) {
+      const shippingLabel = settings
+        ? describeShippingMode({
+            shippingFlatInr: settings.shippingFlatInr,
+            freeShippingOverInr: settings.freeShippingOverInr
+          }).tickerLabel
+        : "Free Delivery across India";
       list.push({
         id: "free-delivery",
-        label: "Free Delivery across India",
+        label: shippingLabel,
         href: "/shop"
       });
     }
@@ -52,7 +59,7 @@ export function OfferTickerStrip() {
     }
 
     return list;
-  }, [activeCoupons, offerStrip.showDeliveryOffer, offerStrip.showActiveCoupons, offerStrip.items]);
+  }, [settings, activeCoupons, offerStrip.showDeliveryOffer, offerStrip.showActiveCoupons, offerStrip.items]);
 
   if (!offerStrip.enabled || items.length === 0) return null;
 

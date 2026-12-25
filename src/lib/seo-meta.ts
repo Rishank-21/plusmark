@@ -1,4 +1,5 @@
 import { PRICES_INCLUDE_GST, SITE_URL } from "@/lib/config";
+import { describeShippingMode, type ShippingConfig } from "@/lib/shipping-sync";
 import { imageUrl } from "@/lib/media";
 import { buildBuyerFirstMerchantTitle, buildBuyerFirstSeoTitle, productPath } from "@/lib/product-urls";
 import { buildProductKeywordPack } from "@/lib/seo-keywords";
@@ -249,6 +250,8 @@ export interface MerchantFeedRow {
   size: string;
   color: string;
   shipping_weight: string;
+  /** Optional Google Merchant `<g:shipping>` price string (e.g. "0.00 INR" or "60.00 INR"). */
+  shipping_price?: string;
 }
 
 export const MERCHANT_FEED_COLUMNS: (keyof MerchantFeedRow)[] = [
@@ -367,7 +370,14 @@ export function buildMerchantRowForVariant(params: {
   };
 }
 
-export function buildMerchantRowsFromCatalog(products: Product[], categoryNameById: Map<string, string>, seriesNameById: Map<string, string>, baseUrl = SITE_URL): MerchantFeedRow[] {
+export function buildMerchantRowsFromCatalog(
+  products: Product[],
+  categoryNameById: Map<string, string>,
+  seriesNameById: Map<string, string>,
+  baseUrl = SITE_URL,
+  shippingConfig?: ShippingConfig | null
+): MerchantFeedRow[] {
+  const shippingDesc = shippingConfig ? describeShippingMode(shippingConfig) : null;
   const rows: MerchantFeedRow[] = [];
   for (const product of products) {
     if (!product.published || product.enquiryOnly || product.media.length === 0) continue;
@@ -400,7 +410,12 @@ export function buildMerchantRowsFromCatalog(products: Product[], categoryNameBy
         },
         baseUrl
       });
-      if (built) rows.push(built);
+      if (built) {
+        if (shippingDesc && v.priceInr !== null) {
+          built.shipping_price = shippingDesc.merchantShippingPrice(v.priceInr);
+        }
+        rows.push(built);
+      }
     }
   }
   return rows;
@@ -412,7 +427,7 @@ function escapeTsvCell(v: string): string {
 
 export function merchantRowsToTsv(rows: MerchantFeedRow[]): string {
   const header = MERCHANT_FEED_COLUMNS.join("\t");
-  const lines = rows.map((row) => MERCHANT_FEED_COLUMNS.map((col) => escapeTsvCell(row[col])).join("\t"));
+  const lines = rows.map((row) => MERCHANT_FEED_COLUMNS.map((col) => escapeTsvCell(row[col] ?? "")).join("\t"));
   return [header, ...lines].join("\n");
 }
 
@@ -452,6 +467,7 @@ ${extraImgs}
       ${r.size ? `<g:size>${escXml(r.size)}</g:size>` : ""}
       ${r.color ? `<g:color>${escXml(r.color)}</g:color>` : ""}
       ${r.shipping_weight ? `<g:shipping_weight>${escXml(r.shipping_weight)}</g:shipping_weight>` : ""}
+      ${r.shipping_price ? `<g:shipping><g:country>IN</g:country><g:price>${escXml(r.shipping_price)}</g:price></g:shipping>` : ""}
     </item>`;
     })
     .join("\n");

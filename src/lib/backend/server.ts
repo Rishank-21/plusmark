@@ -32,6 +32,7 @@ import {
   type SiteSeoConfig
 } from "@/lib/seo-meta";
 import { normalizeStorefrontTheme, type StorefrontThemeConfig } from "@/lib/storefront-theme";
+import { normalizeShippingConfig, type ShippingConfig } from "@/lib/shipping-sync";
 import {
   STOREFRONT_POLICIES_KEY,
   buildDefaultPoliciesMap,
@@ -291,6 +292,33 @@ export async function ensureSiteSeoConfig(): Promise<SiteSeoConfig | null> {
 /** Reads `site_content.storefront_policies` saved by Admin, falling back cleanly to built-in policies. */
 export async function ensureStorefrontPolicies(): Promise<StorefrontPoliciesMap> {
   return (await readSiteContentValue(STOREFRONT_POLICIES_KEY, normalizeStorefrontPolicies)) ?? buildDefaultPoliciesMap();
+}
+
+/** Reads public shipping rules from `get_public_settings` RPC for feeds/SSR (defaults to free delivery). */
+export async function ensurePublicShippingConfig(): Promise<ShippingConfig> {
+  if (!isSupabaseConfigured) return { shippingFlatInr: 0, freeShippingOverInr: 0 };
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_public_settings`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: "{}",
+      next: { revalidate: REVALIDATE_SECONDS, tags: ["site-content"] },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    });
+    if (!res.ok) return { shippingFlatInr: 0, freeShippingOverInr: 0 };
+    const data = (await res.json()) as { shipping_flat_inr?: number | null; free_shipping_over_inr?: number | null } | null;
+    if (!data) return { shippingFlatInr: 0, freeShippingOverInr: 0 };
+    return normalizeShippingConfig({
+      shippingFlatInr: data.shipping_flat_inr,
+      freeShippingOverInr: data.free_shipping_over_inr
+    });
+  } catch {
+    return { shippingFlatInr: 0, freeShippingOverInr: 0 };
+  }
 }
 
 export interface ServerProductReview {
