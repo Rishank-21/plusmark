@@ -12,8 +12,8 @@ export const metadata: Metadata = pageMetadata({
 });
 
 const pendingItems: FaqItem[] = [
-  { id: "pending-freight", section: "Delivery & policies", question: "What will freight cost and how long will delivery take?", answer: "Freight charges depend on your delivery state and board size, and are confirmed clearly during checkout. Free pickup is available directly from our Narolgam, Ahmedabad works.", source: "verified" },
-  { id: "pending-returns", section: "Delivery & policies", question: "What return window and refund timeline apply?", answer: "Eligible delivered orders can submit a return request for manufacturing defects or transit damage through My Account or by contacting our desk. Custom-cut boards are made to order.", source: "verified" }
+  { id: "pending-freight", section: "Delivery & policies", question: "What will freight cost and how long will delivery take?", answer: "Standard delivery across India is free on online orders. Orders typically dispatch within 1–3 working days and deliver within 3–7 working days (5–10 working days for large 6 × 4 ft and 8 × 4 ft boards). Free pickup is also available from our Narolgam, Ahmedabad works.", source: "verified" },
+  { id: "pending-returns", section: "Delivery & policies", question: "What return or replacement policy and refund timeline apply?", answer: "We offer a 7-day replacement policy only (no returns for change of mind) for transit damage, manufacturing defects or wrong items delivered. Raise a replacement request in My Account or email plusmarkretail@gmail.com. For cancelled prepaid orders, applicable cancellation charges may apply and Razorpay refunds typically reflect within 5–7 working days.", source: "verified" }
 ];
 
 export default function FaqPage() {

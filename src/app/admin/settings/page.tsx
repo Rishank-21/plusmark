@@ -25,7 +25,7 @@ import {
 import { useToast } from "@/state/toast";
 
 const RETURN_WINDOW_DAY_PRESETS: [string, number][] = [
-  ["Returns off (0d)", 0],
+  ["Replacements off (0d)", 0],
   ["7 days", 7],
   ["14 days", 14],
   ["30 days", 30]

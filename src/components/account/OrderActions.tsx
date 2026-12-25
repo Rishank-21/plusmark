@@ -308,12 +308,12 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
     setBusy("return");
     try {
       await requestOrderReturn(order.id, trimmed);
-      toast.push("Return request received. The team will review it and contact you.");
+      toast.push("Replacement request received. The team will review it and contact you.");
       setReturnOpen(false);
       setReason("");
       onUpdated();
     } catch (error) {
-      setReasonError(message(error, "The return request could not be submitted."));
+      setReasonError(message(error, "The replacement request could not be submitted."));
     } finally {
       setBusy(null);
     }
@@ -361,8 +361,8 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
         {order.status === "delivered" && !canReturn && returnCheck && (
           <span className="inline-flex items-center gap-1.5 text-caption text-muted">
             {returnCheck.windowDays > 0
-              ? `${returnCheck.windowDays}-day return window closed.`
-              : "Online returns are currently closed."}{" "}
+              ? `${returnCheck.windowDays}-day replacement window closed.`
+              : "Online replacements are currently closed."}{" "}
             <Link href={`/contact?order=${encodeURIComponent(order.reference)}`} className="font-semibold text-ink underline underline-offset-4">
               Contact support
             </Link>
@@ -393,11 +393,11 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
               }}
             >
               <RotateCcw className="size-4" aria-hidden />
-              Request a return
+              Request a replacement
             </Button>
             {returnCheck?.remainingDays !== null && returnCheck?.remainingDays !== undefined && (
               <span className="text-[0.6875rem] font-medium text-muted">
-                {returnCheck.remainingDays}d left to return
+                {returnCheck.remainingDays}d left to replace
               </span>
             )}
           </div>
@@ -500,8 +500,8 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
         onClose={() => {
           if (busy !== "return") setReturnOpen(false);
         }}
-        title="Request a return"
-        description={`Tell us what went wrong with ${order.reference}. Photographs can be shared with the team once they respond.`}
+        title="Request a replacement"
+        description={`We offer a 7-day replacement for transit damage, manufacturing defects or wrong items on ${order.reference}. No returns for change of mind.`}
         footer={
           <>
             <Button variant="secondary" size="md" disabled={busy === "return"} onClick={() => setReturnOpen(false)}>
@@ -521,7 +521,7 @@ export function OrderActions({ order, onUpdated }: { order: Order; onUpdated: ()
           placeholder="For example: the board arrived with a cracked corner; the printed grid does not match the order."
           value={reason}
           error={reasonError}
-          hint="10–500 characters. The team will confirm the refund or replacement before anything is shipped back."
+          hint="10–500 characters. The team will confirm replacement pickup free of charge once verified."
           onChange={(event) => {
             setReason(event.target.value);
             setReasonError(null);

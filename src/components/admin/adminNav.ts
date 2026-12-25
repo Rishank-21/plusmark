@@ -3,6 +3,7 @@ import {
   BarChart3,
   Boxes,
   CreditCard,
+  FileText,
   FolderTree,
   Globe,
   Image as ImageIcon,
@@ -105,6 +106,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { href: "/admin/hero", label: "Hero & Offer Posters", icon: ImageIcon, keywords: "banners slides offer campaigns board10" },
       { href: "/admin/navigation", label: "Header & Menus", icon: LayoutList, keywords: "menu announcement mega menu" },
       { href: "/admin/theme", label: "Theme & Offer Strip", icon: Palette, keywords: "offer strip scrolling ticker announcement bar palette styling" },
+      { href: "/admin/policies", label: "Privacy, Terms & Policies", icon: FileText, keywords: "privacy policy terms conditions shipping replacement return exchange edit text last updated" },
       { href: "/admin/seo", label: "SEO & Google Feed", icon: Globe, keywords: "seo meta title description keywords google merchant feed sitemap search console" }
     ]
   },
@@ -153,6 +155,7 @@ export const ADMIN_AREA_LABELS: Record<string, string> = {
   reports: "Reports & Exports",
   hero: "Hero & Offer Posters",
   theme: "Theme & Offer Strip",
+  policies: "Privacy, Terms & Policies",
   seo: "SEO & Google Feed",
   settings: "Store Settings"
 };

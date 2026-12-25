@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageHeader, Prose, Section } from "@/components/static/Editorial";
-import { DraftPolicyNotice, PolicySection, PolicyStatusPanel } from "@/components/static/Policy";
-import { getPolicy, policies } from "@/components/static/policy-data";
+import { LivePolicyDetail } from "@/components/static/LivePolicyView";
+import { ensureStorefrontPolicies } from "@/lib/backend/server";
+import { POLICY_SLUGS, getPolicyBySlug, type PolicySlug } from "@/lib/storefront-policies";
 import { pageMetadata } from "@/lib/seo";
 
 export function generateStaticParams() {
-  return policies.map((policy) => ({ slug: policy.slug }));
+  return POLICY_SLUGS.map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const policy = getPolicy((await params).slug);
+  const slug = (await params).slug;
+  const map = await ensureStorefrontPolicies();
+  const policy = getPolicyBySlug(slug, map);
   return policy
     ? pageMetadata({
         title: policy.title,
@@ -21,27 +23,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 export default async function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {
-  const policy = getPolicy((await params).slug);
-  if (!policy) notFound();
-  return (
-    <>
-      <PageHeader compact trail={[{ label: "Home", href: "/" }, { label: "Policies", href: "/policies" }, { label: policy.title }]} title={policy.title} lead={policy.summary} />
-      <Section id="policy-status" title="Key highlights" narrow>
-        <div className="flex flex-col gap-8">
-          <DraftPolicyNotice page={policy.title} />
-          <PolicyStatusPanel confirmed={policy.confirmed} />
-          <div className="flex flex-col gap-8">
-            {policy.sections.map((section, index) => (
-              <PolicySection key={section.title} id={`policy-section-${index + 1}`} number={String(index + 1).padStart(2, "0")} title={section.title}>
-                <Prose>
-                  {section.paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-                  {section.bullets && <ul>{section.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>}
-                </Prose>
-              </PolicySection>
-            ))}
-          </div>
-        </div>
-      </Section>
-    </>
-  );
+  const slug = (await params).slug;
+  if (!POLICY_SLUGS.includes(slug as PolicySlug)) notFound();
+  const initialMap = await ensureStorefrontPolicies();
+  return <LivePolicyDetail slug={slug as PolicySlug} initialMap={initialMap} />;
 }

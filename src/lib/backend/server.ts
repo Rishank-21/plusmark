@@ -32,6 +32,12 @@ import {
   type SiteSeoConfig
 } from "@/lib/seo-meta";
 import { normalizeStorefrontTheme, type StorefrontThemeConfig } from "@/lib/storefront-theme";
+import {
+  STOREFRONT_POLICIES_KEY,
+  buildDefaultPoliciesMap,
+  normalizeStorefrontPolicies,
+  type StorefrontPoliciesMap
+} from "@/lib/storefront-policies";
 
 const REVALIDATE_SECONDS = 60;
 const ISOLATE_TTL_MS = 60_000;
@@ -227,7 +233,7 @@ async function fetchSiteContentMap(): Promise<SiteContentMap | null> {
   siteContentInflight = (async () => {
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=in.(header_nav,storefront_theme,hero_config,mid_banner_config,${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY},${PRODUCT_REVIEW_SETTINGS_KEY},${STOREFRONT_CHECKOUT_GST_KEY},${PREPAID_CANCEL_POLICY_KEY},${PRODUCT_SEO_KEY},${SITE_SEO_CONFIG_KEY})`,
+        `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=in.(header_nav,storefront_theme,hero_config,mid_banner_config,${COLLECTION_META_KEY},${MARKETPLACE_PRICES_KEY},${COMPARE_CURATION_KEY},${PRODUCT_REVIEW_SETTINGS_KEY},${STOREFRONT_CHECKOUT_GST_KEY},${PREPAID_CANCEL_POLICY_KEY},${PRODUCT_SEO_KEY},${SITE_SEO_CONFIG_KEY},${STOREFRONT_POLICIES_KEY})`,
         {
           headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
           next: { revalidate: REVALIDATE_SECONDS, tags: ["site-content"] },
@@ -280,6 +286,11 @@ export async function ensureMidBannerConfig(): Promise<MidBannerConfig | null> {
 /** Reads `site_content.site_seo_config` saved by Admin, returning null cleanly when unset or offline. */
 export async function ensureSiteSeoConfig(): Promise<SiteSeoConfig | null> {
   return readSiteContentValue(SITE_SEO_CONFIG_KEY, normalizeSiteSeoConfig);
+}
+
+/** Reads `site_content.storefront_policies` saved by Admin, falling back cleanly to built-in policies. */
+export async function ensureStorefrontPolicies(): Promise<StorefrontPoliciesMap> {
+  return (await readSiteContentValue(STOREFRONT_POLICIES_KEY, normalizeStorefrontPolicies)) ?? buildDefaultPoliciesMap();
 }
 
 export interface ServerProductReview {
