@@ -219,14 +219,43 @@ export function auditProductSeo(input: {
 
 export function inferGoogleProductCategory(categoryId: string, name = ""): string {
   const hay = `${categoryId} ${name}`.toLowerCase();
-  if (hay.includes("bench") || hay.includes("desk")) return "Furniture > Office Furniture > Desks";
-  if (hay.includes("stand") || hay.includes("easel")) return "Office Supplies > Presentation Supplies > Easels";
-  if (hay.includes("chalk")) return "Office Supplies > Presentation Supplies > Chalkboards";
-  if (hay.includes("notice") || hay.includes("pin") || hay.includes("cork") || hay.includes("key") || hay.includes("letter")) {
+  if (hay.includes("first-aid") || hay.includes("first aid")) {
+    return "Health & Beauty > Health Care > First Aid";
+  }
+  if (hay.includes("key-hanger") || hay.includes("key hanger") || hay.includes("key board") || hay.includes("key holder")) {
+    return "Home & Garden > Household Supplies > Storage & Organization";
+  }
+  if (hay.includes("letter-box") || hay.includes("letter box") || hay.includes("file-rack") || hay.includes("file rack") || hay.includes("magazine") || hay.includes("newspaper")) {
+    return "Office Supplies > Filing & Organization";
+  }
+  if (hay.includes("bench") || hay.includes("desk") || hay.includes("study-table") || hay.includes("study table")) {
+    return "Furniture > Office Furniture > Desks";
+  }
+  if (hay.includes("clipboard")) {
+    return "Office Supplies > Filing & Organization > Clipboards";
+  }
+  if (hay.includes("double-sided") || hay.includes("both-side")) {
+    return "Office Supplies > Presentation Supplies > Dry-Erase Boards";
+  }
+  if (hay.includes("chalk")) {
+    return "Office Supplies > Presentation Supplies > Chalkboards";
+  }
+  if (hay.includes("notice") || hay.includes("pin-up") || hay.includes("pin board") || hay.includes("cork") || hay.includes("velvet") || hay.includes("adc")) {
     return "Office Supplies > Presentation Supplies > Bulletin Boards";
   }
-  if (hay.includes("clipboard")) return "Office Supplies > Filing & Organization > Clipboards";
+  if (hay.includes("white-board") || hay.includes("whiteboard") || hay.includes("ceramic-board") || hay.includes("magnetic-board")) {
+    return "Office Supplies > Presentation Supplies > Dry-Erase Boards";
+  }
+  if (hay.includes("stand") || hay.includes("easel") || hay.includes("pds-500")) {
+    return "Office Supplies > Presentation Supplies > Easels";
+  }
   return "Office Supplies > Presentation Supplies > Dry-Erase Boards";
+}
+
+export interface MerchantProductDetail {
+  section_name: string;
+  attribute_name: string;
+  attribute_value: string;
 }
 
 export interface MerchantFeedRow {
@@ -249,9 +278,21 @@ export interface MerchantFeedRow {
   product_type: string;
   size: string;
   color: string;
+  material?: string;
   shipping_weight: string;
+  shipping_length?: string;
+  shipping_width?: string;
+  shipping_height?: string;
   /** Optional Google Merchant `<g:shipping>` price string (e.g. "0.00 INR" or "60.00 INR"). */
   shipping_price?: string;
+  return_policy_label?: string;
+  custom_label_0?: string;
+  custom_label_1?: string;
+  custom_label_2?: string;
+  custom_label_3?: string;
+  custom_label_4?: string;
+  product_highlights?: string[];
+  product_details?: MerchantProductDetail[];
 }
 
 export const MERCHANT_FEED_COLUMNS: (keyof MerchantFeedRow)[] = [
@@ -274,7 +315,13 @@ export const MERCHANT_FEED_COLUMNS: (keyof MerchantFeedRow)[] = [
   "product_type",
   "size",
   "color",
-  "shipping_weight"
+  "material",
+  "shipping_weight",
+  "custom_label_0",
+  "custom_label_1",
+  "custom_label_2",
+  "custom_label_3",
+  "custom_label_4"
 ];
 
 function absMediaUrl(publicId: string, baseUrl: string): string {
@@ -292,6 +339,88 @@ function cleanPlainText(input: string, maxLen = 5000): string {
     .slice(0, maxLen);
 }
 
+function inferMerchantColor(params: {
+  colours?: string[] | null;
+  categoryId: string;
+  name: string;
+  doubleSided?: boolean;
+}): string {
+  const first = params.colours?.[0]?.trim();
+  if (first) return first;
+  const hay = `${params.categoryId} ${params.name}`.toLowerCase();
+  if (params.doubleSided || hay.includes("both-side") || hay.includes("double-sided")) return "White / Green";
+  if (hay.includes("chalk")) return "Green";
+  if (hay.includes("notice") || hay.includes("pin") || hay.includes("adc")) return "Blue / Green / Red";
+  if (hay.includes("stand") || hay.includes("key")) return "Silver";
+  return "White";
+}
+
+function inferMerchantMaterial(params: {
+  surface?: string | null;
+  frame?: string | null;
+  categoryId: string;
+  name: string;
+  coreType?: string | null;
+}): string {
+  const hay = `${params.categoryId} ${params.name} ${params.surface ?? ""}`.toLowerCase();
+  const parts: string[] = [];
+  if (hay.includes("ceramic")) parts.push("Ceramic Steel");
+  else if (hay.includes("magnetic")) parts.push("Magnetic Coated Steel");
+  else if (hay.includes("cork")) parts.push("Natural Cork");
+  else if (hay.includes("notice") || hay.includes("velvet") || hay.includes("pin")) parts.push("Velvet Softboard");
+  else if (hay.includes("chalk")) parts.push("Chalkboard HPL Laminate");
+  else if (hay.includes("white") || hay.includes("marker")) parts.push("Melamine HPL Laminate");
+  if (params.coreType?.trim()) parts.push(params.coreType.trim());
+  const frameLow = (params.frame ?? "").toLowerCase();
+  if (frameLow.includes("steel") || frameLow.includes("metal")) parts.push("Steel Frame");
+  else if (frameLow.includes("alumin") || frameLow.includes("anod")) parts.push("Anodized Aluminium");
+  return Array.from(new Set(parts)).join(", ").slice(0, 200);
+}
+
+function inferSizeBucket(sizeLabel: string): string {
+  const m = sizeLabel.toLowerCase().match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/);
+  if (!m) return "Standard";
+  const area = Number(m[1]) * Number(m[2]);
+  if (area <= 6) return "Small (<=2x3 ft)";
+  if (area <= 16) return "Medium (3x4-4x4 ft)";
+  return "Large (5x4-8x4 ft)";
+}
+
+function inferPriceBand(priceInr: number): string {
+  if (priceInr < 1000) return "Under 1000";
+  if (priceInr < 3000) return "1000-3000";
+  if (priceInr < 7000) return "3000-7000";
+  return "Above 7000";
+}
+
+function inferFeatureTag(params: { categoryId: string; name: string; magnetic?: boolean; doubleSided?: boolean; boardType?: string }): string {
+  const hay = `${params.categoryId} ${params.name}`.toLowerCase();
+  if (hay.includes("adc") || hay.includes("lockable") || hay.includes("acrylic")) return "Lockable ADC";
+  if (params.doubleSided || hay.includes("double-sided") || hay.includes("both-side")) return "Double-Sided";
+  if (params.boardType === "ceramic" || hay.includes("ceramic")) return "Ceramic";
+  if (params.magnetic || params.boardType === "magnetic" || hay.includes("magnetic")) return "Magnetic";
+  return "Non-Magnetic";
+}
+
+function parsePackageDims(packageCm?: string | null): { length?: string; width?: string; height?: string } {
+  if (!packageCm?.trim()) return {};
+  const nums = packageCm.match(/\d+(?:\.\d+)?/g);
+  if (!nums || nums.length < 3) return {};
+  return {
+    length: `${Number(nums[0]).toFixed(1)} cm`,
+    width: `${Number(nums[1]).toFixed(1)} cm`,
+    height: `${Number(nums[2]).toFixed(1)} cm`
+  };
+}
+
+function trimCleanWords(input: string, maxLen: number): string {
+  const clean = input.replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  const cut = clean.slice(0, maxLen + 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > maxLen * 0.5 ? cut.slice(0, lastSpace) : clean.slice(0, maxLen)).replace(/[,;:\-\s]+$/, "").trim();
+}
+
 export function buildMerchantRowForVariant(params: {
   slug: string;
   name: string;
@@ -301,11 +430,17 @@ export function buildMerchantRowForVariant(params: {
   seriesName?: string | null;
   frame?: string | null;
   surface?: string | null;
+  corners?: string | null;
+  magnetic?: boolean;
+  doubleSided?: boolean;
+  boardType?: string;
+  highlights?: string[] | null;
+  specs?: { label: string; value: string }[] | null;
   googleProductCategory?: string | null;
   gtin?: string | null;
   colours?: string[] | null;
   mediaIds: string[];
-  variant: Pick<Variant, "id" | "sku" | "priceInr" | "compareAtInr" | "available" | "priceMode" | "weightKg"> & {
+  variant: Pick<Variant, "id" | "sku" | "priceInr" | "compareAtInr" | "available" | "priceMode" | "weightKg" | "packageCm" | "coreType"> & {
     sizeLabel: string;
   };
   baseUrl?: string;
@@ -319,12 +454,21 @@ export function buildMerchantRowForVariant(params: {
   const salePrice = hasSale ? v.priceInr : null;
 
   const sku = (v.sku || `${params.slug}-${v.sizeLabel}`).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 50) || params.slug.slice(0, 50);
-  const fullTitle = buildBuyerFirstMerchantTitle({
+  const baseTitle = buildBuyerFirstMerchantTitle({
     slug: params.slug,
     name: params.name,
     seriesName: params.seriesName,
     sizeLabel: v.sizeLabel
   });
+  const hay = `${params.categoryId} ${params.name}`.toLowerCase();
+  const useCaseSuffix = hay.includes("notice") || hay.includes("adc")
+    ? "Office, School & Society — Plusmark"
+    : hay.includes("chalk")
+      ? "School & Coaching Classroom — Plusmark"
+      : hay.includes("key")
+        ? "Office & Facility Wall Mount — Plusmark"
+        : "Office, School & Home — Plusmark";
+  const fullTitle = baseTitle.length <= 105 ? `${baseTitle} | ${useCaseSuffix}`.slice(0, 150) : baseTitle;
 
   const linkQs = v.sizeLabel ? `?size=${encodeURIComponent(v.sizeLabel)}` : "";
   const primaryImg = params.mediaIds[0] ? absMediaUrl(params.mediaIds[0], base) : "";
@@ -337,6 +481,9 @@ export function buildMerchantRowForVariant(params: {
     params.description,
     params.surface ? `Surface: ${params.surface}.` : "",
     params.frame ? `Frame: ${params.frame}.` : "",
+    params.corners ? `Corners: ${params.corners}.` : "",
+    v.coreType ? `Core backing: ${v.coreType}.` : "",
+    "Free pan-India delivery with corner protection and 7-day replacement for transit damage or manufacturing defects.",
     PRICES_INCLUDE_GST ? "GST included in price with valid GST tax invoice." : ""
   ]
     .filter(Boolean)
@@ -345,6 +492,49 @@ export function buildMerchantRowForVariant(params: {
   const gtin = params.gtin?.trim() || "";
   const gpc = params.googleProductCategory?.trim() || inferGoogleProductCategory(params.categoryId, params.name);
   const productType = [params.categoryName, params.seriesName].filter(Boolean).join(" > ");
+  const color = inferMerchantColor(params);
+  const material = inferMerchantMaterial({
+    surface: params.surface,
+    frame: params.frame,
+    categoryId: params.categoryId,
+    name: params.name,
+    coreType: v.coreType
+  });
+  const dims = parsePackageDims(v.packageCm);
+
+  const rawHighlights = [
+    ...(params.highlights ?? []),
+    params.surface ? `${params.surface} surface` : "",
+    params.frame ? `${params.frame}` : "",
+    v.coreType ? `${v.coreType} core backing` : "",
+    params.corners ? `${params.corners}` : "",
+    "Free pan-India delivery with corner protection",
+    PRICES_INCLUDE_GST ? "GST included with HSN tax invoice" : "",
+    "7-day replacement on transit damage or defects"
+  ]
+    .map((h) => cleanPlainText(h, 150))
+    .filter(Boolean);
+  const product_highlights = Array.from(new Set(rawHighlights)).slice(0, 6);
+
+  const details: MerchantProductDetail[] = [];
+  const pushDetail = (attr: string, val: string | null | undefined, section = "Specifications") => {
+    const cleanAttr = attr.trim();
+    const cleanVal = (val ?? "").trim();
+    if (!cleanAttr || !cleanVal) return;
+    if (details.some((d) => d.attribute_name.toLowerCase() === cleanAttr.toLowerCase())) return;
+    details.push({ section_name: section, attribute_name: cleanAttr, attribute_value: cleanVal.slice(0, 140) });
+  };
+  pushDetail("Series", params.seriesName);
+  pushDetail("Size", v.sizeLabel);
+  pushDetail("Surface", params.surface);
+  pushDetail("Frame", params.frame);
+  pushDetail("Corners", params.corners);
+  pushDetail("Core Material", v.coreType);
+  pushDetail("Magnetic", params.magnetic ? "Yes" : hay.includes("notice") || hay.includes("key") ? undefined : "No");
+  for (const spec of params.specs ?? []) {
+    if (details.length >= 10) break;
+    pushDetail(spec.label, spec.value);
+  }
 
   return {
     id: sku,
@@ -354,7 +544,7 @@ export function buildMerchantRowForVariant(params: {
     link: `${base}${productPath(params.slug)}${linkQs}`,
     image_link: primaryImg,
     additional_image_link: extraImgs,
-    availability: v.available ? "in_stock" : "preorder",
+    availability: v.available ? "in_stock" : "out_of_stock",
     price: `${Number(regularPrice).toFixed(2)} INR`,
     sale_price: salePrice !== null ? `${Number(salePrice).toFixed(2)} INR` : "",
     brand: "Plusmark",
@@ -365,8 +555,24 @@ export function buildMerchantRowForVariant(params: {
     google_product_category: gpc,
     product_type: productType || "Writing Boards",
     size: v.sizeLabel || "",
-    color: params.colours?.[0] ?? "",
-    shipping_weight: v.weightKg ? `${Number(v.weightKg).toFixed(2)} kg` : ""
+    color,
+    material,
+    shipping_weight: v.weightKg ? `${Number(v.weightKg).toFixed(2)} kg` : "",
+    ...(dims.length ? { shipping_length: dims.length, shipping_width: dims.width, shipping_height: dims.height } : {}),
+    return_policy_label: "7_day_replacement",
+    custom_label_0: params.categoryName || "Writing Boards",
+    custom_label_1: params.seriesName || "Standard",
+    custom_label_2: inferSizeBucket(v.sizeLabel || ""),
+    custom_label_3: inferPriceBand(v.priceInr),
+    custom_label_4: inferFeatureTag({
+      categoryId: params.categoryId,
+      name: params.name,
+      magnetic: params.magnetic,
+      doubleSided: params.doubleSided,
+      boardType: params.boardType
+    }),
+    product_highlights,
+    product_details: details
   };
 }
 
@@ -394,6 +600,12 @@ export function buildMerchantRowsFromCatalog(
         seriesName: serName,
         frame: product.frame,
         surface: product.surface,
+        corners: product.corners,
+        magnetic: product.magnetic,
+        doubleSided: product.doubleSided,
+        boardType: product.boardType,
+        highlights: product.highlights,
+        specs: product.specs,
         googleProductCategory: product.googleProductCategory,
         gtin: product.gtin,
         colours: product.colours,
@@ -406,6 +618,8 @@ export function buildMerchantRowsFromCatalog(
           available: v.available,
           priceMode: v.priceMode,
           weightKg: v.weightKg,
+          packageCm: v.packageCm,
+          coreType: v.coreType,
           sizeLabel: v.size.label
         },
         baseUrl
@@ -427,7 +641,12 @@ function escapeTsvCell(v: string): string {
 
 export function merchantRowsToTsv(rows: MerchantFeedRow[]): string {
   const header = MERCHANT_FEED_COLUMNS.join("\t");
-  const lines = rows.map((row) => MERCHANT_FEED_COLUMNS.map((col) => escapeTsvCell(row[col] ?? "")).join("\t"));
+  const lines = rows.map((row) =>
+    MERCHANT_FEED_COLUMNS.map((col) => {
+      const val = row[col];
+      return escapeTsvCell(typeof val === "string" ? val : "");
+    }).join("\t")
+  );
   return [header, ...lines].join("\n");
 }
 
@@ -446,6 +665,25 @@ export function merchantRowsToXml(rows: MerchantFeedRow[], baseUrl = SITE_URL): 
             .map((img) => `      <g:additional_image_link>${escXml(img)}</g:additional_image_link>`)
             .join("\n")
         : "";
+      const highlightsXml = (r.product_highlights ?? [])
+        .filter(Boolean)
+        .map((h) => `      <g:product_highlight>${escXml(h)}</g:product_highlight>`)
+        .join("\n");
+      const detailsXml = (r.product_details ?? [])
+        .map(
+          (d) =>
+            `      <g:product_detail><g:section_name>${escXml(d.section_name)}</g:section_name><g:attribute_name>${escXml(d.attribute_name)}</g:attribute_name><g:attribute_value>${escXml(d.attribute_value)}</g:attribute_value></g:product_detail>`
+        )
+        .join("\n");
+      const labelsXml = [
+        r.custom_label_0 ? `      <g:custom_label_0>${escXml(r.custom_label_0)}</g:custom_label_0>` : "",
+        r.custom_label_1 ? `      <g:custom_label_1>${escXml(r.custom_label_1)}</g:custom_label_1>` : "",
+        r.custom_label_2 ? `      <g:custom_label_2>${escXml(r.custom_label_2)}</g:custom_label_2>` : "",
+        r.custom_label_3 ? `      <g:custom_label_3>${escXml(r.custom_label_3)}</g:custom_label_3>` : "",
+        r.custom_label_4 ? `      <g:custom_label_4>${escXml(r.custom_label_4)}</g:custom_label_4>` : ""
+      ]
+        .filter(Boolean)
+        .join("\n");
       return `    <item>
       <g:id>${escXml(r.id)}</g:id>
       <g:item_group_id>${escXml(r.item_group_id)}</g:item_group_id>
@@ -466,8 +704,16 @@ ${extraImgs}
       <g:product_type>${escXml(r.product_type)}</g:product_type>
       ${r.size ? `<g:size>${escXml(r.size)}</g:size>` : ""}
       ${r.color ? `<g:color>${escXml(r.color)}</g:color>` : ""}
+      ${r.material ? `<g:material>${escXml(r.material)}</g:material>` : ""}
+${highlightsXml}
+${detailsXml}
+${labelsXml}
       ${r.shipping_weight ? `<g:shipping_weight>${escXml(r.shipping_weight)}</g:shipping_weight>` : ""}
+      ${r.shipping_length ? `<g:shipping_length>${escXml(r.shipping_length)}</g:shipping_length>` : ""}
+      ${r.shipping_width ? `<g:shipping_width>${escXml(r.shipping_width)}</g:shipping_width>` : ""}
+      ${r.shipping_height ? `<g:shipping_height>${escXml(r.shipping_height)}</g:shipping_height>` : ""}
       ${r.shipping_price ? `<g:shipping><g:country>IN</g:country><g:price>${escXml(r.shipping_price)}</g:price></g:shipping>` : ""}
+      ${r.return_policy_label ? `<g:return_policy_label>${escXml(r.return_policy_label)}</g:return_policy_label>` : ""}
     </item>`;
     })
     .join("\n");
@@ -517,9 +763,10 @@ export function buildRuleBasedSeoSuggestion(input: {
   const surfaceText = input.surface?.trim() || (input.magnetic ? "magnetic writing surface" : "smooth writing surface");
   const frameText = input.frame?.trim() || input.seriesName?.trim() || "heavy-duty aluminium frame";
   const priceHook = input.minPriceInr ? ` Starting ₹${Math.round(input.minPriceInr).toLocaleString("en-IN")} incl. GST.` : " Request direct factory quote.";
-  const seoDescription = `Buy ${cleanName} direct from Plusmark India. Built with ${surfaceText} and ${frameText}.${priceHook} Pan-India delivery & GST bill.`
-    .replace(/\s+/g, " ")
-    .slice(0, 162);
+  const seoDescription = trimCleanWords(
+    `Buy ${cleanName} direct from Plusmark India. Built with ${surfaceText} and ${frameText}.${priceHook} Free pan-India delivery & GST bill.`,
+    162
+  );
 
   const blurb = `${surfaceText} · ${frameText}${sizeSpan ? ` · ${sizeSpan}` : ""}`.slice(0, 140);
 
@@ -543,14 +790,14 @@ export function buildRuleBasedSeoSuggestion(input: {
     tags: [],
     keywords: [],
     hsnCode: input.hsnCode ?? "96100000",
-    gstRatePercent: 12,
+    gstRatePercent: 18,
     priceMode: "fixed",
     enquiryOnly: false,
     published: true,
     media: [],
     variants: sizes.map((label, idx) => ({
       id: `sz-${idx}`,
-      sku: `SKU-${idx + 1}`,
+      sku: "",
       size: { id: `sz-${idx}`, label, widthCm: 0, heightCm: 0, custom: false },
       packQty: 1,
       priceMode: "fixed",
