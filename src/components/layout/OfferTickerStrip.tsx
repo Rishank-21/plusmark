@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { useStorefrontTheme } from "@/components/layout/StorefrontThemeProvider";
-import { formatInr } from "@/lib/format";
 import { DEFAULT_OFFER_STRIP_ITEMS } from "@/lib/storefront-theme";
 import { couponSummary, useCouponCopy, useOfferSummary } from "@/lib/use-offer-summary";
 
@@ -16,38 +15,18 @@ interface OfferPill {
 
 export function OfferTickerStrip() {
   const { offerStrip } = useStorefrontTheme();
-  const { settings, activeCoupons } = useOfferSummary();
+  const { activeCoupons } = useOfferSummary();
   const { copiedCode, copyCoupon: copyCode } = useCouponCopy();
 
   const items: OfferPill[] = useMemo(() => {
     const list: OfferPill[] = [];
 
     if (offerStrip.showDeliveryOffer !== false) {
-      if (settings === null) {
-        list.push({
-          id: "free-delivery",
-          label: "Free Delivery on orders above ₹999 across India",
-          href: "/shop"
-        });
-      } else if (settings.freeShippingOverInr === 0) {
-        list.push({
-          id: "free-delivery",
-          label: "Free Pan-India Delivery on all orders",
-          href: "/shop"
-        });
-      } else if (settings.freeShippingOverInr && settings.freeShippingOverInr > 0) {
-        list.push({
-          id: "free-delivery",
-          label: `Free Delivery on orders above ${formatInr(settings.freeShippingOverInr)}`,
-          href: "/shop"
-        });
-      } else {
-        list.push({
-          id: "flat-delivery",
-          label: `Pan-India Dispatch from ${formatInr(settings.shippingFlatInr)} · Ahmedabad Pickup Free`,
-          href: "/shop"
-        });
-      }
+      list.push({
+        id: "free-delivery",
+        label: "Free Delivery across India",
+        href: "/shop"
+      });
     }
 
     if (offerStrip.showActiveCoupons !== false) {
@@ -73,7 +52,7 @@ export function OfferTickerStrip() {
     }
 
     return list;
-  }, [settings, activeCoupons, offerStrip.showDeliveryOffer, offerStrip.showActiveCoupons, offerStrip.items]);
+  }, [activeCoupons, offerStrip.showDeliveryOffer, offerStrip.showActiveCoupons, offerStrip.items]);
 
   if (!offerStrip.enabled || items.length === 0) return null;
 
